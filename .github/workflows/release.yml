@@ -6,6 +6,7 @@ name: Release
 #
 # Order of events (M8-11, carried item R2-04):
 #   gate     the tag is semver, on the right branch, and compose.yaml pins it
+#   host-cli build the host CLI for Linux and macOS (amd64 and arm64)
 #   build    ONE multi-arch (amd64 + arm64) build, pushed to ghcr by digest with NO tag, carrying
 #            an SBOM and max-mode provenance attestation for each platform
 #   verify   per platform, on a runner of that architecture: pull the PUSHED per-platform digest
@@ -13,7 +14,7 @@ name: Release
 #   publish  only if both platforms pass: tag the already-verified index digest (no rebuild, so
 #            what was tested is what ships), then add the GitHub build-provenance attestation
 #   assets   attach compose.yaml (its image pinned to the release tag AND the verified index
-#            digest), .env.example and install.sh, with their SHA256SUMS, to the GitHub release
+#            digest), .env.example, install.sh and the four host binaries with SHA256SUMS
 # A failed verify leaves an untagged, unreferenced digest in ghcr and nothing else.
 #
 # Tags:
@@ -75,6 +76,47 @@ jobs:
           git fetch --no-tags origin '+refs/heads/*:refs/remotes/origin/*'
           [ -n "$(git branch -r --contains "$GITHUB_SHA")" ] \
             || { echo "tagged commit is not on any remote branch"; exit 1; }
+
+  host-cli:
+    name: Build ${{ matrix.asset }}
+    needs: gate
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      matrix:
+        include:
+          # Static Linux binaries avoid requiring the runner's glibc on the install host.
+          - asset: slipcase-linux-amd64
+            runner: ubuntu-latest
+            target: x86_64-unknown-linux-musl
+          - asset: slipcase-linux-arm64
+            runner: ubuntu-24.04-arm
+            target: aarch64-unknown-linux-musl
+          - asset: slipcase-darwin-arm64
+            runner: macos-latest
+            target: aarch64-apple-darwin
+          - asset: slipcase-darwin-amd64
+            runner: macos-15-intel
+            target: x86_64-apple-darwin
+    defaults:
+      run:
+        working-directory: ops/slipcase
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Build and smoke-test the release binary
+        env:
+          TARGET: ${{ matrix.target }}
+          ASSET: ${{ matrix.asset }}
+        run: |
+          rustup target add "$TARGET"
+          cargo build --locked --release --target "$TARGET"
+          "target/$TARGET/release/slipcase" --version
+          cp "target/$TARGET/release/slipcase" "$ASSET"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ matrix.asset }}
+          path: ops/slipcase/${{ matrix.asset }}
+          if-no-files-found: error
+          overwrite: true
 
   build:
     name: Build and push by digest (amd64, arm64)
@@ -181,7 +223,7 @@ jobs:
 
   publish:
     name: Tag the verified digest and attest it
-    needs: [gate, build, verify]
+    needs: [gate, build, verify, host-cli]
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -227,8 +269,8 @@ jobs:
           push-to-registry: true
 
   assets:
-    name: Attach compose.yaml, .env.example and install.sh to the release
-    needs: [gate, build, publish]
+    name: Attach the install files and host CLI binaries to the release
+    needs: [gate, build, publish, host-cli]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -249,12 +291,19 @@ jobs:
           grep -Eq "^[[:space:]]*image:[[:space:]]*${IMAGE}:${version}@${INDEX_DIGEST}([[:space:]]|$)" release-assets/compose.yaml
           # .env.example carries no image tag; stamp the release it belongs to.
           { printf '# Slipcase %s: .env.example from release %s\n' "$version" "$GITHUB_REF_NAME"; cat .env.example; } > release-assets/.env.example
-          # install.sh, the one-command installer and helper (README quick start): verbatim. It
-          # verifies what it downloads against this SHA256SUMS, so it is listed there too.
+          # Ship the same bootstrapper used in CI.
           sh -n install.sh
           cp install.sh release-assets/install.sh
-          (cd release-assets && sha256sum compose.yaml .env.example install.sh > SHA256SUMS)
-          cat release-assets/SHA256SUMS
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: slipcase-*
+          path: release-assets
+          merge-multiple: true
+      - name: Checksum the release assets
+        working-directory: release-assets
+        run: |
+          sha256sum compose.yaml .env.example install.sh slipcase-{linux,darwin}-{amd64,arm64} > SHA256SUMS
+          cat SHA256SUMS
       - name: Create the GitHub release
         env:
           PRERELEASE: ${{ needs.gate.outputs.prerelease }}
@@ -265,4 +314,4 @@ jobs:
           gh release create "$GITHUB_REF_NAME" --verify-tag --title "Slipcase ${GITHUB_REF_NAME#v}" \
             --notes "Image: \`${IMAGE}:${GITHUB_REF_NAME#v}\`. Install: \`curl -fsSL https://github.com/${GITHUB_REPOSITORY}/releases/download/${GITHUB_REF_NAME}/install.sh | sh -s -- --version ${GITHUB_REF_NAME#v}\` or docs/deployment.md at this tag. Changes: CHANGELOG.md." \
             $flags release-assets/compose.yaml release-assets/.env.example release-assets/install.sh \
-            release-assets/SHA256SUMS
+            release-assets/slipcase-{linux,darwin}-{amd64,arm64} release-assets/SHA256SUMS

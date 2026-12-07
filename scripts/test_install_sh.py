@@ -38,7 +38,7 @@ class InstallerTests:
         self.target = self.home / "slipcase"
         self.install = self.work / "install.sh"
         shutil.copyfile(ROOT / "install.sh", self.install)
-        for utility in ("awk", "cat", "cp", "find", "grep", "id", "ln", "mkdir", "mktemp",
+        for utility in ("awk", "cat", "cp", "find", "grep", "id", "install", "ln", "mkdir", "mktemp",
                         "mv", "rm", "sed", "tail"):
             (self.bin / utility).symlink_to(shutil.which(utility))
         sum_tool = shutil.which("sha256sum") or shutil.which("shasum")
@@ -82,6 +82,12 @@ class InstallerTests:
             for name in entries
         ]
         (self.release / "SHA256SUMS").write_text("".join([*manifest, *extra]), encoding="utf-8")
+
+    def add_host_cli(self, name):
+        asset = self.release / name
+        asset.write_bytes(b"verified host CLI fixture")
+        self.write_checksums(f"{hashlib.sha256(asset.read_bytes()).hexdigest()}  {name}\n")
+        return asset
 
     def run_install(self, *args, answer="", **env):
         options = {}
@@ -171,12 +177,62 @@ class InstallerTests:
 
     def test_bundle_needs_no_http_client(self):
         (self.bin / "curl").unlink()
+        self.add_host_cli("slipcase-linux-arm64")
+        (self.release / "slipcase-linux-amd64").write_bytes(b"unlisted executable")
         result = self.run_install("--yes", "--bundle", self.release.name)
         self.assert_success(result)
+        self.assertFalse((self.target / "slipcase").exists())
+        self.assertIn("docker compose ps", result.stdout)
+        self.assertNotIn("./slipcase status", result.stdout)
         self.assertEqual(self.log("download"), "")
         load, up = (self.log("docker").index(cmd) for cmd in ("[load]", "[up]"))
         self.assertLess(load, up)
         self.assertIn("[up][-d][--pull][never]", self.log("docker"))
+
+    def test_verified_host_cli_install(self):
+        for os_name, machine, asset_name, use_bundle in (
+            ("Linux", "x86_64", "slipcase-linux-amd64", False),
+            ("Darwin", "arm64", "slipcase-darwin-arm64", True),
+        ):
+            with self.subTest(asset=asset_name):
+                self.platform(os_name, machine)
+                asset = self.add_host_cli(asset_name)
+                target = self.work / f"install {os_name}"
+                options = ("--bundle", self.release) if use_bundle else ("--version", "v1.2.3")
+                before = self.log("download")
+                result = self.run_install("--yes", "--dir", target, *options)
+                self.assert_success(result)
+                binary = target / "slipcase"
+                self.assertEqual(binary.read_bytes(), asset.read_bytes())
+                self.assertEqual(stat.S_IMODE(binary.stat().st_mode), 0o755)
+                self.assertIn(str(binary), result.stdout)
+                for command in ("status", "update", "backup", "restore", "doctor", "uninstall"):
+                    self.assertIn(f"./slipcase {command} ", result.stdout)
+                if use_bundle:
+                    self.assertEqual(self.log("download"), before)
+                else:
+                    self.assertIn(f"{RELEASE_URL}/download/v1.2.3/{asset_name}", self.log("download"))
+
+    def test_host_cli_replaces_existing_binary_atomically(self):
+        previous = self.work / "previous-slipcase"
+        previous.write_bytes(b"old host CLI fixture")
+        self.target.mkdir(mode=0o700)
+        binary = self.target / "slipcase"
+        os.link(previous, binary)
+        asset = self.add_host_cli("slipcase-linux-amd64")
+        self.assert_success(self.run_install("--yes"))
+        self.assertEqual(binary.read_bytes(), asset.read_bytes())
+        self.assertEqual(previous.read_bytes(), b"old host CLI fixture")
+
+    def test_host_cli_checksum_mismatch(self):
+        asset = self.add_host_cli("slipcase-linux-amd64")
+        asset.write_bytes(b"tampered")
+        for args in ((), ("--bundle", self.release)):
+            with self.subTest(args=args):
+                result = self.run_install("--yes", *args)
+                self.assert_failure(result, f"checksum mismatch for {asset.name}")
+                self.assertFalse(self.target.exists())
+                self.assert_unstarted()
 
     def test_uncompressed_bundle(self):
         original = self.image_tar
@@ -303,13 +359,14 @@ class InstallerTests:
         self.assert_unstarted()
 
     def test_symlinked_targets_are_refused(self):
+        self.add_host_cli("slipcase-linux-amd64")
         real = self.work / "outside"
         real.mkdir()
         self.target.symlink_to(real, target_is_directory=True)
         self.assert_failure(self.run_install("--yes"), "expected a real directory")
         self.target.unlink()
         self.target.mkdir(mode=0o700)
-        for folder in ("data", "backups", ".env", "compose.yaml", "compose.override.yaml"):
+        for folder in ("data", "backups", ".env", "compose.yaml", "compose.override.yaml", "slipcase"):
             with self.subTest(folder=folder):
                 path = self.target / folder
                 path.symlink_to(real / "missing")

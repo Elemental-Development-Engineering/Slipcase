@@ -16,12 +16,12 @@ while [ "$#" -gt 1 ]; do
 done
 case "$1" in
     http://*) exit 98 ;;
-    https://github.com/*/SHA256SUMS|https://github.com/*/compose.yaml)
+    https://github.com/*/SHA256SUMS|https://github.com/*/compose.yaml|https://github.com/*/slipcase-*)
         case "${REDIRECT:-}" in
             downgrade) echo '  Location: http://example.invalid/compose.yaml' >&2; exit 8 ;;
             secure) printf '  Location: https://example.invalid/%s\n' "${1##*/}" >&2; exit 8 ;;
         esac ;;
-    https://example.invalid/SHA256SUMS|https://example.invalid/compose.yaml) ;;
+    https://example.invalid/SHA256SUMS|https://example.invalid/compose.yaml|https://example.invalid/slipcase-*) ;;
     *) exit 98 ;;
 esac
 cp "$RELEASE/${1##*/}" "$destination"

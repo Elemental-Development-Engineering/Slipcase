@@ -7,7 +7,7 @@ checklist for the first public release (v1.0.0). Maintainer-facing. Users want
 ## How a release works
 
 Everything is driven by a git tag. `.github/workflows/release.yml` runs on `v*` tags only (never on
-a branch push or pull request) and does this, in order:
+a branch push or pull request). After the tag gate, the host CLI and container build run in parallel.
 
 1. **gate**: the tag is semver; a stable tag is reachable from the repository's default branch and
    `compose.yaml` pins exactly that version; a pre-release (`vX.Y.Z-rc.N`) must be on some remote
@@ -18,18 +18,22 @@ a branch push or pull request) and does this, in order:
    rebuild), run `scripts/install_smoke.sh` against it, check that it runs as UID 65532, and scan it
    with Trivy (fails on fixable CRITICAL or HIGH). Either platform failing stops the release. What
    remains in ghcr is an untagged digest nobody can reach by name.
-4. **publish**: tag the digest that passed verify (`X.Y.Z`, plus `X.Y` and `X` for stable tags; a
-   pre-release gets only its full version). There is never a `latest` tag. Then add the GitHub
-   build-provenance attestation to that digest.
-5. **assets**: create the GitHub release and attach `compose.yaml` (its image line rewritten to the
-   release version), `.env.example` (stamped with the release), `install.sh` (the one-command
-   installer and helper, verbatim) and `SHA256SUMS` covering all three. The README's
-   `…/releases/latest/download/install.sh` URL serves the newest **stable** release's copy (GitHub's
-   "latest" skips pre-releases); the script verifies every file it downloads against that release's
-   `SHA256SUMS`.
+4. **host-cli** builds the zero-dependency Rust `slipcase` binary on native runners and runs each
+   binary with `--version`. The four assets are `slipcase-linux-amd64`, `slipcase-linux-arm64`,
+   `slipcase-darwin-arm64`, and `slipcase-darwin-amd64`. Linux builds use static musl targets.
+5. **publish** tags the verified digest after image verification and the host CLI builds. A stable
+   release gets `X.Y.Z`, `X.Y` and `X`. A pre-release gets its full version tag. The job attaches
+   the GitHub build-provenance attestation to the tagged digest.
+6. **assets**: create the GitHub release and attach `compose.yaml` (its image pinned to the tag and
+   verified digest), `.env.example` (stamped with the release), `install.sh`, the four host CLI
+   binaries, and `SHA256SUMS` covering all seven files. The README's
+   `…/releases/latest/download/install.sh` URL serves the newest stable release's copy. The script
+   verifies the Compose file and matching binary against that release's `SHA256SUMS`.
 
-Because step 4 tags the tested digest instead of rebuilding, the bytes users pull are the bytes
-that were smoked and scanned.
+The installer verifies and installs the matching host binary when one is listed. To include the
+helper in an offline bundle, copy the matching binary into the bundle and list its SHA-256 in
+the bundle manifest. Manual deployment with `docker compose up -d` and `slipcase-admin` uses the
+verified Compose file. [Deployment guide](deployment.md)
 
 Pre-release tags are for dry runs. The maintainer decided (2026-11-07) that no pre-release image is
 published for interim testing, so the first run of this workflow is the real `v1.0.0` unless you
@@ -65,7 +69,8 @@ The workflow refuses a stable tag whose `compose.yaml` does not pin that version
   again from the tag).
 - [ ] `backend/pyproject.toml`, `backend/slipcase/__init__.py`,
   `clients/slipcasectl/pyproject.toml`, `clients/slipcasectl/slipcasectl/__init__.py`,
-  `frontend/package.json`, `Makefile` (`VERSION`), `compose.dev.yaml` (`VERSION`).
+  `frontend/package.json`, `Makefile` (`VERSION`), `compose.dev.yaml` (`VERSION`),
+  `ops/slipcase/Cargo.toml` (regenerate `Cargo.lock` with `cargo generate-lockfile` in that directory).
 - [ ] Regenerate what embeds the version: `cd backend && uv lock && cd ../clients/slipcasectl && uv lock`,
   then `make api-schema` (updates `backend/openapi.json` and the frontend schema types).
 - [ ] `CHANGELOG.md`: rename `[Unreleased]` content to `[1.0.0] - <date>`, add a fresh empty
@@ -189,8 +194,8 @@ docker pull "$IMAGE:latest"    # expected: manifest unknown
 
 - [ ] `gh attestation verify` succeeds; the SBOM lists packages for both platforms; `:latest` does
   not exist; `:1`, `:1.0` and `:1.0.0` all resolve to the same digest.
-- [ ] Download the release assets and check `sha256sum -c SHA256SUMS` (three lines: `compose.yaml`,
-  `.env.example`, `install.sh`); `compose.yaml`'s `image:` line names `1.0.0`.
+- [ ] Download the release assets and run `sha256sum -c SHA256SUMS`. Check that all seven files
+  pass, including the four host binaries, and that `compose.yaml` pins `1.0.0` and the verified digest.
 - [ ] `curl -fsSL https://github.com/Elemental-Development-Engineering/Slipcase/releases/latest/download/install.sh | sh -s -- --help`
   prints the installer's options (the `latest/download` URL resolves to this release).
 - [ ] Record the digest in `docs/verification-pending.md` (V-06) and the release notes.

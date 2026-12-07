@@ -56,6 +56,19 @@ def test_ci_workflow_runs_on_main_branch_pushes_pull_requests_and_manual_dispatc
     }
 
 
+def test_ci_checks_and_builds_the_host_cli() -> None:
+    ci = yaml.safe_load(CI.read_text(encoding="utf-8"))
+    host_cli = ci["jobs"]["host-cli"]
+    assert host_cli["runs-on"] == "ubuntu-latest"
+    assert host_cli["defaults"]["run"]["working-directory"] == "ops/slipcase"
+    assert set(_run_text(host_cli).splitlines()) >= {
+        "cargo fmt --check",
+        "cargo clippy --all-targets -- -D warnings",
+        "cargo test",
+        "cargo build --release",
+    }
+
+
 def test_build_pushes_both_platforms_by_digest_with_attestations(wf: dict[str, Any]) -> None:
     build = _with(wf["jobs"]["build"], "docker/build-push-action")
     assert build["platforms"] == "linux/amd64,linux/arm64"
@@ -121,7 +134,10 @@ def test_release_assets_are_pinned_to_the_tag(wf: dict[str, Any]) -> None:
     assert "gh release create" in text and "--verify-tag" in text
     # The installer checks what it downloads against SHA256SUMS, so every asset is listed there,
     # install.sh included, and install.sh is attached to the release.
-    assert "sha256sum compose.yaml .env.example install.sh > SHA256SUMS" in text
+    assert (
+        "sha256sum compose.yaml .env.example install.sh "
+        "slipcase-{linux,darwin}-{amd64,arm64} > SHA256SUMS"
+    ) in text
     assert "release-assets/install.sh" in _run_text_of_step(assets, "Create the GitHub release")
     assert "GITHUB_REF_NAME#v" in text, "the image line is rewritten to the release version"
     # ... and pinned to the index digest that passed verify; the installer parses repo:X@sha256.
@@ -130,6 +146,41 @@ def test_release_assets_are_pinned_to_the_tag(wf: dict[str, Any]) -> None:
     pin = _run_text_of_step(assets, "Pin the install files")
     assert "${version}@${INDEX_DIGEST}" in pin
     assert 'grep -Eq "^[[:space:]]*image:[[:space:]]*${IMAGE}:${version}@${INDEX_DIGEST}' in pin
+
+
+def test_host_cli_builds_are_required_and_attached_to_the_release(wf: dict[str, Any]) -> None:
+    host_cli = wf["jobs"]["host-cli"]
+    matrix = host_cli["strategy"]["matrix"]["include"]
+    assert len(matrix) == 4
+    assert {entry["asset"]: entry["target"] for entry in matrix} == {
+        "slipcase-linux-amd64": "x86_64-unknown-linux-musl",
+        "slipcase-linux-arm64": "aarch64-unknown-linux-musl",
+        "slipcase-darwin-arm64": "aarch64-apple-darwin",
+        "slipcase-darwin-amd64": "x86_64-apple-darwin",
+    }
+    build = _step(host_cli, "Build and smoke-test")
+    assert build["env"] == {"TARGET": "${{ matrix.target }}", "ASSET": "${{ matrix.asset }}"}
+    assert 'cargo build --locked --release --target "$TARGET"' in build["run"]
+    assert 'cp "target/$TARGET/release/slipcase" "$ASSET"' in build["run"]
+    assert _with(host_cli, "actions/upload-artifact") == {
+        "name": "${{ matrix.asset }}",
+        "path": "ops/slipcase/${{ matrix.asset }}",
+        "if-no-files-found": "error",
+        "overwrite": True,
+    }
+
+    assets = wf["jobs"]["assets"]
+    assert "host-cli" in _needs(wf["jobs"]["publish"])
+    assert "host-cli" in _needs(assets)
+    assert _with(assets, "actions/download-artifact") == {
+        "pattern": "slipcase-*",
+        "path": "release-assets",
+        "merge-multiple": True,
+    }
+    checksum = _step(assets, "Checksum the release assets")
+    assert checksum["working-directory"] == "release-assets"
+    publish = _step(assets, "Create the GitHub release")
+    assert "release-assets/slipcase-{linux,darwin}-{amd64,arm64}" in publish["run"]
 
 
 def _run_text_of_step(job: dict[str, Any], name_part: str) -> str:
@@ -161,9 +212,9 @@ def _step(job: dict[str, Any], name_part: str) -> dict[str, Any]:
 def test_every_job_after_the_gate_needs_it(wf: dict[str, Any]) -> None:
     """Nothing builds, verifies, tags or attaches assets for a tag the gate has not passed."""
     assert "needs" not in wf["jobs"]["gate"]
-    for name in ("build", "verify", "publish", "assets"):
+    for name in ("build", "verify", "publish", "assets", "host-cli"):
         assert "gate" in _needs(wf["jobs"][name]), name
-    assert set(wf["jobs"]) == {"gate", "build", "verify", "publish", "assets"}
+    assert set(wf["jobs"]) == {"gate", "build", "verify", "publish", "assets", "host-cli"}
 
 
 def test_the_gate_checks_semver_default_branch_reachability_and_the_compose_pin(

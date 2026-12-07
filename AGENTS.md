@@ -10,6 +10,7 @@ Slipcase is a self-hosted household catalog for owned physical and digital books
 | `frontend/` | React and TypeScript web app |
 | `clients/slipcasectl/` | REST CLI and stdio MCP bridge |
 | `clients/agent-skill/slipcase/` | Runtime household catalog agent skill |
+| `ops/slipcase/` | Rust `slipcase` host CLI for Docker Compose operations |
 | `docs/` | Specifications, API contract, ADRs, operator and agent guides |
 | `scripts/` | Build, release, and verification tooling |
 
@@ -45,10 +46,14 @@ Run these commands from the repository root.
 
 | Command | Purpose |
 | --- | --- |
-| `make lint` | Lint and type-check the backend, frontend, CLI, and shell scripts |
+| `make lint` | Lint and type-check the backend, frontend, REST CLI, Rust host CLI, and shell scripts |
+| `make test` | Run backend, frontend, REST CLI, Rust host CLI, and script tests |
 | `make test-backend` | Run backend tests |
 | `make test-frontend` | Run frontend tests |
-| `make test-cli` | Run CLI tests |
+| `make test-cli` | Run REST CLI tests |
+| `make lint-rust` | Check Rust formatting and run Clippy |
+| `make test-rust` | Run host CLI tests |
+| `make build-host-cli` | Build the release-mode host CLI for the current platform |
 | `make api-schema` | Regenerate REST OpenAPI, frontend API types, and MCP tool schemas |
 | `make api-schema-check` | Check generated API artifacts for drift |
 | `make check-assets` | Build the frontend and check for third-party resource URLs |

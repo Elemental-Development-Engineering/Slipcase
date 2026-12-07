@@ -22,7 +22,9 @@ sh /path/to/bundle/install.sh --bundle /path/to/bundle --yes
 ```
 
 The installer verifies the release's Compose file against `SHA256SUMS` before installing
-it. With an offline bundle it also verifies and loads the image archive. The default
+it. When the manifest lists a `slipcase-<os>-<arch>` binary for your host, the installer
+verifies it and installs the optional Rust host CLI as `slipcase` in the install directory.
+With an offline bundle it also verifies and loads the image archive. The default
 install directory is `~/slipcase`, and the app listens on port `8080`. To use a different
 directory, project name and port, or to listen only on loopback:
 
@@ -51,21 +53,26 @@ instance. [Network profiles](deployment.md#3-network-profiles)
 
 ## Operate the instance
 
-Run these commands from the install directory.
+The examples use the default install directory. For a custom directory, run its `slipcase`
+binary with `--dir PATH` and run Compose commands from that directory.
 
-```sh
-cd ~/slipcase
-docker compose ps
-docker compose logs slipcase
-docker compose exec slipcase slipcase-admin backup
-docker compose exec slipcase slipcase-admin doctor
-```
+| Operation | Host CLI | Docker Compose |
+| --- | --- | --- |
+| Check status | `~/slipcase/slipcase status` | `docker compose ps` |
+| Read logs | `~/slipcase/slipcase logs` | `docker compose logs slipcase` |
+| Back up | `~/slipcase/slipcase backup` | `docker compose exec slipcase slipcase-admin backup` |
+| Diagnose | `~/slipcase/slipcase doctor` | `docker compose exec slipcase slipcase-admin doctor` |
+| Remove containers and keep data | `~/slipcase/slipcase uninstall --yes` | `docker compose down` |
 
-Before upgrading, make a backup and save the current Compose file. Rerun the installer
-with the target `--version` or `--bundle` to switch the pinned image. Use `docker compose
-pull && docker compose up -d` to pull and run the image selected by the current Compose
-file. Use `docker compose down` to stop and remove the containers while keeping the
-catalog and backups. [Upgrade and restore instructions](deployment.md#5-upgrades)
+Run `~/slipcase/slipcase update --version TAG` or `~/slipcase/slipcase update --bundle DIR`
+to back up the catalog and switch to the verified release. To verify a backup archive, run
+`~/slipcase/slipcase restore ARCHIVE.zip --verify-only`. Use `~/slipcase/slipcase --help` for
+all options. [Upgrade and recovery procedures](deployment.md#5-upgrades)
+
+For a Compose-based upgrade, make a backup and save the current Compose file, then rerun
+the installer with the target `--version` or `--bundle`. Use `docker compose pull && docker
+compose up -d` to pull and run the image selected by the current Compose file.
+[Compose restore procedure](deployment.md#restore)
 
 To connect an isolated agent, enable MCP and create a `catalog:read` token in Settings →
 Agents. Copy the client configuration to the agent, storing the token in that runtime's

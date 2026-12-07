@@ -49,7 +49,9 @@ background: plan §13, ADR-0010 and `docs/security.md` §5.
 Download and run the installer as shown in [install.md](install.md). It fetches the release
 `compose.yaml` and `SHA256SUMS` over HTTPS. The release Compose file pins the image by tag and
 digest. The installer verifies the file before placing it in the install directory and starting
-Compose. For a bundle, it also verifies and loads the image tar and starts with image pulls disabled.
+Compose. When `SHA256SUMS` lists a host CLI for the current OS and architecture, the installer
+verifies it and installs it as `slipcase` in the install directory. For a bundle, it also verifies
+and loads the image tar and starts with image pulls disabled.
 
 | Option | Effect |
 |---|---|
@@ -71,9 +73,11 @@ step 1a for the live catalog.
 
 Repeat the install with the same `--dir` to replace `compose.yaml` with a verified release file.
 The existing `.env` sets the project name, port and bind address. Edit it to change settings.
-Keep local Compose customizations in `compose.override.yaml`. Start, stop, update, diagnose and
-back up with Compose and `slipcase-admin` from the install directory. Follow [§5](#5-upgrades)
-to save a rollback point before replacing the release file.
+Keep local Compose customizations in `compose.override.yaml`. The optional Rust host CLI wraps
+Compose and `slipcase-admin` for operations such as `status`, `backup`, `doctor`, and `uninstall`.
+Run `~/slipcase/slipcase --help` for options and pass `--dir PATH` for a custom install directory.
+The Compose commands in this guide work with any install. See the [command equivalents](install.md#operate-the-instance)
+and [upgrade procedure](#5-upgrades).
 
 ### 1. By hand: the compose file
 
@@ -602,8 +606,13 @@ browser would refuse it), and `doctor` and the diagnostics page warn. Keep it to
 
 ## 5. Upgrades
 
+With the host CLI, run `~/slipcase/slipcase update --version v1.0.1` or
+`~/slipcase/slipcase update --bundle /path/to/bundle`. It verifies the target release files,
+takes a pre-update backup, saves the previous Compose file, and checks readiness after starting.
+Rerun `install.sh` from the target release to refresh the host CLI itself.
+
 Read the [changelog](../CHANGELOG.md) for the target release. From the install directory,
-keep the currently pinned Compose file and take a full archive before upgrading.
+keep the currently pinned Compose file and take a full archive before upgrading with Compose.
 
 ```sh
 cd ~/slipcase
@@ -776,6 +785,11 @@ A backup on the same disk as `/data` does not survive that disk (Settings warns
 
 Make a final backup if you need to keep changes made since the archive. Set `ARCHIVE` to the
 archive path inside the container and `SHA` to the digest you recorded off-host.
+
+With the host CLI, verify with `~/slipcase/slipcase restore "$ARCHIVE" --verify-only --expect-sha256 "$SHA"`.
+Apply with `~/slipcase/slipcase restore "$ARCHIVE" --force --expect-sha256 "$SHA"`. The helper stops
+the service for an applied restore and starts it after success. For Compose, run the steps below
+from the install directory.
 
 ```sh
 docker compose exec slipcase slipcase-admin backup

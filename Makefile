@@ -3,9 +3,9 @@
 
 SHELL := /bin/sh
 .DEFAULT_GOAL := help
-.PHONY: help dev dev-backend dev-frontend lint lint-backend lint-frontend lint-cli lint-shell test \
-        test-backend test-frontend test-cli test-e2e api-schema api-schema-check agent-tools agent-tools-check migrate \
-        seed-demo build backup restore-test smoke check-assets licenses notices audit test-scripts \
+.PHONY: help dev dev-backend dev-frontend lint lint-backend lint-frontend lint-cli lint-rust lint-shell test \
+        test-backend test-frontend test-cli test-rust test-e2e api-schema api-schema-check agent-tools agent-tools-check migrate \
+        seed-demo build build-host-cli backup restore-test smoke check-assets licenses notices audit test-scripts \
         image-scan notices-check gate build-multiarch ci ci-full perf install-e2e
 
 DEV_DATA ?= $(CURDIR)/.dev-data
@@ -30,7 +30,7 @@ dev-backend:
 dev-frontend:
 	cd frontend && pnpm install --frozen-lockfile && pnpm dev
 
-lint: lint-backend lint-frontend lint-cli lint-shell ## Ruff, mypy, ESLint, tsc (backend, frontend, CLI), shell scripts
+lint: lint-backend lint-frontend lint-cli lint-rust lint-shell ## Lint and type-check all projects and shell scripts
 
 lint-backend:
 	cd backend && uv sync --locked --quiet && uv run ruff check . && uv run ruff format --check . && uv run mypy
@@ -41,10 +41,13 @@ lint-frontend:
 lint-cli:
 	cd clients/slipcasectl && uv sync --locked --quiet && uv run ruff check . && uv run ruff format --check . && uv run mypy slipcasectl
 
+lint-rust: ## rustfmt and Clippy for the host CLI
+	cd ops/slipcase && cargo fmt --check && cargo clippy --all-targets -- -D warnings
+
 lint-shell: ## sh -n (and dash -n) on install.sh and the shell scripts; shellcheck when installed
 	sh scripts/lint_shell.sh
 
-test: test-backend test-frontend test-cli test-scripts ## Unit and integration tests (all projects)
+test: test-backend test-frontend test-cli test-rust test-scripts ## Unit and integration tests (all projects)
 
 test-backend: ## pytest for backend/
 	cd backend && uv sync --locked --quiet && uv run pytest
@@ -54,6 +57,9 @@ test-frontend: ## Vitest for frontend/
 
 test-cli: ## pytest for clients/slipcasectl
 	cd clients/slipcasectl && uv sync --locked --quiet && uv run pytest
+
+test-rust: ## Cargo tests for the host CLI
+	cd ops/slipcase && cargo test
 
 test-e2e: ## Playwright browser suite: real backend + built frontend in Chromium, Firefox and WebKit
 	cd frontend && pnpm install --frozen-lockfile && pnpm exec playwright install chromium firefox webkit && pnpm build && pnpm e2e
@@ -83,6 +89,9 @@ seed-demo: migrate ## Load the fictional demo catalog into the dev DB (refuses a
 
 build: ## Build the production image from source (IMAGE=slipcase:dev)
 	docker build --build-arg VERSION=$(VERSION) --build-arg REVISION=$(REVISION) -t $(IMAGE) .
+
+build-host-cli: ## Build the host CLI for the current platform
+	cd ops/slipcase && cargo build --release
 
 backup: ## Full backup archive of the dev instance into .dev-data/backups (M8-02)
 	@mkdir -p $(DEV_DATA)/data $(DEV_DATA)/backups
@@ -148,7 +157,7 @@ perf: ## M8-06 load test: seed 10k Works / 20k Holdings, start a real server, be
 	  $(if $(PERF_IMAGE),--image $(PERF_IMAGE))
 
 ci: ## Run the GitHub CI checks and container verification locally
-	$(MAKE) lint test test-e2e api-schema-check licenses notices-check audit build
+	$(MAKE) lint test test-e2e api-schema-check licenses notices-check audit build-host-cli build
 	SMOKE_IMAGE=$(IMAGE) sh scripts/install_smoke.sh
 	E2E_IMAGE=$(IMAGE) sh scripts/install_e2e.sh
 	$(MAKE) image-scan gate

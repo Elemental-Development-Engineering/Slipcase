@@ -60,9 +60,10 @@ USAGE
 
     uid=$(command -p id -u)
     [ "$uid" != 0 ] || die "run as your own Docker-enabled user"
-    os=$(uname -s)
-    case "$os" in Linux|Darwin) ;; *) die "Linux or macOS is required" ;; esac
-    case "$(uname -m)" in x86_64|amd64|aarch64|arm64) ;; *) die "amd64 or arm64 is required" ;; esac
+    case "$(uname -s)" in Linux) os=linux ;; Darwin) os=darwin ;; *) die "Linux or macOS is required" ;; esac
+    case "$(uname -m)" in
+        x86_64|amd64) arch=amd64 ;; aarch64|arm64) arch=arm64 ;; *) die "amd64 or arm64 is required" ;;
+    esac
     command -v docker >/dev/null || die "Docker is required"
     endpoint=${DOCKER_HOST:-}
     if [ -z "$endpoint" ] || [ -n "${DOCKER_CONTEXT:-}" ]; then
@@ -76,7 +77,7 @@ USAGE
         /^[0-9]+\.[0-9]+\.[0-9]+/ && ($1 > 2 || ($1 == 2 && $2 >= 24)) { ok = 1 }
         END { exit !ok }' || die "Docker Compose 2.24+ is required"
     desktop=0 rootless=0 puid=$uid pgid=$(id -g)
-    case "$os $engine" in Darwin*|*'Docker Desktop'*) desktop=1 ;; esac
+    case "$os $engine" in darwin*|*'Docker Desktop'*) desktop=1 ;; esac
     case "$engine" in *name=rootless*) rootless=1 ;; esac
     if [ "$desktop" = 1 ] || [ "$rootless" = 1 ]; then puid=65532 pgid=65532; fi
 
@@ -112,8 +113,11 @@ USAGE
     sha256() {
         if command -v sha256sum >/dev/null; then sha256sum; else shasum -a 256; fi
     }
+    manifest_hash() {
+        awk -v file="$1" '{ sub(/^\*?(\.\/)?/, "", $2) } $2 == file { print $1 }' "$work/SHA256SUMS"
+    }
     verify() {
-        expected=$(awk -v file="$1" '$2 == file || $2 == "*" file || $2 == "./" file || $2 == "*./" file { print $1 }' "$work/SHA256SUMS")
+        expected=$(manifest_hash "$1")
         actual=$(sha256 <"$work/$1") || die "cannot hash $1 (install sha256sum or shasum)"
         [ "${actual%% *}" = "$expected" ] || die "checksum mismatch for $1"
     }
@@ -139,30 +143,39 @@ USAGE
         done
         return 1
     }
+    get_asset() {
+        if [ -n "$bundle" ]; then
+            if [ ! -f "$bundle/$1" ] || ! cp "$bundle/$1" "$work/$1"; then
+                die "cannot read $1 from bundle $bundle"
+            fi
+        else
+            fetch "$asset_url/$1" "$work/$1" || die "could not download $1"
+        fi
+    }
     image_tar=''
     if [ -n "$bundle" ]; then
         case "$bundle" in /*) ;; *) bundle="$(pwd -P)/$bundle" ;; esac
         image_tar=image.tar.gz
         [ -f "$bundle/$image_tar" ] || image_tar=image.tar
-        for file in SHA256SUMS compose.yaml "$image_tar"; do
-            if [ ! -f "$bundle/$file" ] || ! cp "$bundle/$file" "$work/$file"; then
-                die "cannot read $file from bundle $bundle"
-            fi
-        done
     else
         release=https://github.com/Elemental-Development-Engineering/Slipcase/releases
         asset_url=$release/latest/download
         [ -z "$version" ] || asset_url=$release/download/v${version#v}
-        for file in SHA256SUMS compose.yaml; do
-            fetch "$asset_url/$file" "$work/$file" || die "could not download $file"
-        done
     fi
-    verify compose.yaml
-    if [ -n "$image_tar" ]; then verify "$image_tar"; fi
+    get_asset SHA256SUMS
+    get_asset compose.yaml; verify compose.yaml
+    if [ -n "$image_tar" ]; then get_asset "$image_tar"; verify "$image_tar"; fi
+    host_cli=slipcase-$os-$arch
+    if [ -n "$(manifest_hash "$host_cli")" ]; then
+        get_asset "$host_cli"; verify "$host_cli"
+        path=$dir/slipcase
+        if [ -L "$path" ] || { [ -e "$path" ] && [ ! -f "$path" ]; }; then die "expected a regular file at $path"; fi
+    else host_cli=''; fi
 
     mkdir -p "$dir"
     dir=$(CDPATH='' cd -P "$dir" && pwd -P)
     stage=$(mktemp -d "$dir/.install.XXXXXXXX")
+    if [ -n "$host_cli" ]; then install -m 0755 "$work/$host_cli" "$stage/slipcase"; fi
     unset COMPOSE_PROJECT_NAME COMPOSE_ENV_FILES COMPOSE_DISABLE_ENV_FILE
     unset PUID PGID SLIPCASE_BIND SLIPCASE_HTTP_PORT
     if [ -f "$dir/.env" ]; then
@@ -214,6 +227,7 @@ YAML
     [ ! -f "$stage/.env" ] || ln "$stage/.env" "$dir/.env"
     cp "$work/compose.yaml" "$stage/compose.yaml"
     mv -f "$stage/compose.yaml" "$dir/compose.yaml"
+    if [ -n "$host_cli" ]; then mv -f "$stage/slipcase" "$dir/slipcase"; fi
 
     compose() {
         if [ -f "$dir/compose.override.yaml" ]; then set -- -f "$dir/compose.override.yaml" "$@"; fi
@@ -262,6 +276,11 @@ PY
         else printf 'See docker compose logs slipcase for the setup code.\n'; fi
     fi
     printf '\nFrom %s:\n' "$dir"
+    if [ -n "$host_cli" ]; then
+        printf '  Host CLI installed at %s/slipcase\n' "$dir"
+        printf "  ./slipcase %s --dir \"\$(pwd -P)\"\n" \
+            status update backup 'restore ARCHIVE.zip --verify-only' doctor 'uninstall --yes'
+    fi
     cat <<'NEXT'
   docker compose ps
   docker compose logs slipcase
@@ -278,5 +297,4 @@ NEXT
         http://127.0.0.1:*) printf '\nHTTPS on your tailnet: tailscale serve --bg %s\n' "$url" ;;
     esac
 }
-
 slipcase_main "$@"

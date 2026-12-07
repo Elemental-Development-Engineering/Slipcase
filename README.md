@@ -49,7 +49,12 @@ Open the one-time setup link to create your account. For an unpublished release 
 use a [side-loaded bundle](docs/guides/garage-agent-rc-sideload.md). For installation options
 and setup details, see [the install guide](docs/install.md).
 
-Run day-to-day commands from your install directory:
+When the release or bundle includes a binary for your host, the installer verifies it and
+installs the optional `slipcase` Rust host CLI at `~/slipcase/slipcase`. Try
+`~/slipcase/slipcase status` or `~/slipcase/slipcase backup`. The helper also handles updates,
+restores, diagnostics, and uninstall. [Host CLI and Compose commands](docs/install.md#operate-the-instance)
+
+The Docker Compose commands work with any install. Run them from your install directory.
 
 ```sh
 cd ~/slipcase
