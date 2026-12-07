@@ -22,18 +22,18 @@ from typing import Any
 
 import pytest
 
-from accession.config import Settings
-from accession.db.migrations import head_revision
-from accession.services.portability import journal
-from accession.services.portability import restore as restore_module
-from accession.services.portability.archive import find_kept
-from accession.services.portability.journal import (
+from slipcase.config import Settings
+from slipcase.db.migrations import head_revision
+from slipcase.services.portability import journal
+from slipcase.services.portability import restore as restore_module
+from slipcase.services.portability.archive import find_kept
+from slipcase.services.portability.journal import (
     EXIT_RESTORE_REFUSED,
     journal_path,
     read_journal,
     unfinished_message,
 )
-from accession.services.portability.restore import (
+from slipcase.services.portability.restore import (
     Leftover,
     find_restore_leftovers,
     recovery_script,
@@ -468,7 +468,7 @@ def test_migrate_checks_the_journal_again_once_it_holds_the_catalog_lock(
 ) -> None:
     """A restore that writes started after the command's first check (and is killed) before
     migrate takes the lock: migrate refuses, and makes no catalog."""
-    from accession.admin.commands import migrate as migrate_module
+    from slipcase.admin.commands import migrate as migrate_module
 
     real = migrate_module.hold_catalog
 
@@ -541,10 +541,10 @@ def test_the_copy_out_and_the_mkdir_commands_are_given_whole(
 def test_clients_export_into_a_reader_that_went_away_is_quiet(tmp_path: Path) -> None:
     root = tmp_path / "clients"
     (root / "wheels").mkdir(parents=True)
-    (root / "accessionctl-9.9.9-py3-none-any.whl").write_bytes(os.urandom(4 << 20))
+    (root / "slipcasectl-9.9.9-py3-none-any.whl").write_bytes(os.urandom(4 << 20))
     proc = subprocess.Popen(
-        [sys.executable, "-m", "accession.admin.entry", "clients", "export"],
-        env={**os.environ, "ACCESSION_CLIENTS_DIR": str(root)},
+        [sys.executable, "-m", "slipcase.admin.entry", "clients", "export"],
+        env={**os.environ, "SLIPCASE_CLIENTS_DIR": str(root)},
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
         cwd=BACKEND,
@@ -561,7 +561,7 @@ def test_clients_export_into_a_reader_that_went_away_is_quiet(tmp_path: Path) ->
 #: is installed (the instant between the CLI taking over and the guard).
 _GAP = """
 import os, signal, sys
-from accession.services.portability import restore
+from slipcase.services.portability import restore
 real = restore.signal_guard
 sent = []
 def guard(*args, **kwargs):
@@ -570,7 +570,7 @@ def guard(*args, **kwargs):
         os.kill(os.getpid(), signal.SIGINT)
     return real(*args, **kwargs)
 restore.signal_guard = guard
-from accession.admin.entry import main
+from slipcase.admin.entry import main
 sys.exit(main(sys.argv[1:]))
 """
 

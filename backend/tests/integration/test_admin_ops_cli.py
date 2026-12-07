@@ -1,4 +1,4 @@
-"""``accession-admin reset-password`` and ``tokens rotate|scopes|snippet`` (M8 operator ops)."""
+"""``slipcase-admin reset-password`` and ``tokens rotate|scopes|snippet`` (M8 operator ops)."""
 
 from __future__ import annotations
 
@@ -13,10 +13,10 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from accession.admin import cli
-from accession.config import Settings
-from accession.db.session import Database
-from accession.security.actor import Role
+from slipcase.admin import cli
+from slipcase.config import Settings
+from slipcase.db.session import Database
+from slipcase.security.actor import Role
 from tests.auth_helpers import (
     LOCAL,
     ME,
@@ -29,7 +29,7 @@ from tests.auth_helpers import (
 )
 from tests.factory import FIXTURE_PASSWORD, count, insert_person, insert_user
 
-TOKEN_RE = re.compile(r"acc_[a-z0-9]{12}_[A-Za-z0-9_-]{43}")
+TOKEN_RE = re.compile(r"slp_[a-z0-9]{12}_[A-Za-z0-9_-]{43}")
 NEW_PASSWORD = "a brand new passphrase"
 
 
@@ -160,7 +160,7 @@ def test_reset_password_from_stdin(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
 ) -> None:
-    """``docker compose exec -T accession accession-admin reset-password ada --password-stdin
+    """``docker compose exec -T slipcase slipcase-admin reset-password ada --password-stdin
     < newpw``: the container is read-only, so the password comes in on stdin (R1A-07)."""
     insert_user(db, "ada", Role.ADMIN)
     pw_file = _password_file(tmp_path, NEW_PASSWORD)
@@ -404,14 +404,14 @@ def test_snippet_equals_the_endpoint_and_has_no_secret(
     assert code == 0, err
     assert json.loads(out) == endpoint.json()
     assert token not in out and token[17:] not in out
-    assert "${ACCESSION_TOKEN}" in out
+    assert "${SLIPCASE_TOKEN}" in out
 
     code, text, _ = _run(capsys, "tokens", "snippet", token_id)  # hermes is the default
     assert code == 0
     for item in endpoint.json()["snippets"]:
         if item["kind"] in ("hermes_http", "hermes_stdio"):
             assert item["text"].rstrip("\n") in text
-    assert "include: [" in text and "${ACCESSION_TOKEN}" in text
+    assert "include: [" in text and "${SLIPCASE_TOKEN}" in text
     assert token not in text and token[17:] not in text
 
 

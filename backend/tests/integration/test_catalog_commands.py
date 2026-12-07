@@ -9,13 +9,13 @@ from __future__ import annotations
 
 import pytest
 
-from accession.config import Settings
-from accession.db.session import Database
-from accession.errors import AppError
-from accession.schemas.catalog import ReleaseCreateRequest, WorkFields
-from accession.services import search_index
-from accession.services.catalog.commands import AddRelease, AddWork
-from accession.services.pipeline import MutationOptions, Pipeline
+from slipcase.config import Settings
+from slipcase.db.session import Database
+from slipcase.errors import AppError
+from slipcase.schemas.catalog import ReleaseCreateRequest, WorkFields
+from slipcase.services import search_index
+from slipcase.services.catalog.commands import AddRelease, AddWork
+from slipcase.services.pipeline import MutationOptions, Pipeline
 from tests.catalog_support import audit_rows, scalar, snapshot
 from tests.conftest import SeededUser
 from tests.factory import insert_work

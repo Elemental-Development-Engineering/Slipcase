@@ -8,11 +8,11 @@ import re
 import pytest
 from argon2 import PasswordHasher
 
-from accession.log import scrub
-from accession.security import passwords
-from accession.security.setup_code import CROCKFORD_ALPHABET, SetupCode, normalize_code
-from accession.security.throttle import SlidingWindowLimiter, rate_limited
-from accession.security.tokens import TOKEN_LENGTH, generate_token, parse_token, secret_matches
+from slipcase.log import scrub
+from slipcase.security import passwords
+from slipcase.security.setup_code import CROCKFORD_ALPHABET, SetupCode, normalize_code
+from slipcase.security.throttle import SlidingWindowLimiter, rate_limited
+from slipcase.security.tokens import TOKEN_LENGTH, generate_token, parse_token, secret_matches
 
 # --------------------------------------------------------------------------- passwords
 
@@ -111,7 +111,7 @@ def test_banner_is_the_only_record_allowed_to_show_the_code() -> None:
 def test_token_format() -> None:
     issued = generate_token()
     assert len(issued.token) == TOKEN_LENGTH == 60
-    assert re.fullmatch(r"acc_[a-z0-9]{12}_[A-Za-z0-9_-]{43}", issued.token)
+    assert re.fullmatch(r"slp_[a-z0-9]{12}_[A-Za-z0-9_-]{43}", issued.token)
     parsed = parse_token(issued.token)
     assert parsed is not None and parsed.public_id == issued.public_id
     assert issued.secret_sha256 == hashlib.sha256(parsed.secret.encode()).hexdigest()
@@ -119,21 +119,21 @@ def test_token_format() -> None:
     other = "B" if parsed.secret.endswith("A") else "A"  # always a different secret (1/64 flake)
     assert not secret_matches(issued.secret_sha256, parsed.secret[:-1] + other)
     assert not secret_matches(None, parsed.secret)
-    assert scrub(issued.token) == "acc_[REDACTED]"
+    assert scrub(issued.token) == "slp_[REDACTED]"
 
 
 @pytest.mark.parametrize(
     "value",
     [
         "",
-        "acc_",
-        "acc_abcdefghijkl_" + "a" * 42,
-        "acc_abcdefghijkl_" + "a" * 44,
+        "slp_",
+        "slp_abcdefghijkl_" + "a" * 42,
+        "slp_abcdefghijkl_" + "a" * 44,
         "acx_abcdefghijkl_" + "a" * 43,
-        "acc_ABCDEFGHIJKL_" + "a" * 43,
-        "acc_abcdefghijk__" + "a" * 43,
-        "acc_abcdefghijkl-" + "a" * 43,
-        "acc_abcdefghijkl_" + "a" * 42 + "=",
+        "slp_ABCDEFGHIJKL_" + "a" * 43,
+        "slp_abcdefghijk__" + "a" * 43,
+        "slp_abcdefghijkl-" + "a" * 43,
+        "slp_abcdefghijkl_" + "a" * 42 + "=",
     ],
 )
 def test_malformed_tokens_do_not_parse(value: str) -> None:

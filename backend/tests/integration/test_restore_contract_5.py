@@ -23,17 +23,17 @@ from typing import Any
 
 import pytest
 
-from accession.admin import cli as cli_module
-from accession.config import Settings
-from accession.services.portability import restore as restore_module
-from accession.services.portability.journal import (
+from slipcase.admin import cli as cli_module
+from slipcase.config import Settings
+from slipcase.services.portability import restore as restore_module
+from slipcase.services.portability.journal import (
     EXIT_RESTORE_INCOMPLETE,
     EXIT_RESTORE_REFUSED,
     journal_path,
     read_journal,
     unfinished_message,
 )
-from accession.services.portability.restore import (
+from slipcase.services.portability.restore import (
     Leftover,
     RestoreError,
     copy_out_command,
@@ -284,7 +284,7 @@ def test_doctor_over_a_journal_unreadable_by_permission_with_a_set_aside_catalog
     chown = text.index("chown")
     status = text.index("restore --status")
     copy = text.index(copy_out_command(Leftover("previous", aside, restore_module.timedelta(0)))[0])
-    forced = text.index("accession-admin restore /backups/NAME --force")
+    forced = text.index("slipcase-admin restore /backups/NAME --force")
     assert chown < status < copy < forced, text
     assert f"keeps {aside.name}, renamed {aside.name.replace('-previous-', '-kept-')}" in text
     everything = "\n".join(c["message"] for c in checks)
@@ -310,10 +310,10 @@ def test_doctor_over_a_damaged_journal_with_a_set_aside_catalog_gives_the_comman
     text = "\n".join(recovery_steps(leftover, data))
     assert "chown" not in text and "journal says started" not in text
     copy = text.index(copy_out_command(leftover)[0])
-    forced = text.index("accession-admin restore /backups/NAME --force")
+    forced = text.index("slipcase-admin restore /backups/NAME --force")
     assert copy < forced and f"keeps {aside.name}" in text
     message = unfinished_message(data)
-    assert "accession-admin restore /backups/NAME --force" in message
+    assert "slipcase-admin restore /backups/NAME --force" in message
     assert "with --force over it keeps them" not in message
 
 
@@ -651,7 +651,7 @@ def test_a_signal_while_the_restores_handlers_go_in_is_76_cancelled_not_a_traceb
 ) -> None:
     script = """
 import os, signal, sys
-from accession.services.portability import restore
+from slipcase.services.portability import restore
 real = signal.signal
 sent = []
 def install(sig, handler):
@@ -661,7 +661,7 @@ def install(sig, handler):
         os.kill(os.getpid(), signal.SIGINT)
     return old
 signal.signal = install
-from accession.admin.entry import main
+from slipcase.admin.entry import main
 sys.exit(main(sys.argv[1:]))
 """
     target = make_settings(tmp_path / "target")
@@ -696,7 +696,7 @@ def install(sig, handler):
         os.kill(os.getpid(), signal.SIGINT)
     return real(sig, handler)
 signal.signal = install
-from accession.admin.entry import main
+from slipcase.admin.entry import main
 sys.exit(main(sys.argv[1:]))
 """
     target = make_settings(tmp_path / "target")

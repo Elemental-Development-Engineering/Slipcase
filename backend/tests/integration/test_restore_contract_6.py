@@ -20,15 +20,15 @@ from typing import Any
 
 import pytest
 
-from accession.config import Settings
-from accession.services.portability import restore as restore_module
-from accession.services.portability.journal import (
+from slipcase.config import Settings
+from slipcase.services.portability import restore as restore_module
+from slipcase.services.portability.journal import (
     EXIT_RESTORE_REFUSED,
     journal_path,
     read_journal,
     unfinished_message,
 )
-from accession.services.portability.restore import Leftover, recovery_steps, restore_archive
+from slipcase.services.portability.restore import Leftover, recovery_steps, restore_archive
 from tests.integration.test_restore_contract import (  # noqa: F401 - fixtures
     _admin,
     _one_json,
@@ -46,7 +46,7 @@ from tests.integration.test_restore_contract_4 import (
 )
 
 #: A host command in the form the installer's helper pins (``docker compose run``), or prose.
-_PINNED = re.compile(r"docker compose run --rm (--no-deps )?accession accession-admin $")
+_PINNED = re.compile(r"docker compose run --rm (--no-deps )?slipcase slipcase-admin $")
 
 
 def _digest(path: Path) -> str:
@@ -207,12 +207,12 @@ def _texts(data: Path, monkeypatch: pytest.MonkeyPatch, capsys: Any, target: Set
 
 
 def _bare_admin(text: str) -> list[str]:
-    """Each ``accession-admin`` not in the pinned ``docker compose run`` form."""
+    """Each ``slipcase-admin`` not in the pinned ``docker compose run`` form."""
     bare = []
-    for match in re.finditer(r"accession-admin", text):
+    for match in re.finditer(r"slipcase-admin", text):
         start = match.start()
         head = text[max(0, start - 60) : start]
-        if not _PINNED.search(head + "accession-admin "):
+        if not _PINNED.search(head + "slipcase-admin "):
             bare.append(text[max(0, start - 40) : start + 40])
     return bare
 
@@ -234,7 +234,7 @@ def test_the_permission_advice_is_runnable_on_the_host_and_said_once(
     with _no_access(journal_path(data)):
         text = _texts(data, monkeypatch, capsys, scratch)
         line = unfinished_message(data)
-    status = "docker compose run --rm --no-deps accession accession-admin restore --status"
+    status = "docker compose run --rm --no-deps slipcase slipcase-admin restore --status"
     assert status in line and status in text
     assert _bare_admin(text) == [], _bare_admin(text)
     assert text.count("chown -R") == 1, text

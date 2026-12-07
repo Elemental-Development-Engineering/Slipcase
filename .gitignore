@@ -14,13 +14,13 @@ build/
 # Node
 node_modules/
 frontend/dist/
-spikes/**/dist/
 playwright-report/
 test-results/
 
 # Local runtime data — never commit catalog data, secrets or user media
 /data/
 /backups/
+/.dev-data/
 /.perf/
 *.sqlite3
 *.sqlite3-wal
@@ -35,7 +35,3 @@ test-results/
 .idea/
 .vscode/
 .claude/
-
-# Scanner spike local HTTPS certs
-spikes/scanner/certs/
-/.dev-data/

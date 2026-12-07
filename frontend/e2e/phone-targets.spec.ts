@@ -252,7 +252,7 @@ test("setup page states: 44 px tap targets and no horizontal scroll at 360 and 3
           },
         }),
   );
-  await visit(page, "/setup", () => expect(page.getByRole("heading", { name: "Welcome to Accession" })).toBeVisible());
+  await visit(page, "/setup", () => expect(page.getByRole("heading", { name: "Welcome to Slipcase" })).toBeVisible());
   await sweep(page, "Setup");
   await page.getByText("Advanced", { exact: true }).click();
   await expect(page.getByLabel("Time zone")).toBeVisible();

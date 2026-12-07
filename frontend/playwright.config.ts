@@ -16,11 +16,11 @@ async function freePort(): Promise<number> {
   });
 }
 
-process.env.E2E_DATA_DIR ??= mkdtempSync(path.join(os.tmpdir(), "accession-e2e-"));
+process.env.E2E_DATA_DIR ??= mkdtempSync(path.join(os.tmpdir(), "slipcase-e2e-"));
 process.env.E2E_BACKEND_PORT ??= String(await freePort());
 process.env.E2E_WEB_PORT ??= String(await freePort());
 // A second backend (and web server) with AI on, against a fake model server, for the AI projects only.
-process.env.E2E_AI_DATA_DIR ??= mkdtempSync(path.join(os.tmpdir(), "accession-e2e-ai-"));
+process.env.E2E_AI_DATA_DIR ??= mkdtempSync(path.join(os.tmpdir(), "slipcase-e2e-ai-"));
 process.env.E2E_AI_BACKEND_PORT ??= String(await freePort());
 process.env.E2E_AI_WEB_PORT ??= String(await freePort());
 process.env.E2E_AI_FAKE_PORT ??= String(await freePort());

@@ -99,7 +99,7 @@ test("main navigation: Tab walks every item in order with a visible focus ring, 
   const nav = page.getByRole("navigation", { name: "Main" });
   const order: [string, Locator][] = [
     ["skip link", page.getByRole("link", { name: "Skip to content" })],
-    ["home", page.getByRole("link", { name: "Accession" })],
+    ["home", page.getByRole("link", { name: "Slipcase" })],
     ["Library", nav.getByRole("link", { name: "Library" })],
     ["Activity", nav.getByRole("link", { name: "Activity" })],
     ["Add", nav.getByRole("link", { name: "Add" })],

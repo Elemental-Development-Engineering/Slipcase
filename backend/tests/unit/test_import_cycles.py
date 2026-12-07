@@ -1,4 +1,4 @@
-"""Every ``accession`` module imports cleanly as the first import of a fresh interpreter.
+"""Every ``slipcase`` module imports cleanly as the first import of a fresh interpreter.
 
 A circular import only fails for some entry points (whichever module of the cycle is imported
 first), so a test process that already imported the app hides it. Each module gets its own
@@ -12,7 +12,7 @@ import subprocess
 import sys
 from concurrent.futures import ThreadPoolExecutor
 
-import accession
+import slipcase
 
 _SCRIPT = (
     "import importlib, sys\n"
@@ -25,7 +25,7 @@ _SCRIPT = (
 
 
 def _modules() -> list[str]:
-    return sorted(m.name for m in pkgutil.walk_packages(accession.__path__, "accession."))
+    return sorted(m.name for m in pkgutil.walk_packages(slipcase.__path__, "slipcase."))
 
 
 def _import(name: str) -> tuple[str, str | None]:
@@ -37,7 +37,7 @@ def _import(name: str) -> tuple[str, str | None]:
 
 def test_every_module_imports_in_a_fresh_interpreter() -> None:
     names = _modules()
-    assert "accession.images.views" in names and "accession.services.images" in names
+    assert "slipcase.images.views" in names and "slipcase.services.images" in names
     with ThreadPoolExecutor(max_workers=8) as pool:
         failures = {n: err for n, err in pool.map(_import, names) if err}
     assert not failures, failures

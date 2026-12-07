@@ -9,7 +9,7 @@ test; P3 nit.
 | ID | Finding | Disposition |
 |---|---|---|
 | I-01 | WP-A3 registered the M6 agent ReviewPolicy in M1, blocking every agent write and the M1 gate; ADR-0006 §4 says M1 ships the hook with nothing requiring review | Fixed (f5ef861): `NeverRequireReview` in M1; `CatalogReviewPolicy` kept and tested for M6 |
-| I-02 | Docker Desktop (macOS) bind mounts (virtiofs) are not coherent for SQLite WAL shared memory across processes: a write by the server was invisible to `docker exec accession-admin` and vice versa. Linux local-disk hosts unaffected; named volumes fine | Gate demo uses a named volume (a416547+); `doctor` + one-time startup warning classify Docker Desktop/VM/network filesystems (a81f71f); docs/deployment.md named-volume note (8aabda0) |
+| I-02 | Docker Desktop (macOS) bind mounts (virtiofs) are not coherent for SQLite WAL shared memory across processes: a write by the server was invisible to `docker exec slipcase-admin` and vice versa. Linux local-disk hosts unaffected; named volumes fine | Gate demo uses a named volume (a416547+); `doctor` + one-time startup warning classify Docker Desktop/VM/network filesystems (a81f71f); docs/deployment.md named-volume note (8aabda0) |
 | I-03 | `/api/v1/version` re-reads the migration state on every request (alembic log lines per call) | Fixed 26ce407: DB revision read with one SELECT; alembic logger held at WARNING outside migrations (script head was already cached) |
 
 ## Round 1 (base `mvp`, head `291f829`): 0 P0, 6 P1, 12 P2, 6 P3
@@ -20,7 +20,7 @@ test; P3 nit.
 | R1-02 | P1 | Install smoke checks DB from host; fails on Linux (0700, other UID) | Fixed db9aa78 (`docker exec test -f`) |
 | R1-03 | P1 | `release.yml` gates on nonexistent `origin/main`; rc tag vs pinned `0.1.0` mismatch | Fixed d0d0dcc: default-branch ancestry for stable tags + compose pin check; rc tags publish only exact tag (may be cut from any remote branch, so V-05 can use an rc before merge); `verify` job (build, smoke, uid, Trivy) gates publish |
 | R1-04 | P1 | `crypto.randomUUID` undefined over plain HTTP → every UI write throws silently | Fixed 14b60c8: `newUuid()` falls back to `getRandomValues` v4; tested without `randomUUID` |
-| R1-05 | P1 | `accessionctl` token never validated; malformed token file leaks secret via h11 error repr | Fixed a29a95d: token validated against server format (exit 3, value never shown); one-line token files; scrubbing covers repr/escaped/secret-only forms; transport errors re-raised unchained |
+| R1-05 | P1 | `slipcasectl` token never validated; malformed token file leaks secret via h11 error repr | Fixed a29a95d: token validated against server format (exit 3, value never shown); one-line token files; scrubbing covers repr/escaped/secret-only forms; transport errors re-raised unchained |
 | R1-06 | P1 | `--api-url` (plan §12.1) missing | Fixed a29a95d: `--api-url` (with `--url` alias) |
 | R1-07 | P2 | Body limit skipped for any `multipart/*` content type → unauthenticated memory DoS | Fixed 7d366ba: limit enforced for every content type, declared length and streamed; `register_upload_route` seam for M4; byte-count tests |
 | R1-08 | P2 | Frontend network errors silent; new idempotency key per click → duplicate entries on retry | Fixed 14b60c8: `NetworkError` surfaced on all forms; `SubmissionKey` reuses key per payload |
@@ -28,7 +28,7 @@ test; P3 nit.
 | R1-10 | P2 | `.env.example` sets TZ/MCP_ENABLED/AI_ENABLED → UI settings frozen read-only | Fixed 8aabda0: optional `.env.example` lines commented out |
 | R1-11 | P2 | Unwritable data dir: container "healthy", no setup code, misleading readyz hint; docs wrong | Fixed a81f71f (fail fast, exit 1, one critical log line; runtime `STORAGE_UNAVAILABLE`) + 8aabda0 docs; verified in the image (root-owned volume → exit 1) |
 | R1-12 | P2 | Quick start `cp`/`curl` fail as non-root after `sudo mkdir` | Fixed 8aabda0: `install -d -o $USER`, 0700 data dir, download at tag |
-| R1-13 | P2 | Docs point token issuance to a nonexistent Settings → Agents UI; no accessionctl install path | Fixed 8aabda0 + 155f506: `accession-admin tokens create`; `uv tool install git+…#subdirectory=clients/accessionctl` |
+| R1-13 | P2 | Docs point token issuance to a nonexistent Settings → Agents UI; no slipcasectl install path | Fixed 8aabda0 + 155f506: `slipcase-admin tokens create`; `uv tool install git+…#subdirectory=clients/slipcasectl` |
 | R1-14 | P2 | Documented `restore-snapshot` always refuses (needs `--force`) | Fixed 8aabda0: stop → pre-restore snapshot → `restore-snapshot --force` → start, with warning |
 | R1-15 | P2 | License gate passes `Other/Proprietary`, BUSL, CC-BY-NC, Elastic | Fixed da30d27: SPDX allowlist + expression parser + overrides; CLI lockfile covered; `THIRD_PARTY_NOTICES.md` committed and in image |
 | R1-16 | P2 | No dependency/image vulnerability scan (security T19, plan §4.2) | Fixed d0d0dcc: pip-audit (backend, CLI), pnpm audit, Trivy in CI and release; real zlib HIGH (2 CVEs) fixed via apt upgrade in runtime stage, not suppressed |

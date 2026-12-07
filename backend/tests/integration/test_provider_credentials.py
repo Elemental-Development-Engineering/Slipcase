@@ -20,20 +20,20 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from accession.admin import cli
-from accession.config import Settings
-from accession.db.session import Database
-from accession.log import JsonFormatter
-from accession.main import create_app
-from accession.providers import ProviderPolicy, ProviderService, install_provider_service
-from accession.providers.context import ProviderContext
-from accession.providers.http import OutboundClient
-from accession.providers.mock import MOCK_ADDRESS
-from accession.security.actor import StaticActorResolver, set_actor_resolver
-from accession.services.app_settings import credentials_configured
-from accession.services.portability.archive import create_backup
-from accession.services.portability.gate import MaintenanceGate
-from accession.services.provider_credentials import resolve_credential, stored_credential
+from slipcase.admin import cli
+from slipcase.config import Settings
+from slipcase.db.session import Database
+from slipcase.log import JsonFormatter
+from slipcase.main import create_app
+from slipcase.providers import ProviderPolicy, ProviderService, install_provider_service
+from slipcase.providers.context import ProviderContext
+from slipcase.providers.http import OutboundClient
+from slipcase.providers.mock import MOCK_ADDRESS
+from slipcase.security.actor import StaticActorResolver, set_actor_resolver
+from slipcase.services.app_settings import credentials_configured
+from slipcase.services.portability.archive import create_backup
+from slipcase.services.portability.gate import MaintenanceGate
+from slipcase.services.provider_credentials import resolve_credential, stored_credential
 from tests.auth_helpers import all_text, audit_rows
 from tests.conftest import SeededUser, SetActor
 from tests.factory import create_test_database, make_settings

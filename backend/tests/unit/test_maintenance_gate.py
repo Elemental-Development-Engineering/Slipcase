@@ -10,8 +10,8 @@ from pathlib import Path
 
 import pytest
 
-from accession.errors import AppError
-from accession.services.portability.gate import (
+from slipcase.errors import AppError
+from slipcase.services.portability.gate import (
     GateTimeout,
     InstanceBusy,
     InstanceLock,
@@ -86,7 +86,7 @@ def test_the_gate_works_across_processes(tmp_path: Path) -> None:
     script = (
         "import sys, time\n"
         "from pathlib import Path\n"
-        "from accession.services.portability.gate import MaintenanceGate\n"
+        "from slipcase.services.portability.gate import MaintenanceGate\n"
         "with MaintenanceGate(Path(sys.argv[1])).hold(timeout=5):\n"
         "    print('held', flush=True)\n"
         "    sys.stdin.readline()\n"
@@ -115,8 +115,8 @@ def test_instance_lock(tmp_path: Path) -> None:
     server.acquire_shared()
     other = InstanceLock(tmp_path)
     other.acquire_shared()  # two app processes may share a data dir's lock (tests do)
-    # The same words as the catalog lock's (accession.catalog_lock.in_use_message).
-    in_use = "another Accession server or a restore is using"
+    # The same words as the catalog lock's (slipcase.catalog_lock.in_use_message).
+    in_use = "another Slipcase server or a restore is using"
     with pytest.raises(InstanceBusy, match=in_use), InstanceLock(tmp_path).exclusive():
         pass
     server.release()

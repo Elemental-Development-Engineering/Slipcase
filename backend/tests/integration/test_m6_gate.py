@@ -28,7 +28,7 @@ from typing import Any
 import httpx
 import pytest
 
-from accession.db.session import Database
+from slipcase.db.session import Database
 from tests import live_http
 from tests.catalog_support import audit_rows
 from tests.factory import FIXTURE_PASSWORD
@@ -45,7 +45,7 @@ from tests.integration.test_mcp import (
 )
 from tests.integration.test_mcp_writes import counts, meta, ok, patch, post
 
-CLI_DIR = Path(__file__).resolve().parents[3] / "clients" / "accessionctl"
+CLI_DIR = Path(__file__).resolve().parents[3] / "clients" / "slipcasectl"
 if CLI_DIR.is_dir() and str(CLI_DIR) not in sys.path:
     sys.path.insert(0, str(CLI_DIR))
 
@@ -414,10 +414,10 @@ async def test_m6_09_reference_agent_story(live: Live) -> None:
 def run_cli(
     live: Live, token: str, capsys: pytest.CaptureFixture[str], *argv: str
 ) -> tuple[int, str]:
-    from accessionctl import cli
+    from slipcasectl import cli
 
     capsys.readouterr()
-    code = cli.main([*argv, "--json"], env={"ACCESSION_URL": live.url, "ACCESSION_TOKEN": token})
+    code = cli.main([*argv, "--json"], env={"SLIPCASE_URL": live.url, "SLIPCASE_TOKEN": token})
     captured = capsys.readouterr()
     return code, captured.out + captured.err
 

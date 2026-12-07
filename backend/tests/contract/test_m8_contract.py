@@ -12,12 +12,12 @@ import re
 from pathlib import Path
 from typing import Any, get_args
 
-from accession.errors import ErrorCode
-from accession.main import create_app
-from accession.schemas.portability import BackupProblem
-from accession.schemas.registry import M8_ROUTES, ROUTES, SERVED_ROUTES, route
-from accession.services.portability import archive, backups
-from accession.services.portability.export import EXPORT_TABLES
+from slipcase.errors import ErrorCode
+from slipcase.main import create_app
+from slipcase.schemas.portability import BackupProblem
+from slipcase.schemas.registry import M8_ROUTES, ROUTES, SERVED_ROUTES, route
+from slipcase.services.portability import archive, backups
+from slipcase.services.portability.export import EXPORT_TABLES
 from tests.contract.test_m2_contract import _examples_of, _route_table, _text
 from tests.contract.test_m6_contract import _section
 
@@ -118,7 +118,7 @@ def test_archive_vocabulary() -> None:
 
 
 def test_restore_cli_flags_are_documented() -> None:
-    from accession.admin.cli import build_parser
+    from slipcase.admin.cli import build_parser
 
     parser = build_parser()
     (sub,) = [a for a in parser._actions if a.__class__.__name__ == "_SubParsersAction"]

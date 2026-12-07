@@ -75,7 +75,7 @@ The `Secure` cookie flag follows the request scheme and the effective base URL (
   - the reference deployment's choice between an existing proxy and Tailscale Serve;
   - phone trust of the certificate.
 - Plain-HTTP installs remain fully usable. Acceptance scenario 17 is a release gate.
-- `accession-admin doctor` warns when the effective base URL is not HTTPS: scanning will use photo-capture
+- `slipcase-admin doctor` warns when the effective base URL is not HTTPS: scanning will use photo-capture
   mode.
 
 ## Tests/evidence that would cause reconsideration

@@ -8,7 +8,7 @@ from pathlib import Path
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from accession.security.auto_tls import AutoHttpsStatus, ensure_certificate
+from slipcase.security.auto_tls import AutoHttpsStatus, ensure_certificate
 
 URL = "/api/v1/connection"
 

@@ -18,12 +18,12 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from accession.admin.cli import main as admin_main
-from accession.config import Settings
-from accession.db.migrations import head_revision
-from accession.db.session import Database
-from accession.security.actor import Role
-from accession.services.portability.export import EXPORT_TABLES
+from slipcase.admin.cli import main as admin_main
+from slipcase.config import Settings
+from slipcase.db.migrations import head_revision
+from slipcase.db.session import Database
+from slipcase.security.actor import Role
+from slipcase.services.portability.export import EXPORT_TABLES
 from tests.conftest import SeededUser, SetActor
 from tests.factory import (
     agent_actor,
@@ -65,7 +65,7 @@ def _json_export(client: TestClient) -> dict[str, Any]:
     r = client.get(EXPORT)
     assert r.status_code == 200, r.text
     assert r.headers["content-type"].startswith("application/json")
-    assert r.headers["content-disposition"].startswith('attachment; filename="accession-export-')
+    assert r.headers["content-disposition"].startswith('attachment; filename="slipcase-export-')
     assert r.headers["cache-control"] == "no-store"
     return dict(json.loads(r.content))
 
@@ -74,7 +74,7 @@ def test_json_export_is_versioned_complete_and_secret_free(
     client: TestClient, rich: Any, settings: Settings, db: Database
 ) -> None:
     doc = _json_export(client)
-    assert doc["format"] == "accession-export" and doc["format_version"] == 1
+    assert doc["format"] == "slipcase-export" and doc["format_version"] == 1
     assert doc["schema_revision"] == head_revision()
     assert doc["app_version"] and doc["exported_at"].endswith("Z")
     assert doc["exported_by"] == "user:ada"
@@ -144,7 +144,7 @@ def test_csv_export_is_a_zip_of_tables_with_a_manifest(
     archive = zipfile.ZipFile(io.BytesIO(r.content))
     assert archive.testzip() is None
     manifest = json.loads(archive.read("manifest.json"))
-    assert manifest["format"] == "accession-export-csv" and manifest["format_version"] == 1
+    assert manifest["format"] == "slipcase-export-csv" and manifest["format_version"] == 1
     assert manifest["schema_revision"] == head_revision()
     assert "README.txt" in archive.namelist()
     for spec in EXPORT_TABLES:

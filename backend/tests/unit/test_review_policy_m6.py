@@ -8,7 +8,7 @@ from typing import Any
 
 import pytest
 
-from accession.domain.catalog_review import (
+from slipcase.domain.catalog_review import (
     COVERAGE_CLAIM,
     DESTRUCTIVE_OPERATION,
     IDENTIFIER_CONFLICT,
@@ -19,13 +19,13 @@ from accession.domain.catalog_review import (
     CatalogReviewPolicy,
     catalog_review_reasons,
 )
-from accession.domain.review import ReviewDecision, ReviewInput
-from accession.errors import AppError
-from accession.schemas.proposals import PROPOSABLE_COMMANDS
-from accession.security.actor import Actor, Role
-from accession.services.changes import decode_cursor, encode_cursor
-from accession.services.proposals import OPERATION_SPECS, ProposalFiler
-from accession.services.proposals.registry import Operation, build_command
+from slipcase.domain.review import ReviewDecision, ReviewInput
+from slipcase.errors import AppError
+from slipcase.schemas.proposals import PROPOSABLE_COMMANDS
+from slipcase.security.actor import Actor, Role
+from slipcase.services.changes import decode_cursor, encode_cursor
+from slipcase.services.proposals import OPERATION_SPECS, ProposalFiler
+from slipcase.services.proposals.registry import Operation, build_command
 from tests.factory import agent_actor, make_settings, user_actor
 
 AGENT = agent_actor("sponsor-id", "ben")
@@ -198,7 +198,7 @@ def test_the_closed_command_set() -> None:
 
 def _tmp() -> Path:
     """Settings are only carried by the commands here; nothing touches the directory."""
-    return Path("/nonexistent-accession-test-root")
+    return Path("/nonexistent-slipcase-test-root")
 
 
 def _build_error(op: Operation) -> AppError:

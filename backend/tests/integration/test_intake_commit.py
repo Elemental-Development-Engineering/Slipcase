@@ -15,15 +15,15 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import text
 
-from accession.config import Settings
-from accession.db.engine import create_db_engine
-from accession.db.session import Database
-from accession.domain.identifiers import gtin_check_digit
-from accession.errors import AppError
-from accession.schemas.intake import IntakeCommitRequest
-from accession.services.idempotency import fingerprint
-from accession.services.intake import CommitIntake
-from accession.services.pipeline import MutationOptions, MutationOutcome, Pipeline
+from slipcase.config import Settings
+from slipcase.db.engine import create_db_engine
+from slipcase.db.session import Database
+from slipcase.domain.identifiers import gtin_check_digit
+from slipcase.errors import AppError
+from slipcase.schemas.intake import IntakeCommitRequest
+from slipcase.services.idempotency import fingerprint
+from slipcase.services.intake import CommitIntake
+from slipcase.services.pipeline import MutationOptions, MutationOutcome, Pipeline
 from tests.catalog_support import audit_rows, fixture_agent, fixture_user, scalar
 from tests.conftest import SetActor
 from tests.integration.m2_api import release, work

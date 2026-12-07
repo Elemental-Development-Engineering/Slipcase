@@ -14,7 +14,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from sqlalchemy import text
 
-from accession.db.session import Database
+from slipcase.db.session import Database
 from tests.catalog_support import fixture_agent, fixture_user
 from tests.conftest import SetActor
 from tests.integration.test_m4_gate import _install

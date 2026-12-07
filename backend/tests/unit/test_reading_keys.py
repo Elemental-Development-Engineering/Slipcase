@@ -1,6 +1,6 @@
 """Ambiguous 8-digit EAN-8/UPC-E readings (M3 review R1-03, R2-01, R2-02)."""
 
-from accession.domain.identifier_rules import (
+from slipcase.domain.identifier_rules import (
     StoredIdentifier,
     find_collisions,
     lookup_key,

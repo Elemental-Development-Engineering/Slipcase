@@ -5,9 +5,9 @@ import logging
 
 import pytest
 
-from accession.log import JsonFormatter, actor_label_var, request_id_var, scrub
+from slipcase.log import JsonFormatter, actor_label_var, request_id_var, scrub
 
-TOKEN = "acc_abcdefgh1234_" + "A" * 43
+TOKEN = "slp_abcdefgh1234_" + "A" * 43
 
 CORPUS = [
     (f"token {TOKEN} used", TOKEN),
@@ -82,14 +82,14 @@ def test_setup_code_banner_ignores_log_level(
     level: str, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """R1-20: the banner is the only way to read the setup code, so LOG_LEVEL cannot hide it."""
-    from accession.log import configure_logging
-    from accession.security.setup_code import SetupCode
+    from slipcase.log import configure_logging
+    from slipcase.security.setup_code import SetupCode
 
     root = logging.getLogger()
     saved_handlers, saved_level = list(root.handlers), root.level
     try:
         configure_logging(level)
-        logging.getLogger("accession.setup").warning("ordinary warning is filtered")
+        logging.getLogger("slipcase.setup").warning("ordinary warning is filtered")
         code = SetupCode().issue_and_announce()
         lines = [json.loads(line) for line in capsys.readouterr().out.splitlines() if line]
     finally:
@@ -101,12 +101,12 @@ def test_setup_code_banner_ignores_log_level(
     assert [line["event"] for line in lines] == ["setup.code_issued"]
     assert code in lines[0]["msg"]
     # The installer and scripts/install_smoke.sh grep this exact substring.
-    assert f"ACCESSION SETUP CODE: {code}" in lines[0]["msg"]
+    assert f"SLIPCASE SETUP CODE: {code}" in lines[0]["msg"]
     # The setup link the person can open instead (the code travels in the URL fragment).
     assert f"/setup#code={code}" in lines[0]["msg"]
     assert "—" not in lines[0]["msg"]
     assert lines[0]["level"] == "warning"
-    assert lines[0]["logger"] == "accession.setup"
+    assert lines[0]["logger"] == "slipcase.setup"
 
 
 def test_setup_link_is_masked_outside_the_banner() -> None:
@@ -130,7 +130,7 @@ def test_httpx_request_lines_never_reach_the_log(
     """R1-27: httpx logs each request URL (ISBNs, search text) at INFO; keep it out."""
     import httpx
 
-    from accession.log import configure_logging
+    from slipcase.log import configure_logging
 
     root = logging.getLogger()
     saved_handlers, saved_level = list(root.handlers), root.level
@@ -140,7 +140,7 @@ def test_httpx_request_lines_never_reach_the_log(
         transport = httpx.MockTransport(lambda _r: httpx.Response(200, json={}))
         with httpx.Client(transport=transport) as client:
             client.get("https://openlibrary.org/search.json", params={"title": "Secret Title"})
-        logging.getLogger("accession.test").info("still logged")
+        logging.getLogger("slipcase.test").info("still logged")
         out = capsys.readouterr().out
     finally:
         for handler in list(root.handlers):

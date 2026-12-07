@@ -45,7 +45,7 @@ export function SecureAddressOffer({ url }: { url: string }) {
         <a href={url}>Switch to the secure address</a>
       </Button>
       <p className="text-sm">
-        The first time, your browser shows a full-page warning. That is expected: the certificate was made by your own Accession
+        The first time, your browser shows a full-page warning. That is expected: the certificate was made by your own Slipcase
         server for this address, not by a public authority your phone already knows.
       </p>
       <ul className="flex list-disc flex-col gap-1 pl-5 text-sm">

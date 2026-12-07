@@ -1,8 +1,8 @@
-# Accession — Full Implementation Plan
+# Slipcase — Full Implementation Plan
 
 **Version:** 0.3 (revised implementation baseline; see Changelog)  
 **Date:** 2026-11-07  
-**Based on:** `docs/spec.md` (Accession spec v0.3, 2026-11-07)  
+**Based on:** `docs/spec.md` (Slipcase spec v0.3, 2026-11-07)\
 **License:** MIT  
 **Status:** Proposed execution plan; no repository or deployed application exists yet  
 **Deployment target:** Any Linux Docker host (amd64/arm64), one Docker *application* container from a published image, local persistent `/data`, optional `/backups`  
@@ -53,7 +53,7 @@
 | Search | FTS5 plus SQL filters; no Elastic/Meilisearch |
 | Agent contract | One domain service layer behind HTTP, CLI and MCP; no direct SQLite file access |
 | MCP | Official Python MCP SDK (v2.x stable line, `MCPServer`) mounted into FastAPI/Starlette at `/mcp` when enabled; tested pinned release |
-| Agent transport | Streamable HTTP MCP + scoped bearer token (primary; works with Hermes `url` + `headers`), `accessionctl mcp` stdio bridge (fallback), REST/CLI |
+| Agent transport | Streamable HTTP MCP + scoped bearer token (primary; works with Hermes `url` + `headers`), `slipcasectl mcp` stdio bridge (fallback), REST/CLI |
 | AI | Optional text/vision adapter; no AI required for core workflows |
 | Providers | Open Library for books, optional Google Books fallback; TMDB for movie/TV work metadata |
 | Runtime | Exactly one application Docker container; TLS via reverse proxy/Tailscale outside it, or optional built-in TLS with operator-supplied cert files |
@@ -61,7 +61,7 @@
 | Telemetry | None |
 | Initial scope | One shared household collection; users and people/profiles distinguished |
 | License | MIT (decided 2026-11-07); `THIRD_PARTY_NOTICES` for components bundled in the published image |
-| Name | **Accession** (decided 2026-11-07); image `ghcr.io/<owner>/accession`; CLI `accessionctl`; operator command `accession-admin`; full table in spec §8.6 |
+| Name | **Slipcase** (decided 2026-11-07); image `ghcr.io/<owner>/slipcase`; CLI `slipcasectl`; operator command `slipcase-admin`; full table in spec §8.6 |
 
 Use locked dependencies, not unbounded `latest` tags. Version choices must pass the build and compatibility tests when the repository is created; this plan does not fabricate precise current package versions.
 
@@ -151,7 +151,7 @@ The deployable MVP is a responsive, authenticated catalog where an authorized ho
 - `docs/provider-policy.md` — metadata caching, attribution, rate limits and API keys.
 - `docs/security.md` — security model, threat assumptions and deployment defaults.
 - `CHANGELOG.md`, `README.md` (with a five-step quick start), `LICENSE` (MIT), `THIRD_PARTY_NOTICES.md` (generated), `CONTRIBUTING.md`, `SECURITY.md`, `.env.example`, `compose.yaml` (published image), `compose.dev.yaml` (source build), `Dockerfile`.
-- `clients/agent-skill/accession/SKILL.md` — agentskills.io-format skill (loads in Hermes and other skill-aware agents).
+- `clients/agent-skill/slipcase/SKILL.md` — agentskills.io-format skill (loads in Hermes and other skill-aware agents).
 
 ---
 
@@ -163,7 +163,7 @@ The deployable MVP is a responsive, authenticated catalog where an authorized ho
 flowchart TB
   H[Household browsers / phone camera] -->|HTTPS| TLS[Existing trusted HTTPS front door]
   TLS -->|loopback or private link| APP
-  M[Agent on same host, e.g. Hermes 'Malcador'] -->|HTTP MCP over loopback + bearer token, or accessionctl / stdio bridge| APP
+  M[Agent on same host, e.g. Hermes 'Malcador'] -->|HTTP MCP over loopback + bearer token, or slipcasectl / stdio bridge| APP
   MCPCLIENT[Other MCP client on private network] -->|HTTPS MCP + bearer token| APP
   subgraph GARAGE[Docker host, e.g. garage-agent — one catalog app container]
     APP[FastAPI / Uvicorn single worker]
@@ -243,13 +243,13 @@ ADRs should record decision, alternatives, rationale, consequences, date, and te
 ### 4.1 Source tree
 
 ```text
-accession/
+slipcase/
 ├── backend/
 │   ├── pyproject.toml
 │   ├── uv.lock
 │   ├── alembic.ini
 │   ├── migrations/
-│   ├── accession/
+│   ├── slipcase/
 │   │   ├── main.py
 │   │   ├── config.py
 │   │   ├── api/v1/
@@ -275,9 +275,9 @@ accession/
 │   │   └── styles/
 │   └── tests/
 ├── clients/
-│   ├── accessionctl/           # Python CLI / stdio MCP bridge
+│   ├── slipcasectl/           # Python CLI / stdio MCP bridge
 │   └── agent-skill/
-│       └── accession/        # SKILL.md + references (agentskills.io format)
+│       └── slipcase/        # SKILL.md + references (agentskills.io format)
 ├── tests/
 │   ├── e2e/
 │   ├── fixtures/
@@ -545,7 +545,7 @@ AttachImage(entity_id, image_role, bytes, actor)
 - **Humans** log in through local accounts. Store Argon2id password hashes; use secure, HTTP-only, SameSite cookies for browser sessions; protect state-changing cookie-authenticated requests from CSRF.
 - **Agents** use independently issued high-entropy API tokens whose hashes are stored in SQLite. Create/revoke/rotate through administrator operation; token is shown once. Never place tokens in URLs or repo files.
 - **Background jobs** run with an internal constrained service principal and retain initiating actor/provenance; the job cannot silently inherit admin rights.
-- **Bootstrapping:** No default password, public signup or unauthenticated open setup. With an empty database the app generates a one-time **setup code**, prints it to the container log, and the web setup wizard requires it; `docker exec <container> accession-admin create-admin` is the alternative. Close setup after creation.
+- **Bootstrapping:** No default password, public signup or unauthenticated open setup. With an empty database the app generates a one-time **setup code**, prints it to the container log, and the web setup wizard requires it; `docker exec <container> slipcase-admin create-admin` is the alternative. Close setup after creation.
 - **Agent sponsorship:** Agent tokens are created by an admin for a named agent and a sponsoring user (SC-13). Audit records both.
 
 ### 7.2 Permission matrix (initial proposal)
@@ -624,7 +624,7 @@ Primary mobile nav: **Library / Scan / Activity**. Review and Settings live in m
 | Scan | Camera, last result, duplicate status, confirmation, continue scanning, fallback; non-secure-context state with photo capture | Continuous scanning without duplicate commits; plain-HTTP path |
 | Activity | Profile selector, currently reading, completed history, rereads, viewing state | Independent per-person results |
 | Review | Proposed/current values, evidence, approve/edit/reject | Stale revisions and unsafe operations |
-| Settings | Account, household profiles, storage locations, formats, metadata/AI integrations, backups (schedule, last result), **Agents** (create, scopes, sponsor, profile grants, default person, revoke/rotate, copy-paste connection snippets for Hermes / generic MCP JSON / `accessionctl` env) | Secret handling, limited permissions, snippet correctness |
+| Settings | Account, household profiles, storage locations, formats, metadata/AI integrations, backups (schedule, last result), **Agents** (create, scopes, sponsor, profile grants, default person, revoke/rotate, copy-paste connection snippets for Hermes / generic MCP JSON / `slipcasectl` env) | Secret handling, limited permissions, snippet correctness |
 
 ### 8.4 UI content rules
 
@@ -788,25 +788,25 @@ Every job has type, request payload (excluding secrets), actor, state, attempts,
 
 ### 12.1 CLI comes first
 
-**M1** ships an executable `accessionctl` client using only HTTP(S)/REST, with structured `--json` output and stable exit codes. This immediately gives agents that can run shell commands (Hermes included) a working tool before MCP lands. Install with `uv tool install` / `pipx`, or run it from the published image (`docker run --rm <image> accessionctl …`).
+**M1** ships an executable `slipcasectl` client using only HTTP(S)/REST, with structured `--json` output and stable exit codes. This immediately gives agents that can run shell commands (Hermes included) a working tool before MCP lands. Install with `uv tool install` / `pipx`, or run it from the published image (`docker run --rm <image> slipcasectl …`).
 
 Proposed commands:
 
 ```bash
-accessionctl auth check --json
-accessionctl search "Without Remorse" --json
-accessionctl work show <work-id> --json
-accessionctl catalog add --file entry.json --json
-accessionctl holding add --release <release-id> --kind physical --location <id> --json
-accessionctl scan resolve --code <code> --symbology EAN_13 --json
-accessionctl activity log-read --person <id> --work <id> --state completed --json
-accessionctl proposals create --file proposal.json --json
-accessionctl proposals list --status pending --json
-accessionctl holding add ... --dry-run --json      # any mutating command
-accessionctl mcp                                   # stdio MCP bridge (M6)
+slipcasectl auth check --json
+slipcasectl search "Without Remorse" --json
+slipcasectl work show <work-id> --json
+slipcasectl catalog add --file entry.json --json
+slipcasectl holding add --release <release-id> --kind physical --location <id> --json
+slipcasectl scan resolve --code <code> --symbology EAN_13 --json
+slipcasectl activity log-read --person <id> --work <id> --state completed --json
+slipcasectl proposals create --file proposal.json --json
+slipcasectl proposals list --status pending --json
+slipcasectl holding add ... --dry-run --json      # any mutating command
+slipcasectl mcp                                   # stdio MCP bridge (M6)
 ```
 
-Commands beyond M1 are added with their feature milestones. Provide `--api-url`, `ACCESSION_URL`, token via `ACCESSION_TOKEN` or permission-restricted local config; do not embed credentials in source or command-line arguments likely to leak into process lists. Never open the DB through the CLI. Outputs expose `status`, stable IDs, structured warning/error codes and `ui_url`; human-friendly output is the default when `--json` is absent.
+Commands beyond M1 are added with their feature milestones. Provide `--api-url`, `SLIPCASE_URL`, token via `SLIPCASE_TOKEN` or permission-restricted local config; do not embed credentials in source or command-line arguments likely to leak into process lists. Never open the DB through the CLI. Outputs expose `status`, stable IDs, structured warning/error codes and `ui_url`; human-friendly output is the default when `--json` is absent.
 
 ### 12.2 MCP surface
 
@@ -830,14 +830,14 @@ Implement tools as thin adapters around the same domain services/REST client sem
 | `catalog_list_pending_proposals` | filtered review items within actor permissions |
 | `catalog_get_proposal` | current/proposed diff and review status |
 
-**MCP resources:** `accession://agent-guide` (same text as `/api/v1/agent-guide`) and `accession://reference-data`. **Tool budget:** keep the MVP surface at roughly 15 tools or fewer with precise descriptions; agents pay context per loaded tool, and clients such as Hermes let operators allowlist a subset per server. Search must support "owned only in format X" semantics (e.g., `owned_formats_only=[DVD]`) so "films only on DVD" is a single query, not client-side joining.
+**MCP resources:** `slipcase://agent-guide` (same text as `/api/v1/agent-guide`) and `slipcase://reference-data`. **Tool budget:** keep the MVP surface at roughly 15 tools or fewer with precise descriptions; agents pay context per loaded tool, and clients such as Hermes let operators allowlist a subset per server. Search must support "owned only in format X" semantics (e.g., `owned_formats_only=[DVD]`) so "films only on DVD" is a single query, not client-side joining.
 
 Start with tools that map exactly to mature REST operations; do not expose a generic `query_sql`, `run_python`, filesystem editor or unrestricted HTTP proxy. For write tools, default to idempotent commands and return an explicit `requires_review` result when applicable.
 
 ### 12.3 Transport and authorization
 
 - **Primary:** private **Streamable HTTP MCP** inside the existing ASGI app at `/mcp`, authenticated with a scoped agent token in the `Authorization: Bearer` header. Hermes supports this directly (`url` + `headers` in `~/.hermes/config.yaml`), as do many other clients. A same-host agent uses loopback (`http://127.0.0.1:<port>/mcp`); network clients use HTTPS. Use the official Python SDK pinned to a tested version; mount it using the SDK's prescribed session-manager lifespan. Configure host/origin allowlists (loopback included by default) and request/session limits, not wildcards. Disabled until an admin enables agent access.
-- **Fallback:** `accessionctl mcp`, a local **STDIO MCP bridge** for clients that only launch stdio servers; it is a client of catalog REST and reads a scoped token from protected environment/config.
+- **Fallback:** `slipcasectl mcp`, a local **STDIO MCP bridge** for clients that only launch stdio servers; it is a client of catalog REST and reads a scoped token from protected environment/config.
 - Ensure the MCP HTTP transport checks every request's actor identity and scopes; never rely solely on the network being private.
 - Do not present a custom API token scheme as OAuth-compliant MCP authorization; for broadly compatible remote protected clients, implement the required OAuth resource metadata/authorization integration as a subsequent explicit project.
 - Run SDK interop tests with the reference Hermes configuration, the official SDK's client, and one independent MCP client. Check legacy and current protocol clients supported by the selected SDK.
@@ -853,9 +853,9 @@ Start with tools that map exactly to mature REST operations; do not expose a gen
 
 ### 12.5 Agent skill and onboarding
 
-- Ship `clients/agent-skill/accession/SKILL.md` in agentskills.io format (frontmatter `name`, `description`; body under ~150 lines with a `references/` folder for detail). Content: Work/Release/Holding primer; "never invent an edition, UPC→disc mapping or season coverage"; resolve names via reference data before writing; dry-run bulk or uncertain writes; prefer proposals when confidence is not `EXACT_IDENTIFIER`; how to pick the person for activity; how to cite `ui_url` back to the human.
+- Ship `clients/agent-skill/slipcase/SKILL.md` in agentskills.io format (frontmatter `name`, `description`; body under ~150 lines with a `references/` folder for detail). Content: Work/Release/Holding primer; "never invent an edition, UPC→disc mapping or season coverage"; resolve names via reference data before writing; dry-run bulk or uncertain writes; prefer proposals when confidence is not `EXACT_IDENTIFIER`; how to pick the person for activity; how to cite `ui_url` back to the human.
 - Hermes can install it from the repository path or by copying the folder into `~/.hermes/skills/`; other skill-aware agents load the same folder. The skill is advisory: agents can edit their own skills, so the server enforces every rule regardless.
-- Settings → Agents generates connection snippets from the instance's actual base URL and the new token (Hermes `mcp_servers` entry with `${ENV_VAR}` token reference, generic MCP JSON, `accessionctl` env vars) and never writes the token into a file for the user.
+- Settings → Agents generates connection snippets from the instance's actual base URL and the new token (Hermes `mcp_servers` entry with `${ENV_VAR}` token reference, generic MCP JSON, `slipcasectl` env vars) and never writes the token into a file for the user.
 
 ### 12.6 Reference integration: Hermes "Malcador" on `garage-agent`
 
@@ -876,9 +876,9 @@ A representative end-user `compose.yaml` *design*, to be implemented and validat
 
 ```yaml
 services:
-  accession:
-    image: ghcr.io/<owner>/accession:0.1.0     # pinned version, never :latest in docs
-    container_name: accession
+  slipcase:
+    image: ghcr.io/<owner>/slipcase:0.1.0     # pinned version, never :latest in docs
+    container_name: slipcase
     restart: unless-stopped
     user: "1000:1000"                          # match the owner of the host data directory
     env_file: .env
@@ -895,7 +895,7 @@ services:
     cap_drop:
       - ALL
     healthcheck:
-      test: ["CMD", "python", "-m", "accession.healthcheck"]
+      test: ["CMD", "python", "-m", "slipcase.healthcheck"]
       interval: 30s
       timeout: 5s
       retries: 3
@@ -928,7 +928,7 @@ For the proxy profiles (1 and 2), set `TRUSTED_PROXIES` to the proxy's address o
 | `BACKUP_SCHEDULE` / `BACKUP_RETENTION` | daily / 7 | Scheduled backups to `/backups` |
 | `LOG_LEVEL` | `info` | Structured log verbosity |
 
-**Filesystem layout** (example; reference deployment uses `/srv/accession` on `garage-agent` local SSD):
+**Filesystem layout** (example; reference deployment uses `/srv/slipcase` on `garage-agent` local SSD):
 
 ```text
 <install dir>/
@@ -955,7 +955,7 @@ Document exact, tested commands when the repository exists:
 1. Create the install directory and `data/` on local disk; `chown` it to the UID/GID used in `user:`.
 2. Copy `compose.yaml` and `.env.example` (as restricted `.env`); set `BASE_URL` and `TZ`; everything else is optional.
 3. `docker compose up -d` (pulls the pinned published image). Developers use `compose.dev.yaml` to build from source.
-4. Read the one-time setup code from `docker compose logs accession`, open the setup wizard and create the first administrator (or use `accession-admin create-admin`). Setup closes afterwards.
+4. Read the one-time setup code from `docker compose logs slipcase`, open the setup wizard and create the first administrator (or use `slipcase-admin create-admin`). Setup closes afterwards.
 5. Configure HTTPS (proxy, Tailscale Serve or built-in TLS) and verify live camera permission; or accept plain-HTTP photo-capture mode.
 6. Add provider credentials only if wanted, create person profiles, locations and formats.
 7. Optionally enable agent access: Settings → Agents → create an agent with `catalog:read` first, paste the generated snippet into the agent, then widen scopes after acceptance tests.
@@ -976,12 +976,12 @@ Recommended MVP procedure (inside the single app's controlled backup job):
 5. Verify archive integrity and sample references, release maintenance gate, then copy/archive backup to NAS (encrypted storage policy as configured).
 6. On restore into a **clean disposable instance**, verify schema, checksums, foreign keys, FTS rebuild, selected images, reading history and count totals. Record outcome.
 
-Backups residing solely on the Docker host's disk do not protect against its loss; mount `/backups` on a NAS or other device (or copy archives off-host) and maintain more than one generation. Scheduled backups run as a durable job (`BACKUP_SCHEDULE`, default daily) with retention pruning (`BACKUP_RETENTION`), and the diagnostics page shows the last success. Restore is run against a stopped instance via `docker compose run --rm accession accession-admin restore <archive>`. Never naively `cp` a live SQLite database while ignoring its WAL sidecar.
+Backups residing solely on the Docker host's disk do not protect against its loss; mount `/backups` on a NAS or other device (or copy archives off-host) and maintain more than one generation. Scheduled backups run as a durable job (`BACKUP_SCHEDULE`, default daily) with retention pruning (`BACKUP_RETENTION`), and the diagnostics page shows the last success. Restore is run against a stopped instance via `docker compose run --rm slipcase slipcase-admin restore <archive>`. Never naively `cp` a live SQLite database while ignoring its WAL sidecar.
 
 ### 13.5 Operations and diagnostics
 
 - `/healthz`: process alive. `/readyz`: DB usable, storage writable, migrations compatible, critical app initialized.
-- Admin diagnostics show SQLite schema/app version, storage usage, provider state, last successful backup/restore drill, queue failures, image integrity check and FTS index status. `accession-admin doctor` prints the same checks plus: `/data` on a network/FUSE filesystem (warning), backups sharing the data disk (warning), effective base URL not HTTPS (scanner will use photo-capture mode), and data-directory permissions wider than 0700.
+- Admin diagnostics show SQLite schema/app version, storage usage, provider state, last successful backup/restore drill, queue failures, image integrity check and FTS index status. `slipcase-admin doctor` prints the same checks plus: `/data` on a network/FUSE filesystem (warning), backups sharing the data disk (warning), effective base URL not HTTPS (scanner will use photo-capture mode), and data-directory permissions wider than 0700.
 - Structured logs with request ID; redact tokens/passwords and do not include image contents, user-private activity or model prompts by default.
 - Bound API rate limits (human login, token endpoints, identifier lookup, image upload, provider relay); protect external providers from burst scan traffic.
 - A single instance must not run multiple competing in-process job runners; if scaling beyond a single process later, redesign job claim/lease and process coordination deliberately.
@@ -999,11 +999,11 @@ Legend: `[x]` done, `[~]` done locally with a human/device step pending in `docs
 
 **Goal:** Remove the riskiest assumptions before building the permanent application structure.
 
-- [~] **M0-01 — Repository + license.** Create repository structure and baseline README, `CONTRIBUTING.md` (contributions accepted under MIT, inbound = outbound), `SECURITY.md`, and the MIT `LICENSE`. Name is decided (Accession, spec §8.6): choose the GitHub owner, create the `accession` repository, and confirm the ghcr.io namespace, the PyPI name `accessionctl` and a basic trademark search before publishing anything. Establish versioning/release rules. **Verify:** project builds/CI starts; MIT license committed before outside contributions. *(Done 2026-11-07: owner `Elemental-Development-Engineering`, repo private until v1.0. CI starts with M1-01. PyPI/trademark → V-07.)*
+- [~] **M0-01 — Repository + license.** Create repository structure and baseline README, `CONTRIBUTING.md` (contributions accepted under MIT, inbound = outbound), `SECURITY.md`, and the MIT `LICENSE`. Name is decided (Slipcase, spec §8.6): choose the GitHub owner, create the `slipcase` repository, and confirm the ghcr.io namespace, the PyPI name `slipcasectl` and a basic trademark search before publishing anything. Establish versioning/release rules. **Verify:** project builds/CI starts; MIT license committed before outside contributions. *(Done 2026-11-07: owner `Elemental-Development-Engineering`, repo private until v1.0. CI starts with M1-01. PyPI/trademark → V-07.)*
 - [x] **M0-02 — Schema workshop.** Produce ERD, example rows for book editions, DVD/UHD combo, three-film box set, TV coverage, digital ownership and unowned reading activity. Resolve foreign-key/delete decisions. **Verify:** all examples representable without fake data.
 - [~] **M0-03 — REST command/response contract.** Define initial Pydantic DTOs, ID/revision/idempotency semantics, error envelope, actor context and API version. **Verify:** machine-readable OpenAPI and human examples. *(Contract in `docs/api-contract.md`; Pydantic DTOs + generated `backend/openapi.json` land as code in M1-06.)*
-- [~] **M0-04 — Phone camera spike.** Build minimal secure-context demo comparing `BarcodeDetector` + self-hosted `zxing-wasm` against `@zxing/browser` (§9.1) on target Android/iPhone; include the plain-HTTP photo-capture path. Record symbologies, EAN-5 handling, camera resume and torch behavior. **Verify:** real ISBN/EAN + UPC reads; manual and photo fallbacks; ADR-0012 written. *(Automated evidence in `spikes/scanner/RESULTS.md`, ADR-0012; real-device reads → V-01/V-02.)*
-- [~] **M0-05 — TLS route and host placement spike.** For the reference deployment, decide Tailscale Serve vs existing reverse proxy; also prove built-in TLS with operator-supplied cert files. Demonstrate trusted HTTPS from both household phone types; confirm no public exposure. **Verify:** camera API allowed on final hostname; built-in TLS works with a `tailscale cert` or internal-CA certificate. *(Built-in TLS proven, `spikes/RESULTS-infra.md`; reference route + phone trust → V-03.)*
+- [~] **M0-04 — Phone camera spike.** Build minimal secure-context demo comparing `BarcodeDetector` + self-hosted `zxing-wasm` against `@zxing/browser` (§9.1) on target Android/iPhone; include the plain-HTTP photo-capture path. Record symbologies, EAN-5 handling, camera resume and torch behavior. **Verify:** real ISBN/EAN + UPC reads; manual and photo fallbacks; ADR-0012 written. *(ADR-0012 records the decoder benchmarks. V-01/V-02 cover real-device reads.)*
+- [~] **M0-05 — TLS route and host placement spike.** For the reference deployment, decide Tailscale Serve vs existing reverse proxy; also prove built-in TLS with operator-supplied cert files. Demonstrate trusted HTTPS from both household phone types; confirm no public exposure. **Verify:** camera API allowed on final hostname; built-in TLS works with a `tailscale cert` or internal-CA certificate. *(V-03 covers the reference route and phone trust.)*
 - [~] **M0-06 — MCP compatibility spike.** Pin/test the official Python MCP SDK v2.x, ASGI embedding/lifespan, one tool over loopback HTTP with a bearer header and over a stdio bridge; connect the reference Hermes agent with a `url` + `headers` entry. **Verify:** one tool returns a typed sample to Hermes without running a separate app container; unauthenticated call rejected. *(SDK 2.3.0: bare `/mcp`, bearer gate, POST-only, host allowlist and stdio bridge pass with the official client; Hermes → V-04.)*
 - [x] **M0-07 — Security/threat baseline.** Document admins, profiles, agent scopes, secrets, host restrictions, upload/provider threats and first-run admin setup. **Verify:** reviewable auth matrix and threat notes.
 - [~] **M0-08 — Fixture and acceptance harness.** Add synthetic media records, barcode fixture images, provider mock payloads and deterministic sample exports. **Verify:** fixture validator and isolated test-db factory. *(Catalog/provider/barcode fixtures + validator done. Carry-overs: isolated test-DB factory → M1-03; agent stale-update / unauthorized-write / duplicate-idempotency fixtures → M1-07; dry-run-requires-review and proposal-approval fixtures → M6-04/M6-05; HEIC/JPEG/PNG/WebP and oversized/corrupt/decompression-bomb images → M4-06.)*
@@ -1019,17 +1019,17 @@ Legend: `[x]` done, `[~]` done locally with a human/device step pending in `docs
 - [x] **M1-01 — Toolchain + CI.** Configure uv/pnpm, Ruff/types/ESLint/Vitest/pytest, multi-arch Docker build, install smoke test and CI checks. **Verify:** fresh clone runs tests and builds amd64 + arm64 images.
 - [x] **M1-02 — FastAPI + SPA skeleton.** Build single runtime process serving compiled React, `/healthz`, `/readyz`, `/api/v1/version`; functional navigation. **Verify:** one container serves UI and JSON API.
 - [x] **M1-03 — SQLite/Alembic baseline.** Implement first migration, connection PRAGMAs, transaction boundaries and DB readiness guard. **Verify:** first boot and restart persist records. *Carried over from M0-08 (to build here): the isolated test-DB factory that loads `tests/fixtures/catalog/catalog.json`.*
-- [x] **M1-04 — Human auth and bootstrap.** Add setup-code-gated one-time admin setup (code printed to log) and `accession-admin create-admin`, Argon2id password hashing, protected sessions, CSRF and logout. **Verify:** no default login; setup impossible without the code; unauthenticated write blocked.
-- [x] **M1-05 — Agent token bootstrap.** Named, hashed, scoped read/write tokens with sponsoring user and optional default person; `accession-admin` issuance; separate actor from browser login. **Verify:** token is displayed once; revoked token fails; token cannot exceed sponsor's permissions; disabling sponsor disables token.
+- [x] **M1-04 — Human auth and bootstrap.** Add setup-code-gated one-time admin setup (code printed to log) and `slipcase-admin create-admin`, Argon2id password hashing, protected sessions, CSRF and logout. **Verify:** no default login; setup impossible without the code; unauthenticated write blocked.
+- [x] **M1-05 — Agent token bootstrap.** Named, hashed, scoped read/write tokens with sponsoring user and optional default person; `slipcase-admin` issuance; separate actor from browser login. **Verify:** token is displayed once; revoked token fails; token cannot exceed sponsor's permissions; disabling sponsor disables token.
 - [x] **M1-06 — Work/Release/Holding commands.** Implement minimum composite create, read, edit, list; enforce foreign keys and revisions. **Verify:** one transaction creates three linked records, failed command creates none.
 - [x] **M1-07 — Idempotency and basic audit.** Create the atomic idempotency record and actor-attributed audit on writes. **Verify:** repeated same key returns same holding; mismatched payload conflicts. *Carried over from M0-08 (to build here): the agent stale-update, unauthorized-write and duplicate-idempotency fixtures.*
 - [x] **M1-08 — Manual add and detail UI.** Provide short create form, library view, one Work detail and owned Holding. **Verify:** human can add and revisit a title without dev tools.
-- [x] **M1-09 — CLI client baseline.** `accessionctl auth check`, `search`, `work show`, `catalog add --file ... --json` with `--dry-run`; no direct DB access. **Verify:** an agent token creates and finds the same record; dry-run commits nothing.
+- [x] **M1-09 — CLI client baseline.** `slipcasectl auth check`, `search`, `work show`, `catalog add --file ... --json` with `--dry-run`; no direct DB access. **Verify:** an agent token creates and finds the same record; dry-run commits nothing.
 - [x] **M1-10 — Early backup safety.** Document/implement a consistent DB snapshot command sufficient for development, prior to full image-archive system. **Verify:** restore single Work/Release/Holding to disposable DB.
 - [~] **M1-11 — First reference deployment.** Install a development instance on `garage-agent` local SSD with trusted HTTPS and restricted interface, using the published-image compose path rather than a source build. **Verify:** browser + CLI use same persistent DB; restart safe.
 - [~] **M1-12 — README quick-start dry run.** Follow the README on a clean VM (not the reference host) with no prior context. **Verify:** first item added; every gap found is fixed in docs.
 
-**M1 gate:** *(Scripted as `scripts/m1_gate_demo.sh` — PASS against the real image; phone search is V-08, reference deployment V-05, clean-VM README run V-06. M1-11/M1-12 are `[~]`: everything is prepared, the external step is pending.)* Demonstrate: setup code → human login → add book manually → search on phone → search via `accessionctl` → agent dry-runs then adds second copy with permission → audit shows agent and sponsor → restart without loss.
+**M1 gate:** *(Scripted as `scripts/m1_gate_demo.sh` — PASS against the real image; phone search is V-08, reference deployment V-05, clean-VM README run V-06. M1-11/M1-12 are `[~]`: everything is prepared, the external step is pending.)* Demonstrate: setup code → human login → add book manually → search on phone → search via `slipcasectl` → agent dry-runs then adds second copy with permission → audit shows agent and sponsor → restart without loss.
 
 ### M2 — Complete ownership model and searchable catalog
 
@@ -1046,7 +1046,7 @@ Legend: `[x]` done, `[~]` done locally with a human/device step pending in `docs
 - [x] **M2-09 — Conflicts and duplicates.** Optimistic lock in UI/API, duplicate-release suggestion, never silent merge; optional merge-preview foundation. **Verify:** concurrent human/agent updates produce conflict rather than loss.
 - [x] **M2-10 — Full catalog API/CLI parity.** Expose all model CRUD through scoped commands; generate TypeScript contract client. **Verify:** one scenario run through UI and CLI yields same validation and state.
 - [x] **M2-11 — Reference data, agent guide and search semantics.** `GET /api/v1/reference-data`, `GET /api/v1/agent-guide`, and `owned_formats_only` / format-presence filters. **Verify:** "films owned only on DVD" is one query returning the fixture set.
-- [~] **M2-12 — Read-only HTTP MCP + draft skill.** Mount `/mcp` (bearer auth, host allowlist, disabled by default) with `catalog_search`, `catalog_get_work`, `catalog_get_release`, `catalog_get_holding`, `catalog_get_reference_data`, plus `accession://agent-guide` resource; draft `SKILL.md`. **Verify:** reference Hermes agent answers DVD-only and location questions; read token cannot call anything that mutates. *(Read-only MCP + `clients/agent-skill/accession/SKILL.md` done; the gate questions run through the official SDK client in `backend/tests/integration/test_mcp.py`; the Hermes run → V-04.)*
+- [~] **M2-12 — Read-only HTTP MCP + draft skill.** Mount `/mcp` (bearer auth, host allowlist, disabled by default) with `catalog_search`, `catalog_get_work`, `catalog_get_release`, `catalog_get_holding`, `catalog_get_reference_data`, plus `slipcase://agent-guide` resource; draft `SKILL.md`. **Verify:** reference Hermes agent answers DVD-only and location questions; read token cannot call anything that mutates. *(Read-only MCP + `clients/agent-skill/slipcase/SKILL.md` done; the gate questions run through the official SDK client in `backend/tests/integration/test_mcp.py`; the Hermes run → V-04.)*
 
 **M2 gate:** *(Passed locally 2026-11-07: §4.7 structural examples in `tests/integration/test_m2_worked_examples.py`; DVD-only and shelf questions over REST and MCP; `make ci` green incl. the scripted M1 gate on the M2 image. Hermes → V-04. Review: `docs/reviews/m2-review.md`.)* All structural examples in spec §4.7 pass; local catalog remains fully editable with provider calls disabled. Search by title, UPC/ISBN, format, shelf and ownership kind works. The reference agent can query the catalog through MCP read tools.
 
@@ -1062,7 +1062,7 @@ Legend: `[x]` done, `[~]` done locally with a human/device step pending in `docs
 - [x] **M3-06 — Atomic intake commit.** Reuse M1 composite domain transaction; idempotency key per confirmed add; concurrency guard. **Verify:** network retry never duplicates Holding.
 - [x] **M3-07 — Continuous scan session.** Preserve active camera, list recent results and successful addition count, clean continue flow. **Verify:** scan at least five items without reloading.
 - [~] **M3-08 — Physical device matrix.** Glossy covers, dim light, curved packaging, permission denied, camera switch, app background, unknown UPC, invalid code, mass-market cover UPC, EAN-5 add-on. **Verify:** documented passes/fallbacks. *(Checklist written as V-09 in `docs/verification-pending.md`; run at the first garage-agent install.)*
-- [x] **M3-09 — Batch resolve for agents.** `POST /api/v1/intake/resolve-batch` (≤ 50 codes, read-only, per-code results) and `accessionctl scan resolve --file`. **Verify:** mixed known/unknown/invalid list returns per-code statuses without any writes.
+- [x] **M3-09 — Batch resolve for agents.** `POST /api/v1/intake/resolve-batch` (≤ 50 codes, read-only, per-code results) and `slipcasectl scan resolve --file`. **Verify:** mixed known/unknown/invalid list returns per-code statuses without any writes.
 
 **M3 gate:** *(Passed locally 2026-11-07: Playwright typed/photo/retry suites against the real backend incl. plain-HTTP photo capture; five-in-a-row without reload; retry never duplicates. Phones over HTTPS → V-01/V-02/V-08/V-09. Review: `docs/reviews/m3-review.md`, 4 rounds + verification.)* A person can scan ISBN/EAN and UPC packages through HTTPS on both phone platforms, verify and add them, and immediately scan another item. No provider integration is required for a local hit or unknown-manual entry.
 
@@ -1100,13 +1100,13 @@ Legend: `[x]` done, `[~]` done locally with a human/device step pending in `docs
 **Goal:** Any authorized agent (reference: Malcador via Hermes) uses a stable and safe tool surface, with no hidden powers absent from the UI's domain service.
 
 - [x] **M6-01 — MCP hardening.** Version-pinned SDK; host/origin restrictions, request-size and session limits, idle-session expiry, token revocation effective on next request. **Verify:** MCP tool call succeeds, unauthorized and revoked calls fail.
-- [~] **M6-02 — Local STDIO bridge.** `accessionctl mcp` works under an unprivileged account that is not in the `docker` group and cannot read the data directory. **Verify:** stdio smoke test with an independent MCP client; reference Hermes setup documented for both HTTP and stdio.
-- [x] **M6-03 — Read tool suite completion.** Resolve barcode, `catalog_query_activity`, proposals read tools, `accession://reference-data` resource. **Verify:** responses match REST permissions and ambiguity labels.
+- [~] **M6-02 — Local STDIO bridge.** `slipcasectl mcp` works under an unprivileged account that is not in the `docker` group and cannot read the data directory. **Verify:** stdio smoke test with an independent MCP client; reference Hermes setup documented for both HTTP and stdio.
+- [x] **M6-03 — Read tool suite completion.** Resolve barcode, `catalog_query_activity`, proposals read tools, `slipcase://reference-data` resource. **Verify:** responses match REST permissions and ambiguity labels.
 - [x] **M6-04 — Write tool suite.** Add/update Holding, create entry, log reading/viewing with idempotency, profile scopes, `dry_run` and `review_fallback`. **Verify:** forbidden, duplicate, dry-run and review-required calls tested. *Carried over from M0-08 (to build here): the dry-run-requires-review fixture.*
 - [x] **M6-05 — Proposal schema/service.** Typed diff, source/evidence, original revisions, submitter and status. **Verify:** no arbitrary code/SQL; stale application blocked. *Carried over from M0-08 (to build here): the pending-proposal-approval fixture.*
 - [x] **M6-06 — Review UI.** Pending list, side-by-side changes, evidence/photo, approve/reject/modify and conflict resolution. **Verify:** human edits are not silently overwritten.
-- [~] **M6-07 — Agent administration and onboarding.** Settings → Agents: issue/rotate/revoke tokens, sponsor, profile grants, default person, audit, and generated connection snippets (Hermes, generic MCP JSON, `accessionctl` env). **Verify:** revoked token fails immediately; read token cannot write; pasted Hermes snippet connects without edits other than the env var.
-- [x] **M6-08 — Agent guide, skill and contracts.** Publish exact tool JSON schemas, examples, safe-use policy, CLI exit/error codes, MCP connection instructions; finalize `clients/agent-skill/accession/`. **Verify:** a new agent (not the reference one) completes sample tasks from docs, skill and tool descriptions alone (spec scenario 18).
+- [~] **M6-07 — Agent administration and onboarding.** Settings → Agents: issue/rotate/revoke tokens, sponsor, profile grants, default person, audit, and generated connection snippets (Hermes, generic MCP JSON, `slipcasectl` env). **Verify:** revoked token fails immediately; read token cannot write; pasted Hermes snippet connects without edits other than the env var.
+- [x] **M6-08 — Agent guide, skill and contracts.** Publish exact tool JSON schemas, examples, safe-use policy, CLI exit/error codes, MCP connection instructions; finalize `clients/agent-skill/slipcase/`. **Verify:** a new agent (not the reference one) completes sample tasks from docs, skill and tool descriptions alone (spec scenario 18).
 - [~] **M6-09 — Agent acceptance scenarios.** The reference agent queries DVD-only films and finished books, records authorized reading, dry-runs and adds a holding, submits an uncertain media correction (directly and via review fallback) and sees approval state. **Verify:** audit clearly attributes every action to agent and sponsor.
 - [x] **M6-10 — Change feed.** `GET /api/v1/changes` from audit events: cursor, scope/profile filtering, redaction. **Verify:** an agent sees its own and human changes since a cursor, and never sees ungranted activity.
 
@@ -1129,9 +1129,9 @@ Legend: `[x]` done, `[~]` done locally with a human/device step pending in `docs
 
 **Goal:** A trustworthy household application, not just a successful demo.
 
-- [x] **M8-01 — Complete export.** JSON plus CSV table exports with schema version, relationships, formats, identifiers, activity and provenance as appropriate. **Verify:** export roundtrip reproduces fixture data without collisions. *(`GET /export` JSON and CSV zip and `accession-admin export`, api-contract §15; `test_export.py` incl. `test_export_roundtrip_reproduces_the_data_without_collisions` and the secret-free checks; CLI files `0600`.)*
+- [x] **M8-01 — Complete export.** JSON plus CSV table exports with schema version, relationships, formats, identifiers, activity and provenance as appropriate. **Verify:** export roundtrip reproduces fixture data without collisions. *(`GET /export` JSON and CSV zip and `slipcase-admin export`, api-contract §15; `test_export.py` incl. `test_export_roundtrip_reproduces_the_data_without_collisions` and the secret-free checks; CLI files `0600`.)*
 - [x] **M8-02 — Full backup archive and schedule.** Consistent SQLite snapshot + referenced image bytes, version/checksum manifest and secrets exclusion; scheduled job with retention to `/backups`. **Verify:** no dangling images in backup; retention prunes only old generations. *(Archive with manifest/checksums, maintenance gate, `BACKUP_CREATE` job, schedule and retention, Settings → Backups; `test_backup_archive.py` (every referenced image, secrets excluded, retention, disk full), `backups.spec.ts`. Real host: V-16.)*
-- [x] **M8-03 — Restore drill.** Clean instance restore with archive verification, FTS rebuild and image integrity check. **Verify:** user accounts/tokens handling documented and all expected data restored safely. *(`accession-admin restore` with verification, FTS rebuild and image check; tokens restored as identities to rotate, sessions dropped (api-contract §15 B9, ADR-0007 amendment); `test_restore.py`, `scripts/restore_drill.sh` (`make restore-test`, run locally 2026-11-09: OK). Real-host drill: V-16.)*
+- [x] **M8-03 — Restore drill.** Clean instance restore with archive verification, FTS rebuild and image integrity check. **Verify:** user accounts/tokens handling documented and all expected data restored safely. *(`slipcase-admin restore` with verification, FTS rebuild and image check; tokens restored as identities to rotate, sessions dropped (api-contract §15 B9, ADR-0007 amendment); `test_restore.py`, `scripts/restore_drill.sh` (`make restore-test`, run locally 2026-11-09: OK). Real-host drill: V-16.)*
 - [x] **M8-04 — Migration/upgrade rehearsal.** Seed old schema, run upgrade, verify data, simulate failure/rollback via full restore. **Verify:** safe failure and reproducible recovery. *(`test_upgrade_rehearsal.py`: a db001 archive upgraded, a failed migration leaves the DB untouched and the app not ready, recovery by restore is reproducible; the rollback rehearsal on the host is part of V-16.)*
 - [x] **M8-05 — Security hardening.** CSRF/cookies, login throttling, scopes, SSRF/redirect control on provider fetches, image validation, dependency audit, host/origin checks. **Verify:** negative test suite passes. *(Agent permission negative suite over every REST route, MCP tool and CLI command (`test_permission_matrix.py`, 427/78/15 generated cases); `docs/security-test-matrix.md` maps T1–T19 to tests (T6/T7 rows added at M8-10); `make audit`/`make image-scan` clean 2026-11-08 (security.md §11); R2-02 and R1-23 done.)* *Carried over from M1 review: send `Connection: close` with body-limit 413s (R2-02); pin GitHub Actions to commit SHAs and base images to digests (R1-23).*
 - [~] **M8-06 — Performance load test.** Synthetic 10,000 Works and 20,000 Holdings, search/filter, scan response, job queue and concurrent readers/writers on the reference hardware and one arm64 host; measure idle memory. **Verify:** normal indexed searches approach ≤500ms target; idle memory target checked; document measured results. *(`make perf`; `docs/performance.md` from the arm64 run: every sequential metric far inside 500 ms, idle about 137 MB; FTS + ownership filter fixed (0.5 s → 16 ms). Open: `database is locked` under a saturating load (not at household pace). Reference amd64 host: V-17.)*
@@ -1157,7 +1157,7 @@ Legend: `[x]` done, `[~]` done locally with a human/device step pending in `docs
 | DB integration | pytest + temporary SQLite + Alembic | FK constraints, migrations, transactions, FTS updates, job recovery |
 | HTTP contract | HTTPX/pytest + generated OpenAPI | Schemas, idempotency, status/errors, cookies, scoped permissions |
 | Provider contract | HTTPX mocked transports, recorded sanitized examples | Adapter normalization, caching, failure/rate-limit logic, provenance |
-| Agent contract | `accessionctl` integration and official MCP SDK client | Human/CLI/MCP result parity, read vs write scopes, stale conflicts |
+| Agent contract | `slipcasectl` integration and official MCP SDK client | Human/CLI/MCP result parity, read vs write scopes, stale conflicts |
 | Component | React Testing Library/Vitest | Form validation, duplicate cards, accessible controls, state changes |
 | Browser E2E | Playwright Chrome/Firefox/WebKit desktop + mobile emulation | Navigation and CRUD, UI flows, review queue; emulation is not physical camera validation |
 | Real device | Physical iPhone Safari and Android Chrome/Firefox | Camera permissions, decode quality, torch/focus, lifecycle, photo formats |
@@ -1278,7 +1278,7 @@ The project is well suited to Codex/Claude Code/Malcador collaboration if work i
 ### 17.3 Suggested prompt template for a coding agent
 
 ```text
-Implement Accession ticket <ID>: <short description>.
+Implement Slipcase ticket <ID>: <short description>.
 
 Before coding, read docs/spec.md, docs/implementation-plan.md,
 the applicable ADRs, and docs/domain-model.md / docs/api-contract.md.
@@ -1357,7 +1357,7 @@ One epic per milestone (`M0`–`M8`), one issue per `M*-NN` ticket. Each issue i
 ### P1 — improvements to the catalog
 
 - Batch shelf audit (scan-to-check, move, locate missing copies, printable labels).
-- Optional human-readable accession numbers per copy (e.g., `A-000123`) printed on labels and used by shelf audits; the UUID remains the identity.
+- Optional human-readable per-copy codes (e.g., `A-000123`) printed on labels and used by shelf audits; the UUID remains the identity.
 - CSV/JSON bulk imports with duplicate-preview and dry run.
 - More provider adapters for exact physical edition metadata where terms/licensing allow.
 - Advanced yearly reading goals/statistics and timeline.
@@ -1388,7 +1388,7 @@ These items should not be smuggled into the MVP implementation under the guise o
 
 ## 20. References
 
-Primary source of product requirements: **Accession — Product & Technical Specification v0.3 (2026-11-07)**. This plan is subordinate to that specification unless a difference is explicitly recorded in §1.2 and an ADR.
+Primary source of product requirements: **Slipcase — Product & Technical Specification v0.3 (2026-11-07)**. This plan is subordinate to that specification unless a difference is explicitly recorded in §1.2 and an ADR.
 
 Technology and policy references verified during plan preparation:
 
@@ -1424,10 +1424,10 @@ Technology and policy references verified during plan preparation:
 
 ### v0.3 — 2026-11-07 (project name)
 
-- Project named **Accession**; plan aligned to spec v0.3 (§8.6 naming table). Title and header updated; §1.1 gains a Name row.
-- Renamed throughout: `accessionctl` → `accessionctl`, `accession-admin` → `accession-admin`, `ACCESSION_URL` / `ACCESSION_TOKEN` → `ACCESSION_URL` / `ACCESSION_TOKEN`, `accession://` resources → `accession://`, backend package `catalog` → `accession` (including the compose healthcheck module), skill folder → `clients/agent-skill/accession/`, compose service/container and image → `accession` / `ghcr.io/<owner>/accession`, reference path → `/srv/accession`. MCP tool names keep the `catalog_*` prefix.
-- M0-01 now covers choosing the GitHub owner and confirming repository, ghcr.io, PyPI `accessionctl` and trademark availability instead of choosing a name.
-- P1 backlog: optional human-readable per-copy accession numbers for labels and shelf audits.
+- Project named **Slipcase**; plan aligned to spec v0.3 (§8.6 naming table). Title and header updated; §1.1 gains a Name row.
+- Renamed throughout: `slipcasectl` → `slipcasectl`, `slipcase-admin` → `slipcase-admin`, `SLIPCASE_URL` / `SLIPCASE_TOKEN` → `SLIPCASE_URL` / `SLIPCASE_TOKEN`, `slipcase://` resources → `slipcase://`, backend package `catalog` → `slipcase` (including the compose healthcheck module), skill folder → `clients/agent-skill/slipcase/`, compose service/container and image → `slipcase` / `ghcr.io/<owner>/slipcase`, reference path → `/srv/slipcase`. MCP tool names keep the `catalog_*` prefix.
+- M0-01 now covers choosing the GitHub owner and confirming repository, ghcr.io, PyPI `slipcasectl` and trademark availability instead of choosing a name.
+- P1 backlog: optional human-readable per-copy codes for labels and shelf audits.
 
 ### v0.2.1 — 2026-11-07 (license decision)
 

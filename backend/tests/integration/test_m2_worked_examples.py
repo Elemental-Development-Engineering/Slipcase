@@ -14,7 +14,7 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
-from accession.db.session import Database
+from slipcase.db.session import Database
 from tests.catalog_support import scalar
 from tests.conftest import SeededUser, SetActor
 from tests.integration.m2_api import (

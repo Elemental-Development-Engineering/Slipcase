@@ -5,7 +5,7 @@ The table and column names, enums, CHECK rules and invariants below mirror
 ``docs/domain-model.md`` (section numbers are cited next to each constant). The fixture rows are
 meant to be inserted into the real schema by the M1 test-DB factory without any mapping, so this
 script rejects unknown or missing columns, wrong enum values and every rule that can be checked
-on static data: FKs, identifier canonical form (via ``accession.domain.identifiers``),
+on static data: FKs, identifier canonical form (via ``slipcase.domain.identifiers``),
 holding/format rules, TV coverage rules, activity states, uniqueness constraints and the
 ``_scenarios`` index.
 
@@ -33,10 +33,10 @@ ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_CATALOG = ROOT / "tests" / "fixtures" / "catalog" / "catalog.json"
 
 try:
-    from accession.domain.identifiers import ValidationState, classify
+    from slipcase.domain.identifiers import ValidationState, classify
 except ImportError:  # running without the backend installed
     sys.path.insert(0, str(ROOT / "backend"))
-    from accession.domain.identifiers import ValidationState, classify
+    from slipcase.domain.identifiers import ValidationState, classify
 
 Row = dict[str, Any]
 

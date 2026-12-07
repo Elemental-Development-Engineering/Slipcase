@@ -3,7 +3,7 @@
 import pytest
 from pydantic import ValidationError
 
-from accession.schemas.search import SearchQuery
+from slipcase.schemas.search import SearchQuery
 
 
 def test_unknown_missing_item_is_interpolated() -> None:

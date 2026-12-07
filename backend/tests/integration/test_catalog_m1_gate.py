@@ -12,7 +12,7 @@ import hashlib
 
 from fastapi.testclient import TestClient
 
-from accession.db.session import Database
+from slipcase.db.session import Database
 from tests.catalog_support import ENTRIES, HOLDINGS, audit_rows, fixture_agent, snapshot
 from tests.conftest import SetActor
 

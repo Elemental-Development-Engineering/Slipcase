@@ -12,7 +12,7 @@ vi.mock("@/lib/scanner/decoder", () => ({
 const retryBody = { raw_code: "9780000000026", work: { mode: "new", title: "Pending" } } as never;
 
 function scanKeys(): string[] {
-  return Object.keys(sessionStorage).filter((k) => k.startsWith("accession.scan.session"));
+  return Object.keys(sessionStorage).filter((k) => k.startsWith("slipcase.scan.session"));
 }
 
 beforeEach(() => {

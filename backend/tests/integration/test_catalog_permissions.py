@@ -14,12 +14,12 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from accession.db.session import Database
-from accession.domain.catalog_review import CatalogReviewPolicy
-from accession.domain.review import NeverRequireReview
-from accession.security.actor import Actor, Role
-from accession.services.pipeline import get_pipeline, set_review_policy
-from accession.services.proposals import ProposalFiler
+from slipcase.db.session import Database
+from slipcase.domain.catalog_review import CatalogReviewPolicy
+from slipcase.domain.review import NeverRequireReview
+from slipcase.security.actor import Actor, Role
+from slipcase.services.pipeline import get_pipeline, set_review_policy
+from slipcase.services.proposals import ProposalFiler
 from tests.catalog_support import (
     ENTRIES,
     HOLDINGS,

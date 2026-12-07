@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import pytest
 
-from accession.security.origins import (
+from slipcase.security.origins import (
     HostHeader,
     Origin,
     OriginError,

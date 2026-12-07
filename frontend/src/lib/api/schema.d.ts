@@ -94,9 +94,9 @@ export interface paths {
         };
         /**
          * Agent Guide Route
-         * @description How to use Accession safely as an agent: the Work/Release/Holding model, identifiers,
+         * @description How to use Slipcase safely as an agent: the Work/Release/Holding model, identifiers,
          *     dry runs, idempotency, revisions, review and scopes. Also the MCP resource
-         *     ``accession://agent-guide``.
+         *     ``slipcase://agent-guide``.
          */
         get: operations["agent_guide_route_api_v1_agent_guide_get"];
         put?: never;
@@ -231,7 +231,7 @@ export interface paths {
         /**
          * Agent Token Snippets
          * @description Copy-paste connection config built from the base URL (this request's origin when none is
-         *     configured). Snippets reference ``${ACCESSION_TOKEN}``; they never contain the secret.
+         *     configured). Snippets reference ``${SLIPCASE_TOKEN}``; they never contain the secret.
          */
         get: operations["agent_token_snippets_api_v1_agent_tokens__id__snippets_get"];
         put?: never;
@@ -2232,7 +2232,7 @@ export interface components {
              * Token Env Var
              * @constant
              */
-            token_env_var: "ACCESSION_TOKEN";
+            token_env_var: "SLIPCASE_TOKEN";
             /** Token Id */
             token_id: string;
             /**
@@ -2244,7 +2244,7 @@ export interface components {
              * Url Env Var
              * @constant
              */
-            url_env_var: "ACCESSION_URL";
+            url_env_var: "SLIPCASE_URL";
         };
         /** AgentTokenUpdateResponse */
         AgentTokenUpdateResponse: {
@@ -3142,7 +3142,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "hermes_http" | "hermes_stdio" | "mcp_json_http" | "mcp_json_stdio" | "accessionctl_env";
+            kind: "hermes_http" | "hermes_stdio" | "mcp_json_http" | "mcp_json_stdio" | "slipcasectl_env";
             /**
              * Language
              * @enum {string}
@@ -3152,7 +3152,7 @@ export interface components {
             target: string;
             /**
              * Text
-             * @description Never contains the token; it references ${ACCESSION_TOKEN}.
+             * @description Never contains the token; it references ${SLIPCASE_TOKEN}.
              */
             text: string;
             /** Title */

@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1.7@sha256:a57df69d0ea827fb7266491f2813635de6f17269be881f696fbfdf2d83dda33e
 #
-# Accession image: Node build stage -> Python slim runtime. No Node at runtime.
+# Slipcase image: Node build stage -> Python slim runtime. No Node at runtime.
 # Runs as the unprivileged numeric user 65532:65532 by default, and under any `user: UID:GID`
 # override, with a read-only root; only /data, /backups and /tmp need to be writable
 # (plan §13.1, ADR-0010). No root entrypoint, no named user (no /etc/passwd entry needed).
@@ -41,51 +41,51 @@ COPY docs/agent-guide.md /docs/agent-guide.md
 # Non-editable install of the project itself (wheel build; no source tree needed at runtime).
 RUN --mount=type=cache,target=/root/.cache/uv \
     uv sync --frozen --no-dev --no-editable
-# Built SPA goes inside the installed package (accession/web/). Copied after the install
+# Built SPA goes inside the installed package (slipcase/web/). Copied after the install
 # so packaging rules (e.g. .gitignore) cannot drop it. The site-packages path is derived, not
 # hard-coded, so a Python base bump needs no edit here.
 COPY --from=web /web/dist /tmp/web-dist
 RUN set -eu; \
     purelib="$(/opt/venv/bin/python -c 'import sysconfig; print(sysconfig.get_paths()["purelib"])')"; \
-    test -d "$purelib/accession"; \
-    cp -r /tmp/web-dist "$purelib/accession/web"; \
-    test -f "$purelib/accession/web/index.html"; \
+    test -d "$purelib/slipcase"; \
+    cp -r /tmp/web-dist "$purelib/slipcase/web"; \
+    test -f "$purelib/slipcase/web/index.html"; \
     rm -rf /tmp/web-dist
 
 # ---- Stage 3: the agent client pieces shipped in the image ------------------------------
-# `accession agent add` (install.sh) installs these for an agent's account with no network:
-# the accessionctl wheel built from this same tree (so its version is the server's), its locked
+# `slipcase agent add` (install.sh) installs these for an agent's account with no network:
+# the slipcasectl wheel built from this same tree (so its version is the server's), its locked
 # runtime dependencies as wheels for this image's Python and CPU (hash-checked against
-# clients/accessionctl/uv.lock), and the agent skill. `accession-admin clients export` streams
+# clients/slipcasectl/uv.lock), and the agent skill. `slipcase-admin clients export` streams
 # them out. Their licences are in THIRD_PARTY_NOTICES.md (the CLI's lockfile is part of it).
 FROM python:3.12-slim@sha256:5e2bdb1b0d542d5039cffb8181c65930093949194a65c365dfb1b0fe13a4fa5b AS clients
 COPY --from=uv /uv /usr/local/bin/uv
 ENV UV_PYTHON_DOWNLOADS=never PIP_DISABLE_PIP_VERSION_CHECK=1 PIP_NO_CACHE_DIR=1
 WORKDIR /src
-COPY clients/accessionctl/ ./accessionctl/
+COPY clients/slipcasectl/ ./slipcasectl/
 RUN --mount=type=cache,target=/root/.cache/uv \
     set -eu; \
-    out=/opt/accession/clients; \
+    out=/opt/slipcase/clients; \
     mkdir -p "$out/wheels"; \
-    uv build --quiet --wheel --build-constraints ./accessionctl/build-constraints.txt --out-dir "$out" ./accessionctl; \
+    uv build --quiet --wheel --build-constraints ./slipcasectl/build-constraints.txt --out-dir "$out" ./slipcasectl; \
     rm -f "$out/.gitignore"; \
     uv export --quiet --frozen --no-dev --no-emit-project --no-header \
-        --project ./accessionctl -o /tmp/requirements.txt; \
+        --project ./slipcasectl -o /tmp/requirements.txt; \
     python -m pip download --quiet --no-deps --require-hashes --only-binary=:all: \
         -r /tmp/requirements.txt -d "$out/wheels"; \
-    ls "$out"/accessionctl-*.whl >/dev/null
-COPY clients/agent-skill/accession/ /opt/accession/clients/agent-skill/accession/
+    ls "$out"/slipcasectl-*.whl >/dev/null
+COPY clients/agent-skill/slipcase/ /opt/slipcase/clients/agent-skill/slipcase/
 
 # ---- Stage 4: runtime ------------------------------------------------------------------
 FROM python:3.12-slim@sha256:5e2bdb1b0d542d5039cffb8181c65930093949194a65c365dfb1b0fe13a4fa5b AS runtime
 ARG VERSION=0.0.0-dev
 ARG REVISION=unknown
 ARG CREATED=unknown
-LABEL org.opencontainers.image.title="Accession" \
+LABEL org.opencontainers.image.title="Slipcase" \
       org.opencontainers.image.description="Self-hosted household media catalog. Every copy, accounted for." \
-      org.opencontainers.image.source="https://github.com/elemental-development-engineering/accession" \
-      org.opencontainers.image.url="https://github.com/elemental-development-engineering/accession" \
-      org.opencontainers.image.documentation="https://github.com/elemental-development-engineering/accession/blob/mvp/docs/deployment.md" \
+      org.opencontainers.image.source="https://github.com/elemental-development-engineering/slipcase" \
+      org.opencontainers.image.url="https://github.com/elemental-development-engineering/slipcase" \
+      org.opencontainers.image.documentation="https://github.com/elemental-development-engineering/slipcase/blob/mvp/docs/deployment.md" \
       org.opencontainers.image.licenses="MIT" \
       org.opencontainers.image.vendor="Elemental Development Engineering" \
       org.opencontainers.image.version="${VERSION}" \
@@ -104,10 +104,10 @@ RUN apt-get update \
     && apt-get -y --no-install-recommends upgrade \
     && rm -rf /var/lib/apt/lists/*
 COPY --from=backend /opt/venv /opt/venv
-COPY --from=clients /opt/accession/clients /opt/accession/clients
+COPY --from=clients /opt/slipcase/clients /opt/slipcase/clients
 # Licence texts travel with the image: the LGPL-3.0 libraries in pi_heif need LGPL-3.0 §4(b).
-COPY THIRD_PARTY_NOTICES.md LICENSE /usr/share/doc/accession/
-COPY licenses/ /usr/share/doc/accession/licenses/
+COPY THIRD_PARTY_NOTICES.md LICENSE /usr/share/doc/slipcase/
+COPY licenses/ /usr/share/doc/slipcase/licenses/
 # Mount points belong to the default user (65532), so a fresh named volume works unchanged
 # (Docker copies this ownership into an empty named volume). Operators who set `user:` to
 # another UID chown their bind-mounted host dirs to match. /data is 0700, never world-writable.
@@ -117,5 +117,5 @@ WORKDIR /tmp
 EXPOSE 8080 8443
 VOLUME ["/data"]
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
-    CMD ["python", "-m", "accession.healthcheck"]
-CMD ["python", "-m", "accession"]
+    CMD ["python", "-m", "slipcase.healthcheck"]
+CMD ["python", "-m", "slipcase"]

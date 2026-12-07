@@ -1877,7 +1877,7 @@
             "type": "array"
           },
           "token_env_var": {
-            "const": "ACCESSION_TOKEN",
+            "const": "SLIPCASE_TOKEN",
             "title": "Token Env Var",
             "type": "string"
           },
@@ -1894,7 +1894,7 @@
             "type": "array"
           },
           "url_env_var": {
-            "const": "ACCESSION_URL",
+            "const": "SLIPCASE_URL",
             "title": "Url Env Var",
             "type": "string"
           }
@@ -4728,7 +4728,7 @@
               "hermes_stdio",
               "mcp_json_http",
               "mcp_json_stdio",
-              "accessionctl_env"
+              "slipcasectl_env"
             ],
             "title": "Kind",
             "type": "string"
@@ -4747,7 +4747,7 @@
             "type": "string"
           },
           "text": {
-            "description": "Never contains the token; it references ${ACCESSION_TOKEN}.",
+            "description": "Never contains the token; it references ${SLIPCASE_TOKEN}.",
             "title": "Text",
             "type": "string"
           },
@@ -17104,8 +17104,8 @@
     }
   },
   "info": {
-    "description": "Accession REST API v1. Errors use the envelope in ErrorEnvelope (docs/api-contract.md §3).",
-    "title": "Accession API",
+    "description": "Slipcase REST API v1. Errors use the envelope in ErrorEnvelope (docs/api-contract.md §3).",
+    "title": "Slipcase API",
     "version": "1.0.0-rc.3"
   },
   "openapi": "3.1.0",
@@ -18015,7 +18015,7 @@
     },
     "/api/v1/agent-guide": {
       "get": {
-        "description": "How to use Accession safely as an agent: the Work/Release/Holding model, identifiers,\ndry runs, idempotency, revisions, review and scopes. Also the MCP resource\n``accession://agent-guide``.",
+        "description": "How to use Slipcase safely as an agent: the Work/Release/Holding model, identifiers,\ndry runs, idempotency, revisions, review and scopes. Also the MCP resource\n``slipcase://agent-guide``.",
         "operationId": "agent_guide_route_api_v1_agent_guide_get",
         "parameters": [
           {
@@ -18947,7 +18947,7 @@
     },
     "/api/v1/agent-tokens/{id}/snippets": {
       "get": {
-        "description": "Copy-paste connection config built from the base URL (this request's origin when none is\nconfigured). Snippets reference ``${ACCESSION_TOKEN}``; they never contain the secret.",
+        "description": "Copy-paste connection config built from the base URL (this request's origin when none is\nconfigured). Snippets reference ``${SLIPCASE_TOKEN}``; they never contain the secret.",
         "operationId": "agent_token_snippets_api_v1_agent_tokens__id__snippets_get",
         "parameters": [
           {

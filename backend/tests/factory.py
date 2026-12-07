@@ -33,13 +33,13 @@ from typing import Any
 
 from sqlalchemy import text
 
-from accession.config import Settings
-from accession.db.engine import create_db_engine
-from accession.db.migrations import upgrade_to_head
-from accession.db.session import Database
-from accession.domain.clock import new_id, utc_now_iso
-from accession.security.actor import Actor, Permission, Role
-from accession.services import search_index
+from slipcase.config import Settings
+from slipcase.db.engine import create_db_engine
+from slipcase.db.migrations import upgrade_to_head
+from slipcase.db.session import Database
+from slipcase.domain.clock import new_id, utc_now_iso
+from slipcase.security.actor import Actor, Permission, Role
+from slipcase.services import search_index
 
 REPO = Path(__file__).resolve().parents[2]
 CATALOG_PATH = REPO / "tests" / "fixtures" / "catalog" / "catalog.json"
@@ -130,7 +130,7 @@ def make_settings(root: Path, **overrides: Any) -> Settings:
     values: dict[str, Any] = {
         "data_dir": root / "data",
         "backup_dir": root / "backups",
-        "jobs_enabled": False,  # tests drive the job worker explicitly (accession.jobs)
+        "jobs_enabled": False,  # tests drive the job worker explicitly (slipcase.jobs)
     }
     values.update(overrides)
     return Settings(**values)

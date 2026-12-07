@@ -27,17 +27,17 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import Engine
 
-from accession.config import Settings
-from accession.db import migrations
-from accession.db.engine import create_db_engine
-from accession.db.migrations import current_revision, head_revision
-from accession.db.session import Database
-from accession.db.snapshot import verify_database_file
-from accession.main import create_app
-from accession.security.actor import Role, StaticActorResolver, set_actor_resolver
-from accession.services.portability.archive import create_backup, verify_archive
-from accession.services.portability.gate import MaintenanceGate
-from accession.services.portability.restore import RestoreError, restore_archive
+from slipcase.config import Settings
+from slipcase.db import migrations
+from slipcase.db.engine import create_db_engine
+from slipcase.db.migrations import current_revision, head_revision
+from slipcase.db.session import Database
+from slipcase.db.snapshot import verify_database_file
+from slipcase.main import create_app
+from slipcase.security.actor import Role, StaticActorResolver, set_actor_resolver
+from slipcase.services.portability.archive import create_backup, verify_archive
+from slipcase.services.portability.gate import MaintenanceGate
+from slipcase.services.portability.restore import RestoreError, restore_archive
 from tests.catalog_support import new_entry
 from tests.factory import DB001_TABLES, load_db001_subset, make_settings, user_actor
 from tests.integration.test_migration_db002 import _m1_extras, _m1_search_documents, _migrate_to

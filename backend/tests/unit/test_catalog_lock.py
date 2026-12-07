@@ -20,10 +20,10 @@ from typing import Any
 
 import pytest
 
-import accession.__main__ as entry
-from accession import catalog_lock as cl
-from accession.admin import cli
-from accession.catalog_lock import (
+import slipcase.__main__ as entry
+from slipcase import catalog_lock as cl
+from slipcase.admin import cli
+from slipcase.catalog_lock import (
     EXIT_CATALOG_IN_USE,
     CatalogInUse,
     CatalogLock,
@@ -40,7 +40,7 @@ _HOLDER = textwrap.dedent(
     """
     import sys, time
     from pathlib import Path
-    from accession.catalog_lock import CatalogLock
+    from slipcase.catalog_lock import CatalogLock
     lock = CatalogLock(Path(sys.argv[1]))
     print("held" if lock.acquire() else "unsupported", flush=True)
     time.sleep(600)
@@ -72,7 +72,7 @@ def held_by_other_process(data_dir: Path) -> Iterator[subprocess.Popen[str]]:
 def test_the_message_names_the_directory_and_what_to_do(tmp_path: Path) -> None:
     text = in_use_message(tmp_path / "data")
     assert text == (
-        f"another Accession server or a restore is using the catalog in {tmp_path / 'data'}. "
+        f"another Slipcase server or a restore is using the catalog in {tmp_path / 'data'}. "
         "Stop the other one first (find it with `docker ps`), then try again."
     )
     assert str(CatalogInUse(tmp_path / "data")) == text
@@ -166,12 +166,12 @@ def test_a_filesystem_that_cannot_lock_fails_open_with_one_warning(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture, code: int
 ) -> None:
     monkeypatch.setattr(cl.fcntl, "flock", _flock_failing(code))
-    with caplog.at_level(logging.WARNING, logger="accession.catalog_lock"):
+    with caplog.at_level(logging.WARNING, logger="slipcase.catalog_lock"):
         lock = CatalogLock(tmp_path)
         assert lock.acquire() is False
         with hold_catalog(tmp_path):  # an admin command carries on too
             pass
-    warnings = [r for r in caplog.records if r.name == "accession.catalog_lock"]
+    warnings = [r for r in caplog.records if r.name == "slipcase.catalog_lock"]
     assert len(warnings) == 2  # one per attempt, never a stream
     assert all(r.levelno == logging.WARNING for r in warnings)
     assert str(tmp_path) in warnings[0].getMessage()
@@ -201,7 +201,7 @@ def test_an_unwritable_data_directory_is_not_mistaken_for_contention(tmp_path: P
         data_dir.chmod(0o700)
 
 
-# --------------------------------------------------------------------------- python -m accession
+# --------------------------------------------------------------------------- python -m slipcase
 
 
 def _no_serve(*_args: Any, **_kwargs: Any) -> None:
@@ -239,7 +239,7 @@ def test_the_server_refuses_a_catalog_in_use(
     stderr = io.StringIO()
     with held_by_other_process(data_dir), redirect_stderr(stderr):
         assert entry.main() == EXIT_CATALOG_IN_USE
-    assert stderr.getvalue() == f"Accession did not start: {in_use_message(data_dir)}\n"
+    assert stderr.getvalue() == f"Slipcase did not start: {in_use_message(data_dir)}\n"
     assert pauses == [1.0]  # a restart loop does not spin hot
 
 
@@ -280,7 +280,7 @@ def test_the_server_starts_on_a_filesystem_that_cannot_lock(
     assert len([line for line in out.splitlines() if "cannot lock" in line]) == 1
 
 
-# --------------------------------------------------------------------------- accession-admin
+# --------------------------------------------------------------------------- slipcase-admin
 
 
 @pytest.mark.parametrize(
@@ -370,7 +370,7 @@ def test_the_lock_descriptor_is_opened_close_on_exec(
 
 _PAUSER = textwrap.dedent(
     """
-    from accession.catalog_lock import pause_before_exit
+    from slipcase.catalog_lock import pause_before_exit
     print("pausing", flush=True)
     pause_before_exit()
     print("ended", flush=True)

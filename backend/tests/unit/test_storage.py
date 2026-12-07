@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from accession.storage import (
+from slipcase.storage import (
     DataDirError,
     classify_filesystem,
     filesystem_type,
@@ -73,7 +73,7 @@ def test_filesystem_type_reads_docker_desktop_mountinfo(tmp_path: Path) -> None:
     mountinfo = tmp_path / "mountinfo"
     mountinfo.write_text(
         "22 1 0:21 / / rw - overlay overlay rw\n"
-        "1210 22 0:123 /Users/ada/accession /data rw,relatime - fakeowner fakeowner rw\n"
+        "1210 22 0:123 /Users/ada/slipcase /data rw,relatime - fakeowner fakeowner rw\n"
         "1211 22 0:124 / /srv\\040share rw - fuse.grpcfuse grpcfuse rw\n"
     )
     assert filesystem_type(Path("/data/db"), mountinfo) == "fakeowner"

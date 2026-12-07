@@ -10,7 +10,7 @@ from typing import Any
 
 import pytest
 
-from accession.db.session import Database
+from slipcase.db.session import Database
 
 
 def _insert(conn: sqlite3.Connection, table: str, **cols: object) -> None:

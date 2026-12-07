@@ -20,13 +20,13 @@ from fastapi.testclient import TestClient
 from PIL import Image as PILImage
 from sqlalchemy import text
 
-from accession.config import Settings
-from accession.db.session import Database
-from accession.images.staging import STAGING_DIR, StagingStore
-from accession.images.store import ImageStore
-from accession.schemas.images import IMAGE_MAX_BYTES
-from accession.security.actor import Role, StaticActorResolver, set_actor_resolver
-from accession.services.ai_staging import STAGING_TTL_SECONDS
+from slipcase.config import Settings
+from slipcase.db.session import Database
+from slipcase.images.staging import STAGING_DIR, StagingStore
+from slipcase.images.store import ImageStore
+from slipcase.schemas.images import IMAGE_MAX_BYTES
+from slipcase.security.actor import Role, StaticActorResolver, set_actor_resolver
+from slipcase.services.ai_staging import STAGING_TTL_SECONDS
 from tests import image_fixtures as fx
 from tests.conftest import SeededUser, SetActor
 from tests.factory import agent_actor, insert_user, make_settings, user_actor
@@ -388,7 +388,7 @@ def test_agents_cannot_upload_a_photo(
 
 
 def test_photo_transfer_off_and_ai_off(tmp_path: Path, db: Database, editor: SeededUser) -> None:
-    from accession.main import create_app
+    from slipcase.main import create_app
 
     for settings, status, code in (
         (ai_settings(tmp_path, ai_image_transfer="none"), 422, "image_transfer_disabled"),

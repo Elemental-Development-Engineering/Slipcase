@@ -1,4 +1,4 @@
-"""``accession-admin create-admin`` and ``tokens create|list|revoke`` (M1-04/M1-05)."""
+"""``slipcase-admin create-admin`` and ``tokens create|list|revoke`` (M1-04/M1-05)."""
 
 from __future__ import annotations
 
@@ -10,10 +10,10 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from accession.admin import cli
-from accession.config import Settings
-from accession.db.session import Database
-from accession.security.actor import Role
+from slipcase.admin import cli
+from slipcase.config import Settings
+from slipcase.db.session import Database
+from slipcase.security.actor import Role
 from tests.auth_helpers import (
     LOCAL,
     ME,
@@ -30,7 +30,7 @@ from tests.auth_helpers import (
 )
 from tests.factory import count, insert_person, insert_user
 
-TOKEN_RE = re.compile(r"^acc_[a-z0-9]{12}_[A-Za-z0-9_-]{43}$", re.MULTILINE)
+TOKEN_RE = re.compile(r"^slp_[a-z0-9]{12}_[A-Za-z0-9_-]{43}$", re.MULTILINE)
 
 
 @pytest.fixture

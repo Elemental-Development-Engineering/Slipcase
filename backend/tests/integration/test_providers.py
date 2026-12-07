@@ -23,11 +23,11 @@ import httpcore
 import httpx
 import pytest
 
-from accession.config import Settings
-from accession.db.session import Database
-from accession.domain.clock import format_timestamp
-from accession.main import create_app
-from accession.providers import (
+from slipcase.config import Settings
+from slipcase.db.session import Database
+from slipcase.domain.clock import format_timestamp
+from slipcase.main import create_app
+from slipcase.providers import (
     ProviderAdapter,
     ProviderCandidate,
     ProviderRateLimited,
@@ -37,10 +37,10 @@ from accession.providers import (
     WorkQuery,
     install_provider_service,
 )
-from accession.providers.base import Provenance, ProviderPolicy
-from accession.providers.cache import ProviderCacheStore
-from accession.providers.context import ProviderContext
-from accession.providers.http import (
+from slipcase.providers.base import Provenance, ProviderPolicy
+from slipcase.providers.cache import ProviderCacheStore
+from slipcase.providers.context import ProviderContext
+from slipcase.providers.http import (
     USER_AGENT,
     OutboundClient,
     OutboundError,
@@ -50,9 +50,9 @@ from accession.providers.http import (
     host_allowed,
     pinned,
 )
-from accession.providers.mock import MOCK_ADDRESS, MOCK_HOST, MockProvider, MockRecord, MockServer
-from accession.providers.throttle import ProviderThrottle, ThrottleRegistry
-from accession.services.app_settings import store_setting
+from slipcase.providers.mock import MOCK_ADDRESS, MOCK_HOST, MockProvider, MockRecord, MockServer
+from slipcase.providers.throttle import ProviderThrottle, ThrottleRegistry
+from slipcase.services.app_settings import store_setting
 from tests.conftest import RealNetworkUsed
 from tests.factory import make_settings
 
@@ -115,7 +115,7 @@ URL = f"https://{MOCK_HOST}/works/1"
 # --------------------------------------------------------------------------- outbound policy
 
 
-def test_requests_carry_the_accession_user_agent_without_an_email() -> None:
+def test_requests_carry_the_slipcase_user_agent_without_an_email() -> None:
     seen: list[httpx.Request] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -126,7 +126,7 @@ def test_requests_carry_the_accession_user_agent_without_an_email() -> None:
     assert response.status == 200 and json.loads(response.content) == {"ok": True}
     ua = seen[0].headers["user-agent"]
     assert ua == USER_AGENT
-    assert ua.startswith("Accession/") and "github.com/Elemental-Development-Engineering" in ua
+    assert ua.startswith("Slipcase/") and "github.com/Elemental-Development-Engineering" in ua
     assert "@" not in ua
 
 
@@ -206,7 +206,7 @@ def test_redirects_are_followed_only_within_the_allowlist() -> None:
 
 
 def test_openlibrary_cover_redirect_chain_passes_the_image_policy() -> None:
-    from accession.providers.openlibrary import IMAGE_HOSTS
+    from slipcase.providers.openlibrary import IMAGE_HOSTS
 
     def handler(request: httpx.Request) -> httpx.Response:
         host = request.url.host

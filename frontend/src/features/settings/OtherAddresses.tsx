@@ -169,7 +169,7 @@ export function OtherAddresses({ item, baseUrl = null }: { item: HostListSetting
     <div className="flex max-w-xl flex-col gap-3">
       <h3 className="text-base font-medium">Other addresses</h3>
       <p className="text-sm text-muted-foreground">
-        Accession always answers at its base URL, at localhost and at local network addresses made of numbers, such as 192.168.1.20 or a
+        Slipcase always answers at its base URL, at localhost and at local network addresses made of numbers, such as 192.168.1.20 or a
         Tailscale 100.x.y.z address, on any port. Add any other name people use to reach it, such as nas.local or a Tailscale name.
       </p>
       {error && <Alert variant="danger">{error}</Alert>}
@@ -178,7 +178,7 @@ export function OtherAddresses({ item, baseUrl = null }: { item: HostListSetting
         <Alert variant="warning" data-testid="remove-current-host">
           <p className="font-medium">You are using {confirming} right now.</p>
           <p className="mt-1">
-            Once it is removed, Accession stops working at this address, including this page.{" "}
+            Once it is removed, Slipcase stops working at this address, including this page.{" "}
             {baseUrl ? (
               <>
                 Open it at <code className="break-all">{baseUrl}</code> or at a local network address made of numbers, such as 192.168.1.20.

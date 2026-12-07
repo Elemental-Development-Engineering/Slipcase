@@ -12,8 +12,8 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from accession.db.session import Database
-from accession.main import create_app
+from slipcase.db.session import Database
+from slipcase.main import create_app
 from tests.auth_helpers import (
     LOCAL,
     ME,
@@ -46,7 +46,7 @@ def _banner_codes(caplog: pytest.LogCaptureFixture) -> list[str]:
     return [
         m
         for r in caplog.records
-        if r.name == "accession.setup" and getattr(r, "allow_setup_code", False)
+        if r.name == "slipcase.setup" and getattr(r, "allow_setup_code", False)
         for m in dict.fromkeys(re.findall(CODE_RE, r.getMessage()))
     ]
 
@@ -57,13 +57,13 @@ def _banner_codes(caplog: pytest.LogCaptureFixture) -> list[str]:
 def test_empty_db_prints_a_code_and_restart_rotates_it(
     tmp_path: Path, migrated_template: Path, caplog: pytest.LogCaptureFixture
 ) -> None:
-    caplog.set_level(logging.WARNING, logger="accession.setup")
+    caplog.set_level(logging.WARNING, logger="slipcase.setup")
     app, db = _app(tmp_path, migrated_template)
     with TestClient(app, base_url=LOCAL) as c:
         assert c.get(SETUP).json() == {"setup_required": True}
     first = _banner_codes(caplog)
     assert len(first) == 1
-    banner = next(r for r in caplog.records if r.name == "accession.setup")
+    banner = next(r for r in caplog.records if r.name == "slipcase.setup")
     assert "SETUP CODE" in banner.getMessage().upper()
 
     app2 = create_app(app.state.settings, web_dir=tmp_path / "web")  # a "restart"
@@ -80,7 +80,7 @@ def test_empty_db_prints_a_code_and_restart_rotates_it(
 def test_no_code_once_a_user_exists(
     tmp_path: Path, migrated_template: Path, caplog: pytest.LogCaptureFixture
 ) -> None:
-    caplog.set_level(logging.WARNING, logger="accession.setup")
+    caplog.set_level(logging.WARNING, logger="slipcase.setup")
     app, db = _app(tmp_path, migrated_template)
     insert_user(db, "ada")
     with TestClient(app, base_url=LOCAL) as c:
@@ -108,7 +108,7 @@ def test_code_check_uses_the_constant_time_path(
 ) -> None:
     import hmac
 
-    from accession.security import setup_code as module
+    from slipcase.security import setup_code as module
 
     calls: list[tuple[bytes, bytes]] = []
     real = hmac.compare_digest
@@ -201,7 +201,7 @@ def test_setup_creates_admin_person_grant_session_and_audit(
     assert body["notice"] is None and body["warnings"] == []
     assert r.headers["Location"] == f"/api/v1/users/{user['id']}"
     attrs = cookie_attributes(r)
-    assert attrs[0].startswith("accession_session=") and len(attrs[0]) > 40
+    assert attrs[0].startswith("slipcase_session=") and len(attrs[0]) > 40
     assert attrs[1:] == ["Path=/", "HttpOnly", "SameSite=Lax"]  # plain http: no Secure
 
     assert (

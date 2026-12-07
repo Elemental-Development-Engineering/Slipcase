@@ -3935,7 +3935,7 @@
         "openWorldHint": false,
         "readOnlyHint": true
       },
-      "description": "Get everything needed to turn names into IDs: work types, every media format code, the location tree (each with its full path), digital providers, the people you may see (with your permission on each and can_act_for), your default person and every enum value. Call it before filtering by location, provider, series or format. Same document as the resource accession://reference-data.",
+      "description": "Get everything needed to turn names into IDs: work types, every media format code, the location tree (each with its full path), digital providers, the people you may see (with your permission on each and can_act_for), your default person and every enum value. Call it before filtering by location, provider, series or format. Same document as the resource slipcase://reference-data.",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {},

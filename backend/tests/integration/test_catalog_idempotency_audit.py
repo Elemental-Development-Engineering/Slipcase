@@ -15,14 +15,14 @@ from fastapi.testclient import TestClient
 from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 
-from accession.config import Settings
-from accession.db.engine import create_db_engine
-from accession.db.session import Database
-from accession.schemas.catalog import HoldingCreateRequest
-from accession.security.actor import Actor
-from accession.services.catalog.commands import AddHolding
-from accession.services.idempotency import fingerprint
-from accession.services.pipeline import MutationOptions, MutationOutcome, Pipeline
+from slipcase.config import Settings
+from slipcase.db.engine import create_db_engine
+from slipcase.db.session import Database
+from slipcase.schemas.catalog import HoldingCreateRequest
+from slipcase.security.actor import Actor
+from slipcase.services.catalog.commands import AddHolding
+from slipcase.services.idempotency import fingerprint
+from slipcase.services.pipeline import MutationOptions, MutationOutcome, Pipeline
 from tests.catalog_support import (
     ENTRIES,
     HOLDINGS,

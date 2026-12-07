@@ -19,10 +19,10 @@ import pytest
 from alembic import command
 from sqlalchemy import Engine, text
 
-from accession.db.engine import WRITE_OPTIONS, create_db_engine
-from accession.db.migrations import alembic_config, current_revision, upgrade_to_head
-from accession.db.session import Database
-from accession.services import search_index
+from slipcase.db.engine import WRITE_OPTIONS, create_db_engine
+from slipcase.db.migrations import alembic_config, current_revision, upgrade_to_head
+from slipcase.db.session import Database
+from slipcase.services import search_index
 from tests.factory import PRE_ACTIVITY_TABLES, load_catalog_json, load_db002_catalog
 
 #: Every table present at db002_catalog, with a deterministic order.

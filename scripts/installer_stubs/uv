@@ -8,8 +8,8 @@ case "$1 $2" in
             exit 2
         fi
         mkdir -p "$HOME/.local/bin"
-        cp "$STUB_BIN/_accessionctl" "$HOME/.local/bin/accessionctl"
-        echo "Installed 1 executable: accessionctl" ;;
-    "tool uninstall") rm -f "$HOME/.local/bin/accessionctl" ;;
+        cp "$STUB_BIN/_slipcasectl" "$HOME/.local/bin/slipcasectl"
+        echo "Installed 1 executable: slipcasectl" ;;
+    "tool uninstall") rm -f "$HOME/.local/bin/slipcasectl" ;;
 esac
 exit 0

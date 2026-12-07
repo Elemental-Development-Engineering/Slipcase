@@ -11,10 +11,10 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
-from accession.config import Settings
-from accession.db.session import Database
-from accession.main import create_app
-from accession.security.proxy import ProxyHeadersMiddleware, is_trusted
+from slipcase.config import Settings
+from slipcase.db.session import Database
+from slipcase.main import create_app
+from slipcase.security.proxy import ProxyHeadersMiddleware, is_trusted
 
 # --------------------------------------------------------------------------- SPA
 
@@ -23,7 +23,7 @@ from accession.security.proxy import ProxyHeadersMiddleware, is_trusted
 def spa(settings: Settings, db: Database, tmp_path: Path) -> Iterator[TestClient]:
     web = tmp_path / "built"
     (web / "assets").mkdir(parents=True)
-    (web / "index.html").write_text("<!doctype html><title>Accession</title><div id=app></div>")
+    (web / "index.html").write_text("<!doctype html><title>Slipcase</title><div id=app></div>")
     (web / "assets" / "app-1a2b.js").write_text("console.log(1)")
     (web / "favicon.svg").write_text("<svg/>")
     (web / "attribution").mkdir()
@@ -54,7 +54,7 @@ def test_assets_are_immutable(spa: TestClient) -> None:
 
 
 def test_attribution_svg_has_its_own_csp_and_the_page_csp_is_not_loosened(spa: TestClient) -> None:
-    from accession.api.middleware import CSP
+    from slipcase.api.middleware import CSP
 
     logo = spa.get("/attribution/logo.svg")
     assert logo.status_code == 200 and logo.headers["content-type"].startswith("image/svg+xml")
@@ -110,7 +110,7 @@ def test_backend_owned_paths_never_serve_the_html_shell(
 def test_not_built_page(client: TestClient) -> None:
     r = client.get("/works/1")
     assert r.status_code == 200
-    assert 'name="accession-frontend" content="missing"' in r.text
+    assert 'name="slipcase-frontend" content="missing"' in r.text
     assert client.get("/assets/app.js").status_code == 404
 
 

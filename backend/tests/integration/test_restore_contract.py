@@ -1,4 +1,4 @@
-"""The restore contract the installer codes against (``accession-admin restore``).
+"""The restore contract the installer codes against (``slipcase-admin restore``).
 
 Exit status: ``0`` completed (archive-declared problems are warnings), ``75`` catalog in use,
 ``76`` refused with nothing touched, ``77`` started and did not finish. ``--json`` prints one
@@ -21,15 +21,15 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from accession.admin.cli import main as admin_main
-from accession.catalog_lock import EXIT_CATALOG_IN_USE, CatalogLock, in_use_message
-from accession.config import Settings
-from accession.db.session import Database
-from accession.main import create_app
-from accession.services.portability import journal
-from accession.services.portability.archive import create_backup
-from accession.services.portability.gate import MaintenanceGate
-from accession.services.portability.journal import (
+from slipcase.admin.cli import main as admin_main
+from slipcase.catalog_lock import EXIT_CATALOG_IN_USE, CatalogLock, in_use_message
+from slipcase.config import Settings
+from slipcase.db.session import Database
+from slipcase.main import create_app
+from slipcase.services.portability import journal
+from slipcase.services.portability.archive import create_backup
+from slipcase.services.portability.gate import MaintenanceGate
+from slipcase.services.portability.journal import (
     EXIT_RESTORE_INCOMPLETE,
     EXIT_RESTORE_REFUSED,
     journal_path,
@@ -431,7 +431,7 @@ def test_mark_kept_refuses_folders_junk_and_a_kind_mismatch(
     )  # fmt: skip
     assert code != 0 and "dir/x" in err
     assert (settings.backup_destination() / plain.name).is_file()  # not marked
-    junk = settings.backup_destination() / "accession-backup-20990101T000000Z-0badf00d-kept-a.zip"
+    junk = settings.backup_destination() / "slipcase-backup-20990101T000000Z-0badf00d-kept-a.zip"
     junk.write_bytes(b"not an archive")
     code, _, err = _admin(
         monkeypatch, capsys, settings, "backup", "--mark-kept", junk.name, "--keep", "a"
@@ -459,7 +459,7 @@ def test_mark_kept_refuses_folders_junk_and_a_kind_mismatch(
 def test_mark_kept_refuses_a_symlink_with_an_archive_name(
     rich: RichCatalog, settings: Settings, tmp_path: Path
 ) -> None:
-    from accession.services.portability.archive import ArchiveError, mark_kept, read_instance_id
+    from slipcase.services.portability.archive import ArchiveError, mark_kept, read_instance_id
 
     settings.backup_dir.mkdir(exist_ok=True)
     real = _backup(settings)
@@ -496,7 +496,7 @@ def test_a_swap_that_fails_and_is_rolled_back_is_refused_and_leaves_the_journal(
     monkeypatch: pytest.MonkeyPatch,
     capsys: Any,
 ) -> None:
-    from accession.services.portability import restore as restore_module
+    from slipcase.services.portability import restore as restore_module
 
     args = ("restore", str(archive), "--json", "--op", "first")
     assert _admin(monkeypatch, capsys, scratch, *args)[0] == 0
@@ -521,8 +521,8 @@ def test_a_rollback_that_fails_is_77_and_the_journal_stays_started(
     monkeypatch: pytest.MonkeyPatch,
     capsys: Any,
 ) -> None:
-    from accession.services.portability import restore as restore_module
-    from accession.services.portability.restore import RestoreError
+    from slipcase.services.portability import restore as restore_module
+    from slipcase.services.portability.restore import RestoreError
 
     def failing_undo(*args: Any, cause: BaseException, **kwargs: Any) -> None:
         raise RestoreError(
@@ -554,7 +554,7 @@ def test_backups_made_now_carry_the_op_only_in_a_field_older_versions_ignore(
 ) -> None:
     """The archive format is unchanged: format_version stays, and the one new manifest field
     (op, only on a kept backup made with --op) is one the previous code never reads."""
-    from accession.services.portability.archive import ARCHIVE_VERSION, read_manifest
+    from slipcase.services.portability.archive import ARCHIVE_VERSION, read_manifest
 
     settings.backup_dir.mkdir(exist_ok=True)
     code, out, err = _admin(

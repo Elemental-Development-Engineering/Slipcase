@@ -3,7 +3,7 @@
 import pytest
 from pydantic import ValidationError
 
-from accession.schemas.identifiers import IdentifierInput
+from slipcase.schemas.identifiers import IdentifierInput
 
 
 def test_conflicting_typed_and_separate_addon_is_rejected() -> None:

@@ -9,7 +9,7 @@ case "$1" in
             exit 1
         fi
         mkdir -p "$HOME/.local/bin"
-        cp "$STUB_BIN/_accessionctl" "$HOME/.local/bin/accessionctl" ;;
-    uninstall) rm -f "$HOME/.local/bin/accessionctl" ;;
+        cp "$STUB_BIN/_slipcasectl" "$HOME/.local/bin/slipcasectl" ;;
+    uninstall) rm -f "$HOME/.local/bin/slipcasectl" ;;
 esac
 exit 0

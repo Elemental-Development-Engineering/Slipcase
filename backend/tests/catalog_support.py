@@ -7,8 +7,8 @@ from typing import Any
 
 from sqlalchemy import text
 
-from accession.db.session import Database
-from accession.security.actor import Actor
+from slipcase.db.session import Database
+from slipcase.security.actor import Actor
 from tests.factory import load_catalog_json
 
 ENTRIES = "/api/v1/catalog-entries"

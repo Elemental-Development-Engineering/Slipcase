@@ -34,7 +34,7 @@ the DB without its photos, or that copies a live WAL file, is a known failure mo
      variants resampled straight from the master; JPEG masters decoded at a reduced DCT scale).
    - Accepted formats: JPEG, PNG, WebP, and HEIC/HEIF via `pi-heif` (decode only). If HEIC
      decode is unavailable, the upload fails as "unsupported format".
-   - **HEIC decoder licensing (M4 R1-10).** Accession only *decodes* HEIC: a HEIC upload becomes
+   - **HEIC decoder licensing (M4 R1-10).** Slipcase only *decodes* HEIC: a HEIC upload becomes
      a JPEG (PNG with alpha) master. The spike used `pillow-heif 1.8.1`, whose wheels also bundle
      `libx265`, a GPL-2.0 HEVC *encoder*, plus the LGPL-3.0 `libheif` and `libde265`; shipping a
      GPL library in the MIT image is not acceptable, and the license gate cannot see libraries
@@ -82,7 +82,7 @@ the DB without its photos, or that copies a live WAL file, is a known failure mo
    generated keys and provider API keys entered in Settings. The DB snapshot drops
    `user_sessions` and `idempotency_records` rows.
 5. **Restore.** Restore runs only into a **stopped** instance:
-   `docker compose run --rm accession accession-admin restore <archive>`. It verifies:
+   `docker compose run --rm slipcase slipcase-admin restore <archive>`. It verifies:
    - the checksums and schema revision;
    - `foreign_key_check`;
    - the FTS index, which it rebuilds;

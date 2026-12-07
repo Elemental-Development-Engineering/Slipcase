@@ -1,4 +1,4 @@
-"""``accession-admin qr``: the terminal QR code the installer prints for the setup link."""
+"""``slipcase-admin qr``: the terminal QR code the installer prints for the setup link."""
 
 from __future__ import annotations
 
@@ -8,8 +8,8 @@ import os
 import pytest
 import segno
 
-from accession.admin import cli
-from accession.admin.commands import qr
+from slipcase.admin import cli
+from slipcase.admin.commands import qr
 
 LINK = "http://192.168.1.20:8080/setup#code=ABCD-EFGH-JKMN"
 _DECODE = {" ": (False, False), "▀": (True, False), "▄": (False, True)}
@@ -107,5 +107,5 @@ def test_empty_or_oversized_text_is_refused(capsys: pytest.CaptureFixture[str]) 
 
 
 def test_the_module_is_registered() -> None:
-    assert "accession.admin.commands.qr" in cli.COMMAND_MODULES
+    assert "slipcase.admin.commands.qr" in cli.COMMAND_MODULES
     assert os.path.basename(qr.__file__) == "qr.py"

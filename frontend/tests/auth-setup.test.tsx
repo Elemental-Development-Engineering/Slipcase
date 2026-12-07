@@ -138,7 +138,7 @@ describe("first-run setup", () => {
     const field = await screen.findByLabelText("Setup code");
     const hint = document.getElementById(field.getAttribute("aria-describedby")!.split(" ").at(-1)!)!;
     expect(hint).toHaveTextContent(/installer printed it/i);
-    expect(hint).toHaveTextContent("./accession setup-link");
+    expect(hint).toHaveTextContent("./slipcase setup-link");
     expect(hint).toHaveTextContent(/SETUP CODE in the container log/);
   });
 
@@ -252,7 +252,7 @@ describe("first-run setup", () => {
     await user.click(screen.getByRole("button", { name: "Create account" }));
     const warning = (await screen.findByText(/does not match this page/i)).closest("[role=status]")!;
     expect(warning).toHaveTextContent("Settings → Address");
-    expect(warning).toHaveTextContent("docker compose exec accession accession-admin set-base-url");
+    expect(warning).toHaveTextContent("docker compose exec slipcase slipcase-admin set-base-url");
     expect(warning).toHaveTextContent(/in the install folder/);
   });
 
@@ -263,7 +263,7 @@ describe("first-run setup", () => {
     await fillSetup(user);
     await user.click(screen.getByRole("button", { name: "Create account" }));
     await screen.findByRole("heading", { name: "You are set up" });
-    expect(screen.queryByRole("heading", { name: "Welcome to Accession" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Welcome to Slipcase" })).not.toBeInTheDocument();
     expect(screen.queryByText(/Create the first account/)).not.toBeInTheDocument();
     expect(screen.getAllByText(/You are set up/)).toHaveLength(1);
   });

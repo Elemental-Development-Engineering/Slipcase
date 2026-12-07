@@ -14,7 +14,7 @@ Live barcode scanning needs `getUserMedia()`, which browsers expose only in a se
 meant a household had to set up a reverse proxy or Tailscale Serve before the phone camera
 worked; over plain `http://192.168.x.x` the scanner falls back to taking a photo. That set-up is
 the largest hurdle for a non-expert. ADR-0008 had rejected a self-signed certificate because
-phones do not trust one. The product owner decided on 2026-12-05 that Accession makes its own
+phones do not trust one. The product owner decided on 2026-12-05 that Slipcase makes its own
 HTTPS: a person taps through the browser's warning once, and the camera then works.
 
 The W3C Secure Contexts specification decides "potentially trustworthy" by the URL scheme
@@ -27,9 +27,9 @@ browser behaviour that must be checked on devices (below).
 ### Two listeners, one app
 
 When `AUTO_HTTPS` is on (the default) and the operator has not set `TLS_CERT_FILE` and
-`TLS_KEY_FILE`, `python -m accession` serves the **same ASGI app object** on HTTP `PORT` (8080)
+`TLS_KEY_FILE`, `python -m slipcase` serves the **same ASGI app object** on HTTP `PORT` (8080)
 and on HTTPS `HTTPS_PORT` (8443) from **one process and one event loop**
-(`accession/serve.py`, `DualServer`):
+(`slipcase/serve.py`, `DualServer`):
 
 - two `uvicorn.Server` listeners share the loop; the app's lifespan runs **once**, through one
   `LifespanOn` started before either socket is opened and shut down after both listeners have
@@ -64,7 +64,7 @@ when a file is missing or unparseable, the key does not match, it expires within
 not yet valid, or its names no longer cover `localhost`, `127.0.0.1`, `::1` and `HTTPS_HOSTS`
 (the container hostname is not required on reuse: it changes whenever the container is
 recreated). The SHA-256 fingerprint is logged at start (`startup.auto_https`) and shown by
-`accession-admin doctor`, so a careful person can compare it with what the phone shows.
+`slipcase-admin doctor`, so a careful person can compare it with what the phone shows.
 
 **No HSTS**, ever, on this listener: with HSTS a browser stops offering to proceed past a
 certificate error, which would lock people out.
@@ -82,13 +82,13 @@ HTTPS. A session started at `http://host:8080` therefore **carries over** to `ht
 with no new sign-in. The reverse needs care: RFC 6265bis §5.7 step 16 makes a browser ignore a
 plain-HTTP `Set-Cookie` whose name matches an existing `Secure` cookie, so with one cookie name
 a person who once signed in over HTTPS could never sign in over HTTP again in that browser.
-Over HTTPS the session cookie is therefore named **`__Host-accession_session`** (the prefix makes
+Over HTTPS the session cookie is therefore named **`__Host-slipcase_session`** (the prefix makes
 the browser require `Secure`, `Path=/` and no `Domain`, RFC 6265bis §4.1.3.2); over plain HTTP it
-stays `accession_session`. The resolver prefers the `__Host-` cookie; signing out over HTTPS
+stays `slipcase_session`. The resolver prefers the `__Host-` cookie; signing out over HTTPS
 ends both sessions and clears both cookies. Cookie security is not weakened: the HTTPS cookie is
 stricter than before.
 
-Two related rules (`accession/security/auth.py`, `origins.py`):
+Two related rules (`slipcase/security/auth.py`, `origins.py`):
 
 - the `Secure`/`__Host-` decision also follows a validated same-origin `https` `Origin` (same
   host and port as `Host`), which covers an HTTPS proxy on a name that is not in
@@ -105,7 +105,7 @@ Two related rules (`accession/security/auth.py`, `origins.py`):
 listener serves (`https_port` is `PUBLISHED_HTTPS_PORT`, else `HTTPS_PORT`). On a plain-HTTP page
 the Scan notice and the HTTPS guide then offer **Switch to the secure address**
 (`https://<same host>:<port><same path>`) with two sentences: the browser warns once because
-the certificate was made by this Accession server, and how to continue (Safari: Show Details,
+the certificate was made by this Slipcase server, and how to continue (Safari: Show Details,
 then visit this website; Chrome: Advanced, then Proceed). Nothing is shown on a secure page or
 when automatic HTTPS is off.
 

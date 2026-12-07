@@ -116,7 +116,7 @@ def test_the_link_extractor_understands_markdown(tmp_path: Path) -> None:
         _slug("2b. Connecting an MCP agent (HTTP or stdio)")
         == "2b-connecting-an-mcp-agent-http-or-stdio"
     )
-    assert _slug("`accessionctl` and the CLI") == "accessionctl-and-the-cli"
+    assert _slug("`slipcasectl` and the CLI") == "slipcasectl-and-the-cli"
 
 
 @pytest.mark.parametrize("doc", DOCS, ids=lambda p: str(p.relative_to(REPO)))

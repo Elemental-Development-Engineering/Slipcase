@@ -1,25 +1,25 @@
 #!/bin/sh
-# Accession installer, and the `accession` helper it leaves in the install directory.
+# Slipcase installer, and the `slipcase` helper it leaves in the install directory.
 #
-#   curl -fsSL https://github.com/Elemental-Development-Engineering/Accession/releases/latest/download/install.sh | sh
+#   curl -fsSL https://github.com/Elemental-Development-Engineering/Slipcase/releases/latest/download/install.sh | sh
 #   sh install.sh --help                 # every option
-#   ~/accession/accession help           # after the install: status, update, backup, ...
+#   ~/slipcase/slipcase help           # after the install: status, update, backup, ...
 #
-# What it does: checks Docker, creates ~/accession (data/, backups/, .env) as you, without sudo,
+# What it does: checks Docker, creates ~/slipcase (data/, backups/, .env) as you, without sudo,
 # downloads compose.yaml for the release and checks it against the release's SHA256SUMS (or uses
 # a side-loaded bundle), picks free ports, starts the app, waits until it is ready, optionally
 # publishes it on your tailnet with `tailscale serve`, and prints the address and a setup link.
 # Running it again updates the install it made and never touches data/. It acts only on what
-# its record (accession.record) lists, and leaves alone any install it did not make.
+# its record (slipcase.record) lists, and leaves alone any install it did not make.
 #
 # Plain POSIX sh (dash, busybox, macOS /bin/sh). Needs docker with the compose plugin, and curl
 # or wget. The whole script is one function called on the last line, so a truncated download
 # runs nothing. It never evaluates downloaded content, never prints a secret or puts one in a
 # command's arguments, and only downloads over HTTPS. The one secret it handles, an agent's token
-# (`accession agent add`), goes through pipes into mode-0600 files of the agent's account.
-# ACCESSION-INSTALLER (marker: this file is the installer and helper)
+# (`slipcase agent add`), goes through pipes into mode-0600 files of the agent's account.
+# SLIPCASE-INSTALLER (marker: this file is the installer and helper)
 
-accession_main() {
+slipcase_main() {
 set -eu
 umask 077
 # fd 4: this script's stderr, for messages from signal traps (which can run while the command
@@ -27,16 +27,16 @@ umask 077
 exec 4>&2
 
 # ------------------------------------------------------------------------------------ constants
-REPO_URL="https://github.com/Elemental-Development-Engineering/Accession"
+REPO_URL="https://github.com/Elemental-Development-Engineering/Slipcase"
 MIN_COMPOSE_MAJOR=2
 MIN_COMPOSE_MINOR=24
 MIN_FREE_KB=1048576
-READY_TIMEOUT="${ACCESSION_READY_TIMEOUT:-90}"
-TTY_IN="${ACCESSION_TTY:-/dev/tty}"
+READY_TIMEOUT="${SLIPCASE_READY_TIMEOUT:-90}"
+TTY_IN="${SLIPCASE_TTY:-/dev/tty}"
 INSTALL_DOCS="$REPO_URL/blob/mvp/docs/deployment.md"
 # Commands that can wait for an answer (tailscale serve, when Serve is not enabled) get this long.
-SLOW_TIMEOUT="${ACCESSION_SLOW_TIMEOUT:-20}"
-TS_APP="${ACCESSION_TAILSCALE_APP:-/Applications/Tailscale.app/Contents/MacOS/Tailscale}"
+SLOW_TIMEOUT="${SLIPCASE_SLOW_TIMEOUT:-20}"
+TS_APP="${SLIPCASE_TAILSCALE_APP:-/Applications/Tailscale.app/Contents/MacOS/Tailscale}"
 # Set by cmd_install; read by summary and the exit trap.
 NAME=""
 OLD_VERSION=""
@@ -48,12 +48,12 @@ USE_EXISTING=0
 NO_BACKUP=0
 STOP_NOTE="nothing was changed."
 CMD_NAME=""
-# The image's repository: the one place that says which images are Accession's (accession_image).
-OFFICIAL_REPO="ghcr.io/elemental-development-engineering/accession"
-EXTRA_REPO="${ACCESSION_IMAGE_REPO:-}"
-# The install record (what the installer made here: accession_record) and the lock.
-RECORD_NAME="accession.record"
-LOCK_NAME=".accession.lock"
+# The image's repository: the one place that says which images are Slipcase's (slipcase_image).
+OFFICIAL_REPO="ghcr.io/elemental-development-engineering/slipcase"
+EXTRA_REPO="${SLIPCASE_IMAGE_REPO:-}"
+# The install record (what the installer made here: slipcase_record) and the lock.
+RECORD_NAME="slipcase.record"
+LOCK_NAME=".slipcase.lock"
 LOCK_CMD=""
 DIR_MADE=0
 DIR_REAL=""
@@ -76,7 +76,7 @@ die() {
     if [ "$UNDO" = 1 ] && [ -n "${HELPER:-}" ]; then
         case "${2:-}|${3:-}" in *"$HELPER"*) set -- "$1" "" "Run this again once that is fixed." ;; esac
     fi
-    printf '\nAccession: %s\n' "$1" >&2
+    printf '\nSlipcase: %s\n' "$1" >&2
     if [ -n "${2:-}" ]; then printf '  To fix it, run:  %s\n' "$2" >&2; fi
     if [ -n "${3:-}" ]; then printf '  %s\n' "$3" >&2; fi
     exit 1
@@ -147,7 +147,7 @@ detect_platform() {
     case "$_m" in
         x86_64 | amd64) ARCH=amd64 ;;
         aarch64 | arm64) ARCH=arm64 ;;
-        *) die "Accession images exist for amd64 and arm64 only; this computer is $_m." ;;
+        *) die "Slipcase images exist for amd64 and arm64 only; this computer is $_m." ;;
     esac
 }
 
@@ -205,7 +205,7 @@ check_docker() {
     _min="${_rest%%.*}"
     case "$_maj$_min" in *[!0-9]* | "") die "could not read the Docker Compose version ($COMPOSE_VERSION)." "docker compose version" ;; esac
     if [ "$_maj" -lt "$MIN_COMPOSE_MAJOR" ] || { [ "$_maj" -eq "$MIN_COMPOSE_MAJOR" ] && [ "$_min" -lt "$MIN_COMPOSE_MINOR" ]; }; then
-        die "Docker Compose $COMPOSE_VERSION is too old; Accession needs $MIN_COMPOSE_MAJOR.$MIN_COMPOSE_MINOR or newer." "$_cfix"
+        die "Docker Compose $COMPOSE_VERSION is too old; Slipcase needs $MIN_COMPOSE_MAJOR.$MIN_COMPOSE_MINOR or newer." "$_cfix"
     fi
 }
 
@@ -215,7 +215,7 @@ check_disk() {
     _kb="$(df -Pk "$_d" 2>/dev/null | awk 'NR==2 {print $4}')"
     case "$_kb" in "" | *[!0-9]*) return 0 ;; esac
     if [ "$_kb" -lt "$MIN_FREE_KB" ]; then
-        die "only $((_kb / 1024)) MB is free on the disk holding $_d; Accession needs at least 1 GB to start." \
+        die "only $((_kb / 1024)) MB is free on the disk holding $_d; Slipcase needs at least 1 GB to start." \
             "docker system prune" "Or free space another way, or choose another disk with --dir PATH, and run this again."
     fi
 }
@@ -321,7 +321,7 @@ kv_write() {
         BEGIN { o = ENVIRON["KV_OUT"]; v = ENVIRON["KV_VAL"]; n = 0
             if (m != "op" && v ~ /[\n\r]/) { bad = 1; exit }
             if (rec && fresh) {
-                out("# Accession install record: what the installer made in this directory and what it is doing.")
+                out("# Slipcase install record: what the installer made in this directory and what it is doing.")
                 out("# Written by the installer and the helper; no secrets. Do not edit it.")
                 out("format=1")
             } }
@@ -383,12 +383,12 @@ image_repo() {
     case "${_ir##*/}" in *:*) _ir="${_ir%:*}" ;; esac
     printf '%s\n' "$_ir"
 }
-# accession_image IMAGE: the one place that decides what counts as Accession's image: its
+# slipcase_image IMAGE: the one place that decides what counts as Slipcase's image: its
 # repository is exactly the official one (OFFICIAL_REPO), or the one this install was installed
 # with (the record's image_repo: a side-loaded bundle's), or the bundle's being installed now, or
-# ACCESSION_IMAGE_REPO (a mirror, or a test build).
+# SLIPCASE_IMAGE_REPO (a mirror, or a test build).
 BUNDLE_REPO=""
-accession_image() {
+slipcase_image() {
     _air="$(image_repo "$1")"
     [ -n "$_air" ] || return 1
     [ "$_air" = "$OFFICIAL_REPO" ] && return 0
@@ -421,7 +421,7 @@ inside() {
 }
 
 # --------------------------------------------------------------------------------- the record
-# accession.record lists exactly what the installer made here and what it is doing, one
+# slipcase.record lists exactly what the installer made here and what it is doing, one
 # KEY=VALUE per line (a key may repeat: file=, dir=, copy=, kept=). Every command that removes,
 # overwrites, recreates, stops or changes the owner of something acts only on what the record
 # lists, checked again against Docker at that moment. No secret is ever in it.
@@ -477,7 +477,7 @@ check_engine() {
     [ "$_re" = "$ENGINE_ID" ] && return 0
     die "this install was made with another Docker engine than the one docker talks to now (recorded: ${_re:-none}; now: $ENGINE_ID), so nothing was changed." \
         "docker context ls" \
-        "Docker may point elsewhere (DOCKER_HOST, DOCKER_CONTEXT, another context): point it back. Or Docker was reinstalled or reset, or a second server uses this catalog (never run two). Only if this engine is where Accession runs from now on: $HELPER accept-engine"
+        "Docker may point elsewhere (DOCKER_HOST, DOCKER_CONTEXT, another context): point it back. Or Docker was reinstalled or reset, or a second server uses this catalog (never run two). Only if this engine is where Slipcase runs from now on: $HELPER accept-engine"
 }
 engine_note() {
     _re="$(ir_get engine)"
@@ -496,7 +496,7 @@ cmd_accept_engine() {
     open_tty
     [ "$INTERACTIVE" = 1 ] || die "accept-engine needs a terminal to confirm." "$HELPER accept-engine"
     say "This install was made with the Docker engine ${_re:-?}; docker now talks to $ENGINE_ID."
-    say "Accept it only if this engine is where Accession runs from now on (never two servers on one catalog)."
+    say "Accept it only if this engine is where Slipcase runs from now on (never two servers on one catalog)."
     typed "Type accept to continue:" accept || die "nothing was changed (the confirmation did not match)." "$HELPER accept-engine"
     check_home write
     ir_set engine "$ENGINE_ID"
@@ -543,9 +543,9 @@ check_home() {
         return 0
     fi
     {
-        printf '\nAccession: this install was moved here from %s, and its container %s (%s) was made there, so nothing was changed.\n' "$(tilde "$_rh")" "${_old%|*}" "${_old#*|}"
+        printf '\nSlipcase: this install was moved here from %s, and its container %s (%s) was made there, so nothing was changed.\n' "$(tilde "$_rh")" "${_old%|*}" "${_old#*|}"
         printf '  To carry on here, remove that container (the catalog is not in it), then start from here:\n'
-        printf '    docker rm -f %s && %s start\n' "${_old%|*}" "$(tilde "$DIR")/accession"
+        printf '    docker rm -f %s && %s start\n' "${_old%|*}" "$(tilde "$DIR")/slipcase"
         printf '  Or move the install back:\n'
         printf '    mv %s %s\n' "$(qp "$DIR")" "$(qp "$_rh")"
     } >&2
@@ -565,7 +565,7 @@ DQ_OUT=""
 dq() {
     _dqk="$1"
     shift
-    _dqe="$(mktemp "${TMPDIR:-/tmp}/accession-dq.XXXXXX" 2>/dev/null)" || _dqe=""
+    _dqe="$(mktemp "${TMPDIR:-/tmp}/slipcase-dq.XXXXXX" 2>/dev/null)" || _dqe=""
     _dqn=0
     _dqr=2
     while [ "$_dqn" -lt 3 ]; do
@@ -614,14 +614,14 @@ inventory() {
     printf '%s\n' "$_ivo" | sed 's/<no value>//g; s/^\([^|]*\)|\//\1|/'
 }
 # own_ok ID: the container ID exists and is this install's: of its Compose project, made from
-# this directory, with Accession's image.
+# this directory, with Slipcase's image.
 own_ok() {
     [ -n "$1" ] || return 1
     _oi="$(docker inspect -f '{{index .Config.Labels "com.docker.compose.project"}}|{{index .Config.Labels "com.docker.compose.project.working_dir"}}|{{.Config.Image}}' "$1" 2>/dev/null </dev/null | sed 's/<no value>//g')" || return 1
     _op="${_oi%%|*}"
     _ow="${_oi#*|}"
     _ow="${_ow%|*}"
-    [ "$_op" = "$PROJECT" ] && [ -n "$_ow" ] && same_dir "$_ow" && accession_image "${_oi##*|}"
+    [ "$_op" = "$PROJECT" ] && [ -n "$_ow" ] && same_dir "$_ow" && slipcase_image "${_oi##*|}"
 }
 # own_id: the recorded container, when it still is this install's (else empty).
 own_id() {
@@ -630,7 +630,7 @@ own_id() {
     elif [ -n "$REREC_ID" ] && own_ok "$REREC_ID"; then printf '%s\n' "$REREC_ID"; fi
 }
 # rerecord: the recorded container is gone, and exactly one container is there that Compose made
-# for this install (its project and name, from this directory, Accession's image): someone ran
+# for this install (its project and name, from this directory, Slipcase's image): someone ran
 # `docker compose up` here by hand. A command that changes the install records that one (said in
 # one line); a reading command only uses it (REREC_ID), and writes nothing.
 REREC_ID=""
@@ -639,12 +639,12 @@ rerecord() {
     [ -z "$(own_id)" ] || return 0
     _rri="$(inventory)" || return 0
     _rrc="$(printf '%s\n' "$_rri" | while IFS='|' read -r _i _n _p _w _im _s _m _t; do
-        [ -n "$_i" ] && [ "$_t" != True ] && [ "$_n" = "$PROJECT" ] && [ "$_p" = "$PROJECT" ] && [ -n "$_w" ] && same_dir "$_w" && accession_image "$_im" && printf '%s\n' "$_i"
+        [ -n "$_i" ] && [ "$_t" != True ] && [ "$_n" = "$PROJECT" ] && [ "$_p" = "$PROJECT" ] && [ -n "$_w" ] && same_dir "$_w" && slipcase_image "$_im" && printf '%s\n' "$_i"
     done || true)"
     [ -n "$_rrc" ] && [ "$(printf '%s\n' "$_rrc" | wc -l | tr -d ' ')" = 1 ] || return 0
     if [ -z "$LOCK" ]; then REREC_ID="$_rrc"; return 0; fi
     ir_set container_id "$_rrc"
-    step "Recorded Accession's container again: it was made anew since (by docker compose, by hand)"
+    step "Recorded Slipcase's container again: it was made anew since (by docker compose, by hand)"
 }
 # container_state: the app's container's state (running, exited, ...), missing when Docker says
 # there is none of this install's, unknown when Docker does not answer.
@@ -669,7 +669,7 @@ container_state() {
 # changed), the app's container as Compose made it: of this project, from this directory.
 record_container() {
     _rc=""
-    for _rci in $(dc ps -aq --no-trunc accession 2>/dev/null); do
+    for _rci in $(dc ps -aq --no-trunc slipcase 2>/dev/null); do
         if own_ok "$_rci"; then _rc="$_rci"; break; fi
     done
     [ -n "$_rc" ] && ir_set container_id "$_rc"
@@ -679,7 +679,7 @@ record_container() {
 # others_using: Docker's answer to "is anything else using this install?". Sets OTHERS to the
 # containers (inventory lines) that are not this install's own container nor one of its own
 # one-off containers (`compose run`: a backup or a restore of this install, made from this
-# directory, of its project, with Accession's image), and that (a) were made by Compose from
+# directory, of its project, with Slipcase's image), and that (a) were made by Compose from
 # this directory, (b) mount this directory, its data/, or the catalog volume, (c) hold the
 # container name, or (d) belong to the Compose project. ADMIN_RUNNING: such a one-off container
 # that is still running (killed helpers leave theirs running to the end). Docker that cannot be
@@ -696,7 +696,7 @@ others_using() {
     # own_ok takes silence for "not this install's": never count this install's own container
     # as another's because Docker did not answer about it.
     [ -n "$_mine" ] || [ -z "$(ir_get container_id)" ] || [ "$(container_state)" != unknown ] \
-        || die "Docker did not answer about Accession's container (docker inspect), so nothing was changed." "docker inspect $(ir_get container_id)"
+        || die "Docker did not answer about Slipcase's container (docker inspect), so nothing was changed." "docker inspect $(ir_get container_id)"
     _vol="$(catalog_volume)"
     [ -n "$_vol" ] || _vol="${CATALOG_VOLUME_NEW:-}"
     OTHERS="$(printf '%s\n' "$_inv" | others_scan)"
@@ -709,8 +709,8 @@ others_using() {
 # while it makes the app's container anew: Compose makes the new one first, named after the first
 # 12 characters of the old one's ID (<12 hex digits>_NAME), and renames it only after the old one
 # is removed. Proven by that name (the recorded container's ID: so only an install with a record
-# has one), its labels (this project, this directory, the accession service, not a one-off),
-# Accession's image, and that it never ran (Docker's state "created", asked again just before).
+# has one), its labels (this project, this directory, the slipcase service, not a one-off),
+# Slipcase's image, and that it never ran (Docker's state "created", asked again just before).
 # It holds nothing (the catalog is in its volume or data/); left there, the next `compose up`
 # removes the running container and leaves this one unstarted, under that name.
 LEFTOVERS=""
@@ -718,7 +718,7 @@ compose_leftover() {
     _clr="$(ir_get container_id)"
     [ -n "$_clr" ] && [ "$2" = "$(printf '%.12s' "$_clr")_$PROJECT" ] || return 1
     _clo="$(docker inspect -f '{{.State.Status}}|{{index .Config.Labels "com.docker.compose.service"}}' "$1" 2>/dev/null </dev/null)" || return 1
-    [ "$_clo" = "created|accession" ]
+    [ "$_clo" = "created|slipcase" ]
 }
 # others_scan: the inventory lines on stdin that others_using counts (a function: a case inside
 # $(...) trips some shells); this install's running one-off container as ADMIN|NAME.
@@ -726,12 +726,12 @@ others_scan() {
     while IFS='|' read -r _i _n _p _w _im _s _m _t; do
         [ -n "$_i" ] || continue
         [ -n "$_mine" ] && [ "$_i" = "$_mine" ] && continue
-        if [ "$_t" = True ] && [ "$_p" = "$PROJECT" ] && [ -n "$_w" ] && same_dir "$_w" && accession_image "$_im"; then
+        if [ "$_t" = True ] && [ "$_p" = "$PROJECT" ] && [ -n "$_w" ] && same_dir "$_w" && slipcase_image "$_im"; then
             case "$_s" in running | restarting | paused) printf 'ADMIN|%s\n' "$_n" ;; esac
             continue
         fi
         if [ "$_t" != True ] && [ "$_s" = created ] && [ "$_p" = "$PROJECT" ] && [ -n "$_w" ] && same_dir "$_w" \
-            && accession_image "$_im" && compose_leftover "$_i" "$_n"; then
+            && slipcase_image "$_im" && compose_leftover "$_i" "$_n"; then
             printf 'LEFTOVER|%s|%s\n' "$_i" "$_n"
             continue
         fi
@@ -779,12 +779,12 @@ rm_lines() {
     done
 }
 # name_free NAME: no container holds NAME as its name or its Compose project, and no catalog
-# volume NAME_accession-data exists (the check a new install named NAME would make).
+# volume NAME_slipcase-data exists (the check a new install named NAME would make).
 name_free() {
     _nf="$(inventory)" || return 1
     printf '%s\n' "$_nf" | awk -F'|' -v n="$1" '$2 == n || $3 == n { f = 1 } END { exit f }' || return 1
     _nfq=0
-    dq volume volume inspect "$1_accession-data" >/dev/null || _nfq=$?
+    dq volume volume inspect "$1_slipcase-data" >/dev/null || _nfq=$?
     [ "$_nfq" = 1 ]
 }
 free_name() {
@@ -823,7 +823,7 @@ refuse_others() {
         done || exit 1
     fi
     if [ -n "$ADMIN_RUNNING" ]; then
-        { printf '\nAccession: this install'"'"'s admin command (a one-off container, %s) is still running, so %s changed nothing: wait for it to finish, then run this again.\n' "$ADMIN_RUNNING" "$1"
+        { printf '\nSlipcase: this install'"'"'s admin command (a one-off container, %s) is still running, so %s changed nothing: wait for it to finish, then run this again.\n' "$ADMIN_RUNNING" "$1"
           [ -z "$(ir_get op)" ] || op_text; } >&2
         exit 1
     fi
@@ -832,9 +832,9 @@ refuse_others() {
     printf '%s\n' "$OTHERS" | while IFS='|' read -r _i _n _p _w _im _s; do if [ -n "$_w" ] && same_dir "$_w"; then exit 3; fi; done || _by_dir=1
     {
         if [ "$AS_HELPER" = 1 ] || have_record; then
-            printf '\nAccession: other containers use this install (its name, its directory or its catalog), so %s changed nothing:\n' "$1"
+            printf '\nSlipcase: other containers use this install (its name, its directory or its catalog), so %s changed nothing:\n' "$1"
         else
-            printf '\nAccession: other containers already use this name, this directory or its catalog, so the installer changed nothing:\n'
+            printf '\nSlipcase: other containers already use this name, this directory or its catalog, so the installer changed nothing:\n'
         fi
         others_lines
         _ch=""
@@ -904,7 +904,7 @@ proc_start() {
 # take_lock: one installer or helper command at a time changes an install. The lock is a
 # directory (mkdir is atomic) holding who has it: pid, start time, command, since when. A lock
 # whose process is gone, or whose pid now belongs to another process (its start time differs),
-# is stale and is taken over, by one run at a time (.accession.lock.takeover, also a mkdir). When
+# is stale and is taken over, by one run at a time (.slipcase.lock.takeover, also a mkdir). When
 # this computer cannot tell, it stops and prints the command that clears the lock.
 LOCK=""
 take_lock() {
@@ -965,7 +965,7 @@ take_lock() {
     # lock holder writes these names, so with the lock they are leftovers (installs with a record).
     if have_record; then
         (cd "$DIR" 2>/dev/null && rm -f -- ./"$RECORD_NAME".tmp.* ./.env.tmp.* ./compose.yaml.new ./compose.override.yaml.new \
-            ./.env.example.new ./accession.new ./compose.yaml.before-*.new 2>/dev/null) || true
+            ./.env.example.new ./slipcase.new ./compose.yaml.before-*.new 2>/dev/null) || true
     fi
 }
 release_lock() {
@@ -1048,7 +1048,7 @@ detect_addresses() {
 # https_hosts_value: the existing list plus this host's LAN IP and names (deduplicated).
 https_hosts_value() {
     _list="$(env_get HTTPS_HOSTS)"
-    if [ "$(env_get ACCESSION_BIND)" != 127.0.0.1 ]; then
+    if [ "$(env_get SLIPCASE_BIND)" != 127.0.0.1 ]; then
         for _h in $LAN_IP $HOST_SHORT; do
             case ",$_list," in *",$_h,"*) ;; *) _list="${_list:+$_list,}$_h" ;; esac
         done
@@ -1064,12 +1064,12 @@ https_hosts_value() {
 # fetch_release: fills SRC (a temp dir) with a verified compose.yaml, .env.example and, when the
 # release has it, install.sh; sets NEW_IMAGE and NEW_VERSION. Loads the image in bundle mode.
 fetch_release() {
-    SRC="$(mktemp -d "${TMPDIR:-/tmp}/accession-install.XXXXXX")"
+    SRC="$(mktemp -d "${TMPDIR:-/tmp}/slipcase-install.XXXXXX")"
     set_traps
     if [ -n "$BUNDLE" ]; then
-        [ -d "$BUNDLE" ] || die "the bundle directory $BUNDLE does not exist." "ls -d ~/accession-*"
+        [ -d "$BUNDLE" ] || die "the bundle directory $BUNDLE does not exist." "ls -d ~/slipcase-*"
         BUNDLE="$(cd "$BUNDLE" && pwd)"
-        _again="Copy the bundle again (for example: rsync -a accession-<version>-<arch> <this-host>:) and run this again."
+        _again="Copy the bundle again (for example: rsync -a slipcase-<version>-<arch> <this-host>:) and run this again."
         [ -f "$BUNDLE/SHA256SUMS" ] || die "the bundle in $(tilde "$BUNDLE") has no SHA256SUMS file." "" "$_again"
         awk '{ n = $2; sub(/^\*/, "", n); print n }' "$BUNDLE/SHA256SUMS" >"$SRC/names"
         while IFS= read -r _n; do
@@ -1140,7 +1140,7 @@ owner_of() { ls -nd "$1" 2>/dev/null | awk '{print $3" "$4}'; }
 # line is one path whatever it holds (Linux: /proc/self/mountinfo, already so; elsewhere `mount`,
 # encoded here). Status 1 when they cannot be listed.
 mount_points() {
-    _mi="${ACCESSION_MOUNTINFO:-/proc/self/mountinfo}"
+    _mi="${SLIPCASE_MOUNTINFO:-/proc/self/mountinfo}"
     if [ -r "$_mi" ]; then
         awk '{ print $5 }' "$_mi"
         return 0
@@ -1230,8 +1230,8 @@ make_dirs() {
 write_env() {
     if [ ! -f "$DIR/.env" ]; then
         {
-            printf '# Accession settings for this install. Written by the installer; edit freely.\n'
-            printf '# After a change run: ./accession restart. Every optional setting: .env.example\n'
+            printf '# Slipcase settings for this install. Written by the installer; edit freely.\n'
+            printf '# After a change run: ./slipcase restart. Every optional setting: .env.example\n'
         } >"$DIR/.env"
         chmod 0600 "$DIR/.env"
         ir_add file .env
@@ -1240,9 +1240,9 @@ write_env() {
     env_set COMPOSE_PROJECT_NAME "$PROJECT"
     env_set PUID "$PUID"
     env_set PGID "$PGID"
-    env_set ACCESSION_BIND "$BIND"
-    env_set ACCESSION_HTTP_PORT "$HTTP_PORT"
-    env_set ACCESSION_HTTPS_PORT "$HTTPS_PORT"
+    env_set SLIPCASE_BIND "$BIND"
+    env_set SLIPCASE_HTTP_PORT "$HTTP_PORT"
+    env_set SLIPCASE_HTTPS_PORT "$HTTPS_PORT"
     env_set HTTPS_HOSTS "$(https_hosts_value)"
 }
 
@@ -1263,7 +1263,7 @@ install_files() {
     _self=""
     if [ -f "$SRC/install.sh" ]; then _self="$SRC/install.sh"
     elif is_our_script "$SELF"; then _self="$SELF"; fi
-    if [ -n "$_self" ] && [ "$_self" != "$DIR/accession" ]; then put_file "$_self" accession 0755; fi
+    if [ -n "$_self" ] && [ "$_self" != "$DIR/slipcase" ]; then put_file "$_self" slipcase 0755; fi
 }
 # keep_compose_copy VERSION: the compose.yaml an update replaces, kept as the way back
 # (compose.yaml.before-VERSION, or -2, -3 ... when that name is taken: an existing file is
@@ -1278,7 +1278,7 @@ keep_compose_copy() {
     done
     if ! { cp "$DIR/compose.yaml" "$DIR/$COPY.new" && chmod 0644 "$DIR/$COPY.new" && mv "$DIR/$COPY.new" "$DIR/$COPY"; }; then
         rm -f "$DIR/$COPY.new" 2>/dev/null || true
-        { printf '\nAccession: could not keep a copy of compose.yaml (%s: a full disk, or permissions), so nothing more was changed.\n' "$COPY"; [ -z "$(ir_get op)" ] || op_text; } >&2
+        { printf '\nSlipcase: could not keep a copy of compose.yaml (%s: a full disk, or permissions), so nothing more was changed.\n' "$COPY"; [ -z "$(ir_get op)" ] || op_text; } >&2
         exit 1
     fi
     ir_add copy "$COPY"
@@ -1289,12 +1289,12 @@ drop_copy() {
     if [ -f "$DIR/$1" ] && [ ! -h "$DIR/$1" ]; then rm -f "$DIR/$1"; fi
     ir_del copy "$1"
 }
-is_our_script() { [ -n "$1" ] && [ -f "$1" ] && grep -q '^# ACCESSION-INSTALLER' "$1" 2>/dev/null; }
+is_our_script() { [ -n "$1" ] && [ -f "$1" ] && grep -q '^# SLIPCASE-INSTALLER' "$1" 2>/dev/null; }
 
 # Docker Desktop (macOS, Windows, Linux VM): a bind-mounted /data is unsafe for SQLite WAL, so a
 # new install there keeps /data in a named volume (docs/deployment.md §2 step 1a), through
 # compose.override.yaml.
-OVERRIDE_MARK="# Written by the Accession installer: /data is a named volume on Docker Desktop."
+OVERRIDE_MARK="# Written by the Slipcase installer: /data is a named volume on Docker Desktop."
 override_is_ours() { [ -f "$DIR/compose.override.yaml" ] && grep -qF "$OVERRIDE_MARK" "$DIR/compose.override.yaml"; }
 desktop_override() {
     _o="$DIR/compose.override.yaml"
@@ -1302,8 +1302,8 @@ desktop_override() {
     {
         printf '%s\n' "$OVERRIDE_MARK"
         printf '# (docs/deployment.md, step 1a). Add your own changes below; the installer keeps this file.\n'
-        printf 'services:\n  accession:\n    volumes:\n      - accession-data:/data\n'
-        printf 'volumes:\n  accession-data: {}\n'
+        printf 'services:\n  slipcase:\n    volumes:\n      - slipcase-data:/data\n'
+        printf 'volumes:\n  slipcase-data: {}\n'
     } >"$_o.new"
     chmod 0644 "$_o.new"
     mv "$_o.new" "$_o"
@@ -1331,7 +1331,7 @@ vol_ours() {
 # Docker not answering stops the install: an absent volume is only ever Docker's own answer.
 ADOPT_VOLUME=""
 check_volume() {
-    _cv="$PROJECT"_accession-data
+    _cv="$PROJECT"_slipcase-data
     _cq=0
     vol_q "$_cv" || _cq=$?
     [ "$_cq" = 1 ] && { VOLUME_ABSENT=1; return 0; }
@@ -1343,7 +1343,7 @@ check_volume() {
     fi
     _cd="${ARG_DIR:+ --dir $(qp "$DIR")}"
     {
-        printf '\nAccession: a Docker volume named %s already exists: it holds the catalog of an\n' "$_cv"
+        printf '\nSlipcase: a Docker volume named %s already exists: it holds the catalog of an\n' "$_cv"
         printf '  earlier install named "%s" (its directory may have been deleted or moved).\n' "$PROJECT"
         printf '  Nothing was changed, and the volume is left alone. Choose one:\n'
         printf '    use that catalog here:          %s%s --name %s --use-existing-data\n' "$RERUN" "$_cd" "$PROJECT"
@@ -1385,8 +1385,8 @@ compose_up() {
             *"already allocated"* | *"address already in use"* | *"ports are not available"*) ;;
             *)
                 dc_error_lines "$_out"
-                if [ "$UNDO" = 1 ]; then die "docker compose could not start Accession (its last lines are above)." "" "Run this again once that is fixed."; fi
-                die "docker compose could not start Accession." "$HELPER doctor" ;;
+                if [ "$UNDO" = 1 ]; then die "docker compose could not start Slipcase (its last lines are above)." "" "Run this again once that is fixed."; fi
+                die "docker compose could not start Slipcase." "$HELPER doctor" ;;
         esac
         if printf '%s' "$_out" | grep -Eq "[:.]$HTTP_PORT([^0-9]|\$)"; then _which=http; _taken="$HTTP_PORT"
         else _which=https; _taken="$HTTPS_PORT"; fi
@@ -1394,15 +1394,15 @@ compose_up() {
             # Within an operation, a run with other ports is refused until it is finished: say
             # how to finish it once the port is free.
             if [ -n "$(ir_get op)" ]; then
-                { printf '\nAccession: port %s is already in use by another program, so Accession could not start. Stop that program (or free the port), then carry on:\n' "$_taken"; op_text; } >&2
+                { printf '\nSlipcase: port %s is already in use by another program, so Slipcase could not start. Stop that program (or free the port), then carry on:\n' "$_taken"; op_text; } >&2
                 exit 1
             fi
             die "port $_taken is already in use by another program." "$RERUN --port $((HTTP_PORT + 10)) --https-port $((HTTPS_PORT + 10))"
         fi
         if [ "$_which" = http ]; then
-            HTTP_PORT="$(pick_port $((HTTP_PORT + 1)) "$HTTPS_PORT")"; env_set ACCESSION_HTTP_PORT "$HTTP_PORT"
+            HTTP_PORT="$(pick_port $((HTTP_PORT + 1)) "$HTTPS_PORT")"; env_set SLIPCASE_HTTP_PORT "$HTTP_PORT"
         else
-            HTTPS_PORT="$(pick_port $((HTTPS_PORT + 1)) "$HTTP_PORT")"; env_set ACCESSION_HTTPS_PORT "$HTTPS_PORT"
+            HTTPS_PORT="$(pick_port $((HTTPS_PORT + 1)) "$HTTP_PORT")"; env_set SLIPCASE_HTTPS_PORT "$HTTPS_PORT"
         fi
         step "Port $_taken was taken; using $(if [ "$_which" = http ]; then echo "$HTTP_PORT"; else echo "$HTTPS_PORT"; fi) instead"
     done
@@ -1416,11 +1416,11 @@ dc_progress_out() { grep -vE '^[[:space:]]*(Container|Network|Volume|Image) [^ ]
 # of its own (TLS_CERT_FILE), else http.
 local_url() {
     _lup="${HTTP_PORT:-}"
-    [ -n "$_lup" ] || _lup="$(env_get ACCESSION_HTTP_PORT)"
+    [ -n "$_lup" ] || _lup="$(env_get SLIPCASE_HTTP_PORT)"
     if [ -n "$(env_get TLS_CERT_FILE)" ]; then printf 'https://127.0.0.1:%s\n' "${_lup:-8080}"
     else printf 'http://127.0.0.1:%s\n' "${_lup:-8080}"; fi
 }
-# EXIT_IN_USE: the app's exit status when another Accession server or a restore holds the catalog
+# EXIT_IN_USE: the app's exit status when another Slipcase server or a restore holds the catalog
 # lock ($DATA_DIR/locks/catalog.lock). catalog_in_use start|restore: the app's own message, then
 # stop; an unfinished operation's marker stays (its two ways out are printed).
 EXIT_IN_USE=75
@@ -1428,18 +1428,18 @@ EXIT_REFUSED=76
 EXIT_PART=77
 catalog_in_use() {
     if [ "$1" = start ]; then
-        _cim="$(dc logs --no-log-prefix --tail 30 accession 2>&1 </dev/null | grep -F 'using the catalog' | tail -n 1 || true)"
+        _cim="$(dc logs --no-log-prefix --tail 30 slipcase 2>&1 </dev/null | grep -F 'using the catalog' | tail -n 1 || true)"
     else
         _cim="$(printf '%s\n' "$RP_ERR" | grep -F 'using the catalog' | tail -n 1 || true)"
     fi
     [ -z "$_cim" ] || printf '    %s\n' "$_cim" >&2
     if [ "$1" = start ]; then
-        _ciw="Accession did not start: another Accession server or a restore is using this install's catalog (the app's message is above), and it keeps trying"
+        _ciw="Slipcase did not start: another Slipcase server or a restore is using this install's catalog (the app's message is above), and it keeps trying"
     else
-        _ciw="nothing was restored: another Accession server or a restore is using this install's catalog (the app's message is above): wait for it to end, or stop it"
+        _ciw="nothing was restored: another Slipcase server or a restore is using this install's catalog (the app's message is above): wait for it to end, or stop it"
     fi
     if [ -n "$(ir_get op)" ]; then
-        { printf '\nAccession: %s.\n  Find it with: docker ps   (a second container with this catalog'"'"'s volume or data/ mounted; this install'"'"'s own is %s)\n  Stop it, then:\n' "$_ciw" "$PROJECT"; op_text; } >&2
+        { printf '\nSlipcase: %s.\n  Find it with: docker ps   (a second container with this catalog'"'"'s volume or data/ mounted; this install'"'"'s own is %s)\n  Stop it, then:\n' "$_ciw" "$PROJECT"; op_text; } >&2
         exit 1
     fi
     die "$_ciw." "docker ps" "Find the second container with this catalog's volume or data/ mounted (this install's own is $PROJECT), stop it, then: $HELPER start"
@@ -1447,21 +1447,21 @@ catalog_in_use() {
 # part_restored_start: the app refuses to start (77) while its restore journal says a restore of
 # the catalog began and did not end.
 part_restored_start() {
-    _prl="$(dc logs --no-log-prefix --tail 30 accession 2>&1 </dev/null | grep -F 'Accession did not start: ' | tail -n 1 || true)"
+    _prl="$(dc logs --no-log-prefix --tail 30 slipcase 2>&1 </dev/null | grep -F 'Slipcase did not start: ' | tail -n 1 || true)"
     [ -z "$_prl" ] || printf '    %s\n' "$_prl" | pinned >&2
     _prw="$(stop_looping)"
     [ -n "$_prw" ] || _prw="Its container is not running."
     if ! journal_status; then
-        { printf '\nAccession did not start: %s (the app'"'"'s line above says why and what to do). %s\n' "$J_WHY" "$_prw"
+        { printf '\nSlipcase did not start: %s (the app'"'"'s line above says why and what to do). %s\n' "$J_WHY" "$_prw"
           [ -n "$_prl" ] || journal_check | sed 's/^/  /'
           [ -z "$(ir_get op)" ] || op_text; } >&2
         exit 1
     fi
     if [ -n "$(ir_get op)" ]; then
-        { printf '\nAccession did not start: a restore of its catalog did not finish (the app refuses a part-restored catalog). %s\n' "$_prw"; op_text; } >&2
+        { printf '\nSlipcase did not start: a restore of its catalog did not finish (the app refuses a part-restored catalog). %s\n' "$_prw"; op_text; } >&2
         exit 1
     fi
-    die "Accession did not start: its catalog is part-restored (a restore began and did not finish; the app's journal says so), and the app refuses such a catalog. $_prw" \
+    die "Slipcase did not start: its catalog is part-restored (a restore began and did not finish; the app's journal says so), and the app refuses such a catalog. $_prw" \
         "$HELPER restore NAME" "NAME: a whole backup ($HELPER status lists the ones in backups/). docs/deployment.md §6, \"Restore\"."
 }
 wait_ready() {
@@ -1492,8 +1492,8 @@ wait_ready() {
         _i=$((_i + 1))
     done
     [ "$_show" = 1 ] && printf '\n' >&2
-    printf '\nAccession did not become ready within %s seconds. The last log lines:\n' "$READY_TIMEOUT" >&2
-    dc logs --no-log-prefix --tail 15 accession 2>&1 | sed 's/^/    /' >&2 || true
+    printf '\nSlipcase did not become ready within %s seconds. The last log lines:\n' "$READY_TIMEOUT" >&2
+    dc logs --no-log-prefix --tail 15 slipcase 2>&1 | sed 's/^/    /' >&2 || true
     die "the app is not ready yet (see the log lines above)." "$HELPER logs" \
         "If it is still starting, check again with: $HELPER status"
 }
@@ -1512,8 +1512,8 @@ latest_code() {
     _n=0
     _code=""
     while [ "$_n" -lt 15 ]; do
-        _code="$(dc logs ${_started:+--since "$_started"} --no-log-prefix accession 2>/dev/null \
-            | sed -n 's/.*ACCESSION SETUP CODE: \([0-9A-Z]\{4\}-[0-9A-Z]\{4\}-[0-9A-Z]\{4\}\).*/\1/p' | tail -n 1)"
+        _code="$(dc logs ${_started:+--since "$_started"} --no-log-prefix slipcase 2>/dev/null \
+            | sed -n 's/.*SLIPCASE SETUP CODE: \([0-9A-Z]\{4\}-[0-9A-Z]\{4\}-[0-9A-Z]\{4\}\).*/\1/p' | tail -n 1)"
         [ -n "$_code" ] && break
         sleep 1
         _n=$((_n + 1))
@@ -1608,21 +1608,21 @@ tailscale_setup() {
             keep) [ "$(ir_get tailscale)" = on ] || return 1 ;;
             offer)
                 # Asked once, on a terminal only: without one nothing on the tailnet changes
-                # (the summary mentions `accession https`).
+                # (the summary mentions `slipcase https`).
                 [ "$INTERACTIVE" = 1 ] || { TS_HINT=1; return 1; }
                 [ "$(ir_get tailscale)" = off ] && return 1
-                if ! ask "Tailscale is running here. Also serve Accession on your tailnet with trusted HTTPS (needed for phone cameras)?" y; then
+                if ! ask "Tailscale is running here. Also serve Slipcase on your tailnet with trusted HTTPS (needed for phone cameras)?" y; then
                     ir_set tailscale off
                     return 1
                 fi ;;
         esac
         _tsp="$(ts_pick_port)" || { warn "tailscale serve has no free https port among 443, 10000, 4443, 9443, 8444."; return 1; }
         _cmd="tailscale serve --bg --https=$_tsp http://127.0.0.1:$HTTP_PORT"
-        step "Asking Tailscale to publish Accession on your tailnet (tailscale serve, up to ${SLOW_TIMEOUT}s)"
+        step "Asking Tailscale to publish Slipcase on your tailnet (tailscale serve, up to ${SLOW_TIMEOUT}s)"
         if ! limited tailscale serve --bg --https="$_tsp" "http://127.0.0.1:$HTTP_PORT" >/dev/null 2>&1 </dev/null; then
             if ! { have sudo && limited sudo -n tailscale serve --bg --https="$_tsp" "http://127.0.0.1:$HTTP_PORT" >/dev/null 2>&1 </dev/null; }; then
                 say ""
-                say "Tailscale did not publish Accession: it needs administrator rights, or Serve is not"
+                say "Tailscale did not publish Slipcase: it needs administrator rights, or Serve is not"
                 say "enabled for your tailnet yet (the command then shows a link to enable it). Run:"
                 say "    sudo $_cmd"
                 say "  then: $HELPER setup-link   (it finds the new address and shows the https link)"
@@ -1635,7 +1635,7 @@ tailscale_setup() {
     ir_set tailscale on
     ir_set tailscale_url "$TS_URL"
     # Once the instance is claimed it answers only to the names it allows: register this one.
-    ts_allow add "$TS_URL" || warn "could not add the tailnet name to the app's other addresses; run: $(dc_shown) exec accession accession-admin hosts add $(ts_name "$TS_URL")"
+    ts_allow add "$TS_URL" || warn "could not add the tailnet name to the app's other addresses; run: $(dc_shown) exec slipcase slipcase-admin hosts add $(ts_name "$TS_URL")"
     return 0
 }
 
@@ -1679,9 +1679,9 @@ ts_refresh() {
 
 # --------------------------------------------------------------------------------------- output
 load_settings() {
-    HTTP_PORT="$(env_get ACCESSION_HTTP_PORT)"; HTTP_PORT="${HTTP_PORT:-8080}"
-    HTTPS_PORT="$(env_get ACCESSION_HTTPS_PORT)"; HTTPS_PORT="${HTTPS_PORT:-8443}"
-    BIND="$(env_get ACCESSION_BIND)"; BIND="${BIND:-0.0.0.0}"
+    HTTP_PORT="$(env_get SLIPCASE_HTTP_PORT)"; HTTP_PORT="${HTTP_PORT:-8080}"
+    HTTPS_PORT="$(env_get SLIPCASE_HTTPS_PORT)"; HTTPS_PORT="${HTTPS_PORT:-8443}"
+    BIND="$(env_get SLIPCASE_BIND)"; BIND="${BIND:-0.0.0.0}"
     TS_URL="$(ir_get tailscale_url)"
     # Helper commands keep the ports in .env: a port taken by another program is an error.
     PORT_FIXED=1
@@ -1714,7 +1714,7 @@ print_qr() {
     _qargs="--color never"
     [ -t 1 ] && _qargs="--color always"
     # shellcheck disable=SC2086
-    printf '%s\n' "$1" | dc_stdin exec -T accession accession-admin qr $_qargs - 2>/dev/null || true
+    printf '%s\n' "$1" | dc_stdin exec -T slipcase slipcase-admin qr $_qargs - 2>/dev/null || true
 }
 
 # print_setup_link: the setup link with the code of the current start, and its QR code (after
@@ -1743,10 +1743,10 @@ summary() {
     _ver="$(installed_version)"
     say ""
     case "$1" in
-        install) say "Accession $_ver is installed and running." ;;
+        install) say "Slipcase $_ver is installed and running." ;;
         update)
-            if [ "$SAME_VERSION" = 1 ]; then say "Accession $_ver is running."
-            else say "Accession is now version $_ver and running."; fi ;;
+            if [ "$SAME_VERSION" = 1 ]; then say "Slipcase $_ver is running."
+            else say "Slipcase is now version $_ver and running."; fi ;;
     esac
     print_addresses
     # Docker Desktop: the catalog is not in a folder of the install, so say where it is.
@@ -1755,7 +1755,7 @@ summary() {
         [ -z "$ROOT_NOTE" ] || { say ""; say "Note: $ROOT_NOTE"; }
     fi
     if [ "$_state" = claimed ]; then
-        [ "$1" = link ] && say "" && say "Accession is already set up: sign in at one of the addresses above."
+        [ "$1" = link ] && say "" && say "Slipcase is already set up: sign in at one of the addresses above."
     elif [ "$_state" = pending ]; then
         print_setup_link
     fi
@@ -1782,14 +1782,14 @@ offer_symlink() {
     [ "$INTERACTIVE" = 1 ] || return 0
     _bin="$HOME/.local/bin"
     case ":$PATH:" in *":$_bin:"*) ;; *) return 0 ;; esac
-    if [ -e "$_bin/accession" ] || [ -h "$_bin/accession" ]; then return 0; fi
-    if ask "Add the 'accession' command to $(tilde "$_bin") so it works from any directory?" n; then
-        if mkdir -p "$_bin" 2>/dev/null && ln -s "$DIR/accession" "$_bin/accession" 2>/dev/null; then
-            ir_add link "$_bin/accession"
-            HELPER=accession
-            step "Added: run 'accession help' from anywhere"
+    if [ -e "$_bin/slipcase" ] || [ -h "$_bin/slipcase" ]; then return 0; fi
+    if ask "Add the 'slipcase' command to $(tilde "$_bin") so it works from any directory?" n; then
+        if mkdir -p "$_bin" 2>/dev/null && ln -s "$DIR/slipcase" "$_bin/slipcase" 2>/dev/null; then
+            ir_add link "$_bin/slipcase"
+            HELPER=slipcase
+            step "Added: run 'slipcase help' from anywhere"
         else
-            warn "could not add $(tilde "$_bin")/accession; the helper is $(tilde "$DIR")/accession."
+            warn "could not add $(tilde "$_bin")/slipcase; the helper is $(tilde "$DIR")/slipcase."
         fi
     fi
     return 0
@@ -1798,13 +1798,13 @@ offer_symlink() {
 # ---------------------------------------------------------------------------------------- usage
 usage_install() {
     cat <<'EOF'
-Install or update Accession with Docker (no sudo needed).
+Install or update Slipcase with Docker (no sudo needed).
 
-  curl -fsSL https://github.com/Elemental-Development-Engineering/Accession/releases/latest/download/install.sh | sh
+  curl -fsSL https://github.com/Elemental-Development-Engineering/Slipcase/releases/latest/download/install.sh | sh
   sh install.sh [options]
 
 Options:
-  --dir PATH         install directory (default: ~/accession, or $ACCESSION_DIR): a new or
+  --dir PATH         install directory (default: ~/slipcase, or $SLIPCASE_DIR): a new or
                      empty one, or an install this installer made (it updates that one). An
                      install made by hand is left alone (docs/deployment.md §2 step 0a moves it)
   --name NAME        the install's name in Docker (its container and Compose project; default:
@@ -1833,7 +1833,7 @@ EOF
 
 usage_helper() {
     cat <<EOF
-Manage the Accession install in $(tilde "$DIR").
+Manage the Slipcase install in $(tilde "$DIR").
 
 Usage: $HELPER COMMAND [options]
 
@@ -1844,7 +1844,7 @@ Usage: $HELPER COMMAND [options]
                              stopped; a backup the app keeps until you remove it), keeps your data
   update --finish | --undo   finish or undo an update that did not finish (status says which)
   rollback                   undo the last update: its version and the backup made before it;
-                             Accession stops, then the catalog as it is is kept first (the
+                             Slipcase stops, then the catalog as it is is kept first (the
                              safety copy)
   rollback --finish | --undo finish or undo a rollback that did not finish (status says which)
   restore NAME               put the catalog from a kept backup (status lists them) or one in
@@ -1864,7 +1864,7 @@ Usage: $HELPER COMMAND [options]
                              (also: agent list | check | access | rotate | remove; see: agent help)
   uninstall [--delete-data]  stop and remove the app (keeps your data and backups unless
                              --delete-data, which asks twice and deletes only what the
-                             installer made: accession.record lists it)
+                             installer made: slipcase.record lists it)
   help                       this text
 
 --yes (or -y) after update, rollback, restore, uninstall or agent answers its questions (what
@@ -1873,13 +1873,13 @@ terminal. It manages the install it sits in; --dir PATH (before the command) poi
 EOF
 }
 
-# HELPER: how to call the helper in printed commands (`accession` when the symlink is on PATH).
+# HELPER: how to call the helper in printed commands (`slipcase` when the symlink is on PATH).
 # INSTALL_CMD and RERUN: how to run the installer again, the way it was started this time
 # (RERUN takes options after it).
 set_helper() {
-    HELPER="$(qp "$DIR/accession")"
+    HELPER="$(qp "$DIR/slipcase")"
     case ":$PATH:" in *":${HOME:-/nonexistent}/.local/bin:"*)
-        if [ -h "$HOME/.local/bin/accession" ] && [ "$(readlink "$HOME/.local/bin/accession")" = "$DIR/accession" ]; then HELPER=accession; fi ;;
+        if [ -h "$HOME/.local/bin/slipcase" ] && [ "$(readlink "$HOME/.local/bin/slipcase")" = "$DIR/slipcase" ]; then HELPER=slipcase; fi ;;
     esac
     # FRESH_CMD: the installer itself (options after it), for a new install elsewhere.
     FRESH_CMD="curl -fsSL $REPO_URL/releases/latest/download/install.sh | sh -s --"
@@ -1905,7 +1905,7 @@ compose_missing() {
     _cmc="$(ir_get container_id)"
     [ -z "$_cmc" ] || _cmv="$(version_of "$(docker inspect -f '{{.Config.Image}}' "$_cmc" 2>/dev/null </dev/null || true)")"
     {
-        printf '\nAccession: %s/compose.yaml is missing, so the helper does nothing here (Docker Compose needs that file to know the app; this directory'"'"'s install record is there).\n' "$(tilde "$DIR")"
+        printf '\nSlipcase: %s/compose.yaml is missing, so the helper does nothing here (Docker Compose needs that file to know the app; this directory'"'"'s install record is there).\n' "$(tilde "$DIR")"
         printf '  Put it back, from the release of the version this install ran%s:\n' "${_cmv:+ ($_cmv, its container says)}"
         printf '    curl -fsSL %s/releases/download/v%s/compose.yaml -o %s\n' "$REPO_URL" "${_cmv:-VERSION}" "$(qp "$DIR/compose.yaml")"
         printf '    (or copy compose.yaml from that version'"'"'s bundle)\n'
@@ -1934,11 +1934,11 @@ check_target() {
     if have_record; then KIND=own; return 0; fi
     [ -d "$DIR" ] || return 0
     # shellcheck disable=SC2010  # names only
-    _ct="$(ls -A "$DIR" 2>/dev/null | grep -vxE '\.DS_Store|\.accession\.lock(\.takeover)?' || true)"
+    _ct="$(ls -A "$DIR" 2>/dev/null | grep -vxE '\.DS_Store|\.slipcase\.lock(\.takeover)?' || true)"
     if [ -z "$_ct" ]; then return 0; fi
     # shellcheck disable=SC2010  # names only
     if [ "$_ct" = backups ] && [ -d "$DIR/backups" ] && [ ! -h "$DIR/backups" ] \
-        && [ -z "$(ls -A "$DIR/backups" 2>/dev/null | grep -vxE 'accession-backup-[0-9A-Za-z._-]*\.zip|\.DS_Store' || true)" ]; then
+        && [ -z "$(ls -A "$DIR/backups" 2>/dev/null | grep -vxE 'slipcase-backup-[0-9A-Za-z._-]*\.zip|\.DS_Store' || true)" ]; then
         _bmi="$(inventory)" || die "could not list Docker's containers, so nothing was installed." "docker ps -a"
         _bmo="$(printf '%s\n' "$_bmi" | backups_writers | head -n 1)"
         _bmw="Install into another directory: $RERUN --dir PATH"
@@ -1958,23 +1958,23 @@ check_target() {
             "" "Keep running it by hand (docs/deployment.md §2), or move it to an install made by the installer with a backup and a restore: docs/deployment.md §2 step 0a, \"Moving a hand-made install to the installer\"."
     fi
     # shellcheck disable=SC2010  # names only, for a message
-    _others="$(ls -A "$DIR" 2>/dev/null | grep -vxE '\.DS_Store|\.accession\.lock(\.takeover)?' | head -n 3 | paste -sd, - | sed 's/,/, /g')"
+    _others="$(ls -A "$DIR" 2>/dev/null | grep -vxE '\.DS_Store|\.slipcase\.lock(\.takeover)?' | head -n 3 | paste -sd, - | sed 's/,/, /g')"
     _ofd=""
-    if [ "$(real_dir "$HOME/accession")" != "$(real_dir "$DIR")" ] && dir_free "$HOME/accession"; then _ofd="$HOME/accession"
+    if [ "$(real_dir "$HOME/slipcase")" != "$(real_dir "$DIR")" ] && dir_free "$HOME/slipcase"; then _ofd="$HOME/slipcase"
     else _ofd="$(free_dir "$DIR" || true)"; fi
     if [ -n "$_ofd" ]; then
         die "$(tilde "$DIR") holds other files ($_others), so the installer leaves it alone." \
-            "$RERUN --dir $(qp "$_ofd")${ARG_NAME:+ --name $ARG_NAME}" "Accession needs a directory of its own: a new or empty one."
+            "$RERUN --dir $(qp "$_ofd")${ARG_NAME:+ --name $ARG_NAME}" "Slipcase needs a directory of its own: a new or empty one."
     fi
-    die "$(tilde "$DIR") holds other files ($_others), so the installer leaves it alone." "" "Accession needs a directory of its own: a new or empty one (--dir PATH)."
+    die "$(tilde "$DIR") holds other files ($_others), so the installer leaves it alone." "" "Slipcase needs a directory of its own: a new or empty one (--dir PATH)."
 }
 # prerelease_refused: the helper script and the installer's settings in .env, and no record: an
 # install made by a pre-release installer. Recognised from those files alone (Docker is not asked,
 # nothing is written) and refused, with the way to move it to a new install.
 prerelease_refused() {
     have_record && return 0
-    is_our_script "$DIR/accession" || return 0
-    [ -n "$(env_get COMPOSE_PROJECT_NAME)" ] && [ -n "$(env_get PUID)" ] && [ -n "$(env_get ACCESSION_HTTP_PORT)" ] || return 0
+    is_our_script "$DIR/slipcase" || return 0
+    [ -n "$(env_get COMPOSE_PROJECT_NAME)" ] && [ -n "$(env_get PUID)" ] && [ -n "$(env_get SLIPCASE_HTTP_PORT)" ] || return 0
     die "$(tilde "$DIR") holds an install made by a pre-release installer, or this install's record is missing (it has no install record, $RECORD_NAME); this installer and its helper do not change it, so nothing was changed." \
         "" "Move it to a new install with a backup and a restore: docs/deployment.md §2 step 0a, \"An install made by a pre-release installer, or an installer-made install that lost its record\" (it gives the backup command to run there)."
 }
@@ -1983,12 +1983,12 @@ prerelease_refused() {
 # directory's name. Whether anything holds it is refuse_others' to say.
 choose_name() {
     if [ -n "$ARG_NAME" ]; then
-        valid_name "$ARG_NAME" || die "--name needs a name: lowercase letters, digits, - and _ (2 to 40 of them), like accession-lab." \
-            "$RERUN --name accession-lab"
+        valid_name "$ARG_NAME" || die "--name needs a name: lowercase letters, digits, - and _ (2 to 40 of them), like slipcase-lab." \
+            "$RERUN --name slipcase-lab"
         NAME="$ARG_NAME"
     else
         NAME="$(sanitize_name "$(basename "$DIR")")"
-        valid_name "$NAME" || NAME=accession
+        valid_name "$NAME" || NAME=slipcase
     fi
     PROJECT="$NAME"
 }
@@ -2079,7 +2079,7 @@ undo_fresh() {
         ir_del file "$_f"
         ir_del copy "$_f"
     done
-    rm -f "$DIR/compose.yaml.new" "$DIR/.env.example.new" "$DIR/accession.new" "$DIR/.env.tmp.$$"
+    rm -f "$DIR/compose.yaml.new" "$DIR/.env.example.new" "$DIR/slipcase.new" "$DIR/.env.tmp.$$"
     kept_prune
     _ka="$(ir_all kept | cut -d'|' -f1 | paste -sd, - | sed 's/,/, /g' || true)"
     [ -z "$_ka" ] || _kept="$_kept; the backups it kept stay in $(tilde "$DIR")/backups ($_ka), listed in the record"
@@ -2143,11 +2143,11 @@ version_lt() {
 
 # ---------------------------------------------------------------------- backups the app keeps
 # The helper never deletes, moves or prunes a backup archive. Its rollback points are archives
-# the app keeps (`accession-admin backup --keep KIND`: named ...-kept-KIND.zip, never pruned by
+# the app keeps (`slipcase-admin backup --keep KIND`: named ...-kept-KIND.zip, never pruned by
 # retention), recorded as kept=NAME|PATH|KIND|SIZE, PATH where the app wrote it (BACKUP_DIR, or
 # the app's fallback in its data when /backups is not writable): taken from the app's answer,
 # never guessed. Only the person removes one (status prints the command).
-# app_run FILE ARGS: the one way the helper runs accession-admin. FILE empty: in the running app
+# app_run FILE ARGS: the one way the helper runs slipcase-admin. FILE empty: in the running app
 # when it is up and ready, else in a one-off container of compose.yaml's version; FILE given: in a
 # one-off container of that compose file's version. AR_OUT: its stdout (the --json answer);
 # AR_ERR: its stderr (Compose's progress lines left out); the status is the app's (75: the
@@ -2169,16 +2169,16 @@ app_run() {
     _arx=""
     if [ -z "$_arf" ]; then
         case "$(container_state)" in
-            unknown) AR_WHY="Docker did not answer whether Accession runs (docker inspect)"; return 125 ;;
+            unknown) AR_WHY="Docker did not answer whether Slipcase runs (docker inspect)"; return 125 ;;
             running) if app_ready; then _arx=1; fi ;;
         esac
         _arf="$DIR/compose.yaml"
     fi
     [ -n "$_arx" ] || oneoff_ok "$_arf" || return 125
-    _are="$(mktemp "${TMPDIR:-/tmp}/accession-admin.XXXXXX" 2>/dev/null)" || { AR_WHY="no temporary file could be made (mktemp)"; return 125; }
+    _are="$(mktemp "${TMPDIR:-/tmp}/slipcase-admin.XXXXXX" 2>/dev/null)" || { AR_WHY="no temporary file could be made (mktemp)"; return 125; }
     _arr=0
-    if [ -n "$_arx" ]; then AR_OUT="$(dc exec -T accession accession-admin "$@" 2>"$_are")" || _arr=$?
-    else AR_OUT="$(dc_with "$_arf" run --rm --no-deps accession accession-admin "$@" 2>"$_are")" || _arr=$?; fi
+    if [ -n "$_arx" ]; then AR_OUT="$(dc exec -T slipcase slipcase-admin "$@" 2>"$_are")" || _arr=$?
+    else AR_OUT="$(dc_with "$_arf" run --rm --no-deps slipcase slipcase-admin "$@" 2>"$_are")" || _arr=$?; fi
     AR_ERR="$(dc_progress_out <"$_are")"
     rm -f "$_are"
     return "$_arr"
@@ -2248,21 +2248,21 @@ journal_gate() {
     [ "$_jgl${2:-}" = 1ask ] && return 0
     if ! journal_status; then
         if [ "${2:-}" = ask ] && [ -n "$J_SOFT" ]; then
-            { printf '\nAccession: %s needs the app, which is not running, and %s.\n' "$1" "$J_WHY"; soft_way | sed 's/^/  /'; } >&2
+            { printf '\nSlipcase: %s needs the app, which is not running, and %s.\n' "$1" "$J_WHY"; soft_way | sed 's/^/  /'; } >&2
             exit 1
         elif [ "${2:-}" = ask ]; then
-            { printf '\nAccession: %s did nothing: %s, and until it can tell whether a restore of the catalog was cut off, the app is not asked.\n' "$1" "$J_WHY"
+            { printf '\nSlipcase: %s did nothing: %s, and until it can tell whether a restore of the catalog was cut off, the app is not asked.\n' "$1" "$J_WHY"
               journal_check | sed 's/^/  /'; } >&2
             exit 1
         fi
         if [ -n "$J_LINE" ]; then _jgw="the helper changes nothing while it cannot tell whether a restore of the catalog was cut off; the way on is the app's own advice"
         else _jgw="and until it can tell whether a restore of the catalog was cut off, nothing that changes the install goes on"; fi
-        { printf '\nAccession: %s changed nothing: %s; %s.\n' "$1" "$J_WHY" "$_jgw"
+        { printf '\nSlipcase: %s changed nothing: %s; %s.\n' "$1" "$J_WHY" "$_jgw"
           journal_check | sed 's/^/  /'
           [ -z "$(ir_get op)" ] || op_text; } >&2
         exit 1
     fi
-    [ -z "$J_OLD" ] || step "Accession $(installed_version) keeps no restore journal (it is older than the journal), so none was cut off"
+    [ -z "$J_OLD" ] || step "Slipcase $(installed_version) keeps no restore journal (it is older than the journal), so none was cut off"
     # A live app is not part-restored (it does not start on a catalog that is).
     [ "$_jgl" = 0 ] || return 0
     [ "$J_STATE" = started ] || return 0
@@ -2270,10 +2270,10 @@ journal_gate() {
     _jgs=""
     case "$LOCK_CMD" in start | restart) _jgs="$(stop_looping)" ;; esac
     if [ -n "$(ir_get op)" ]; then
-        { printf '\nAccession: %s changed nothing: the catalog is part-restored (%s did not finish), so the app cannot start and runs nothing but a restore.%s ' "$1" "$(journal_who)" "${_jgs:+ $_jgs}"; op_text; } >&2
+        { printf '\nSlipcase: %s changed nothing: the catalog is part-restored (%s did not finish), so the app cannot start and runs nothing but a restore.%s ' "$1" "$(journal_who)" "${_jgs:+ $_jgs}"; op_text; } >&2
         exit 1
     fi
-    { printf '\nAccession: %s changed nothing: the catalog is part-restored (%s did not finish), so the app cannot start and runs nothing but a restore.%s\n' "$1" "$(journal_who)" "${_jgs:+ $_jgs}"
+    { printf '\nSlipcase: %s changed nothing: the catalog is part-restored (%s did not finish), so the app cannot start and runs nothing but a restore.%s\n' "$1" "$(journal_who)" "${_jgs:+ $_jgs}"
       restore_way; } >&2
     exit 1
 }
@@ -2332,7 +2332,7 @@ need_image() {
     _niq=0
     dq image image inspect "$_nii" || _niq=$?
     [ "$_niq" = 1 ] && [ "$(ir_get image_from)" != registry ] || return 0
-    { printf '\nAccession: %s changed nothing: the image %s is not on this computer (removed, for example by docker image prune), and it is not downloaded for an install that was not downloaded.\n' "$1" "$_nii"
+    { printf '\nSlipcase: %s changed nothing: the image %s is not on this computer (removed, for example by docker image prune), and it is not downloaded for an install that was not downloaded.\n' "$1" "$_nii"
       image_way | sed 's/^/  /'; } >&2
     exit 1
 }
@@ -2415,7 +2415,7 @@ kept_rm() {
     _kp="$(kept_field "$1" 2)"
     case "$_kp" in
         /backups/*) printf 'rm %s\n' "$(qp "$DIR/backups/${_kp#/backups/}")" ;;
-        *) printf '%s exec accession rm -- %s\n' "$(dc_shown)" "$(qp "$_kp")" ;;
+        *) printf '%s exec slipcase rm -- %s\n' "$(dc_shown)" "$(qp "$_kp")" ;;
     esac
 }
 # record_kept OUTPUT KIND: records the archive the app's --json answer names. Sets KEPT_NAME.
@@ -2500,13 +2500,13 @@ pre_update_backup() {
         return 0
     fi
     if [ "$_pst" = running ]; then step "Backing up first (writes pause for a moment)"
-    else step "Backing up first with $OLD_VERSION (Accession is stopped, so a one-off container does it)"; fi
+    else step "Backing up first with $OLD_VERSION (Slipcase is stopped, so a one-off container does it)"; fi
     _mk=0
     make_kept pre-update || _mk=$?
     if [ "$_mk" = 2 ]; then step "No backup needed: there is no catalog yet"; return 0; fi
     case "$_mk" in
         0) ;;
-        "$EXIT_IN_USE") die "the backup before the update was refused: another Accession server or a restore is using this install's catalog ($KEEP_FAIL), so nothing was changed." \
+        "$EXIT_IN_USE") die "the backup before the update was refused: another Slipcase server or a restore is using this install's catalog ($KEEP_FAIL), so nothing was changed." \
                "$HELPER status" "Wait for it to end (or stop it), then update again." ;;
         "$EXIT_REFUSED" | "$EXIT_PART") die "the app refused the backup before the update ($KEEP_FAIL), so nothing was changed." "$HELPER status" ;;
         *) case "$KEEP_FAIL" in "it could not be asked: "*) die "the backup before the update could not be made: $KEEP_FAIL; nothing was changed." "$HELPER doctor" ;; esac
@@ -2546,11 +2546,11 @@ adopt_backup() {
     case "$(json_val schema_known "$VERIFY_OUT")" in
         true) ;;
         false)
-            die "the catalog in $ADOPT_VOLUME was written by a newer Accession than $NEW_VERSION, which cannot open it, so nothing was started, and $_same." \
+            die "the catalog in $ADOPT_VOLUME was written by a newer Slipcase than $NEW_VERSION, which cannot open it, so nothing was started, and $_same." \
                 "$RERUN${ARG_DIR:+ --dir $(qp "$DIR")} --name $PROJECT --use-existing-data --version VERSION" \
                 "(VERSION: the one that last ran it, or newer.)" ;;
         *)
-            die "Accession $NEW_VERSION did not say whether it can open the catalog in $ADOPT_VOLUME (its check gave no schema_known), so nothing was started, and $_same." \
+            die "Slipcase $NEW_VERSION did not say whether it can open the catalog in $ADOPT_VOLUME (its check gave no schema_known), so nothing was started, and $_same." \
                 "docker volume inspect $ADOPT_VOLUME" ;;
     esac
     return 0
@@ -2598,7 +2598,7 @@ $8}"
 }
 op_clear() {
     op_write ""
-    STOP_NOTE="nothing is left unfinished; $HELPER status shows how Accession is."
+    STOP_NOTE="nothing is left unfinished; $HELPER status shows how Slipcase is."
 }
 op_step() { ir_set op_step "$1"; }
 # op_text: what is under way, and both ways out, each with what it brings back and what is lost.
@@ -2611,35 +2611,35 @@ op_text() {
     _osf="$(ir_get op_safety)"
     case "$_op:$(ir_get op_undo)" in
         restore:?*) printf 'Undoing the %s (back to %s with the safety copy from %s) did not finish here (since %s; stopped at the step "%s").\n' "$(ir_get op_undo)" "${_ot:-?}" "$(when_text "$_ob")" "$(ir_get op_since)" "$_os" ;;
-        restore:*) printf 'Restoring %s into Accession %s did not finish here (since %s; stopped at the step "%s").\n' "$_ob" "${_ot:-?}" "$(ir_get op_since)" "$_os" ;;
+        restore:*) printf 'Restoring %s into Slipcase %s did not finish here (since %s; stopped at the step "%s").\n' "$_ob" "${_ot:-?}" "$(ir_get op_since)" "$_os" ;;
         *) printf 'The %s from %s to %s did not finish here (since %s; stopped at the step "%s").\n' "$_op" "${_of:-?}" "${_ot:-?}" "$(ir_get op_since)" "$_os" ;;
     esac
     case "$_op:$_os" in
         update:swap)
             printf '  Finish it:  %s update --finish%s\n' "$HELPER" "$(op_source_hint)"
-            printf '              (Accession %s; its files are written again; nothing is lost)\n' "$_ot"
+            printf '              (Slipcase %s; its files are written again; nothing is lost)\n' "$_ot"
             printf '  Undo it:    %s update --undo\n' "$HELPER"
-            printf '              (Accession %s with its catalog as it is: the new version never started; nothing is lost)\n' "$_of" ;;
+            printf '              (Slipcase %s with its catalog as it is: the new version never started; nothing is lost)\n' "$_of" ;;
         update:start)
             printf '  Finish it:  %s update --finish\n' "$HELPER"
-            printf '              (starts Accession %s, already in place; nothing is lost)\n' "$_ot"
+            printf '              (starts Slipcase %s, already in place; nothing is lost)\n' "$_ot"
             if [ -n "$_ob" ]; then
                 printf '  Undo it:    %s update --undo\n' "$HELPER"
-                printf '              (a rollback: Accession %s with the backup from %s; the catalog as it is then is kept first, a safety copy)\n' "$_of" "$(when_text "$_ob")"
+                printf '              (a rollback: Slipcase %s with the backup from %s; the catalog as it is then is kept first, a safety copy)\n' "$_of" "$(when_text "$_ob")"
             else
                 printf '  Undo it:    not possible: this update was made without a backup (--no-backup).\n'
             fi ;;
         *)
             printf '  Finish it:  %s %s --finish\n' "$HELPER" "$_op"
-            printf '              (Accession %s with the catalog from %s%s)\n' "$_ot" "$(when_text "$_ob")" "$(op_kept_note)"
+            printf '              (Slipcase %s with the catalog from %s%s)\n' "$_ot" "$(when_text "$_ob")" "$(op_kept_note)"
             case "$_osf" in
                 -) printf '  Undo it:    only if this restore never touched the catalog (%s %s --undo asks the app):\n' "$HELPER" "$_op"
                    printf '              the catalog it began with was part-restored, so there is no whole copy of it to go back to\n' ;;
                 *) printf '  Undo it:    %s %s --undo\n' "$HELPER" "$_op"
                    if [ -z "$_osf" ] || [ "$_osf" = none ]; then
-                       printf '              (Accession %s with its catalog as it is, when the app says this restore never touched it)\n' "$_of"
+                       printf '              (Slipcase %s with its catalog as it is, when the app says this restore never touched it)\n' "$_of"
                    else
-                       printf '              (Accession %s: with its catalog as it is when the app says this restore never touched it, else\n' "$_of"
+                       printf '              (Slipcase %s: with its catalog as it is when the app says this restore never touched it, else\n' "$_of"
                        printf '              with the safety copy from %s, %s)\n' "$(when_text "$_osf")" "$(kept_where "$_osf")"
                    fi ;;
             esac ;;
@@ -2653,7 +2653,7 @@ op_source_hint() { [ -n "$BUNDLE" ] && printf ' --bundle %s' "$(qp "$BUNDLE")"; 
 # op_guard: a command that changes the install stops while an operation is under way.
 op_guard() {
     [ -n "$(ir_get op)" ] || return 0
-    { printf '\nAccession: nothing was changed. '; op_text; } >&2
+    { printf '\nSlipcase: nothing was changed. '; op_text; } >&2
     exit 1
 }
 # op_kind_check KIND MODE: --finish and --undo act only on an unfinished operation of their kind.
@@ -2661,16 +2661,16 @@ op_kind_check() {
     _ok="$(ir_get op)"
     if [ -z "$_ok" ]; then say "There is nothing unfinished here (no update, rollback or restore was cut off)."; exit 0; fi
     [ "$_ok" = "$1" ] && return 0
-    { printf '\nAccession: the unfinished operation here is a %s, so %s %s changed nothing. ' "$_ok" "$1" "$2"; op_text; } >&2
+    { printf '\nSlipcase: the unfinished operation here is a %s, so %s %s changed nothing. ' "$_ok" "$1" "$2"; op_text; } >&2
     exit 1
 }
 # no_answer WHAT: Docker did not answer, or not clearly. That is never taken for an answer: the
 # operation stays at its step, with both ways out.
 no_answer() {
-    { printf '\nAccession: Docker did not answer (%s), so the %s stays where it is and nothing more was changed.\n' "$1" "$(ir_get op)"; op_text; } >&2
+    { printf '\nSlipcase: Docker did not answer (%s), so the %s stays where it is and nothing more was changed.\n' "$1" "$(ir_get op)"; op_text; } >&2
     exit 1
 }
-# journal_status: the app's restore journal (`accession-admin restore --status --json`: it takes no
+# journal_status: the app's restore journal (`slipcase-admin restore --status --json`: it takes no
 # lock and needs no database), by the running app or a one-off container of the version
 # compose.yaml names. Three
 # answers: status 0 with J_STATE none, started (the app read its journal, and it says a restore
@@ -2725,7 +2725,7 @@ journal_status() {
     J_WARNINGS="$(json_list warnings "$AR_OUT")"
     return 0
 }
-# speaks_contract COMPOSE_FILE: that file's version answers `accession-admin restore --status
+# speaks_contract COMPOSE_FILE: that file's version answers `slipcase-admin restore --status
 # --json` (the restore contract the helper's restores and safety copies rely on); a version older
 # than this installer does not.
 speaks_contract() {
@@ -2733,7 +2733,7 @@ speaks_contract() {
     case "$(json_str state "$AR_OUT")" in none | started | completed) return 0 ;; esac
     return 1
 }
-NO_CONTRACT="does not have the restore steps this installer runs (it does not answer accession-admin restore --status --json: it is older than this installer, or Docker did not answer)"
+NO_CONTRACT="does not have the restore steps this installer runs (it does not answer slipcase-admin restore --status --json: it is older than this installer, or Docker did not answer)"
 # journal_who: which restore a started journal is about, in words.
 journal_who() {
     if [ -n "$J_ARCHIVE" ]; then printf 'a restore of %s' "$J_ARCHIVE"; else printf 'a restore'; fi
@@ -2762,7 +2762,7 @@ journal_note() {
         return 0
     fi
     say "  Unfinished restore:  the catalog is part-restored ($(journal_who) began and did not finish);"
-    say "                       Accession will not start until a whole backup is restored."
+    say "                       Slipcase will not start until a whole backup is restored."
     restore_way
     return 0
 }
@@ -2784,7 +2784,7 @@ restore_way() {
 
 # ----------------------------------------------------------------------- the guarded restore
 # restore_pass [1]: the one place that restores a catalog (a rollback, its --finish and --undo,
-# update --undo, `accession restore`): the steps from images to start, each written to the marker
+# update --undo, `slipcase restore`): the steps from images to start, each written to the marker
 # first and each safe to run again (`--finish` runs them all again: the app makes the safety copy
 # and the restore once per token). 1: this operation's first pass, begun on a whole catalog that
 # no restore of it has touched (a signal before the restore then puts back what was changed).
@@ -2826,7 +2826,7 @@ rp_images() {
             op_clear
             die "$_rpw, so nothing was changed." "docker pull $_rpi" "(Or load that version's bundle: docker load -i .../image.tar.gz.) Then run this again."
         fi
-        { printf '\nAccession: %s, so nothing more was changed. Get it (docker pull %s, or docker load -i a bundle'"'"'s image.tar.gz), then:\n' "$_rpw" "$_rpi"; op_text; } >&2
+        { printf '\nSlipcase: %s, so nothing more was changed. Get it (docker pull %s, or docker load -i a bundle'"'"'s image.tar.gz), then:\n' "$_rpw" "$_rpi"; op_text; } >&2
         exit 1
     done
     [ "$RP_FIRST" = 1 ] || return 0
@@ -2836,7 +2836,7 @@ rp_images() {
         [ -n "$_rpf" ] && [ -f "$_rpf" ] || continue
         speaks_contract "$_rpf" && continue
         op_clear
-        die "Accession $(version_of "$(image_of "$_rpf")") $NO_CONTRACT, so nothing was changed: $(installed_version) keeps running." \
+        die "Slipcase $(version_of "$(image_of "$_rpf")") $NO_CONTRACT, so nothing was changed: $(installed_version) keeps running." \
             "" "To restore with that version by hand: docs/deployment.md §6, \"Restore\"."
     done
 }
@@ -2846,14 +2846,14 @@ rp_stop() {
     op_step stop
     _sid="$(own_id)"
     if [ -n "$_sid" ]; then
-        step "Stopping Accession"
+        step "Stopping Slipcase"
         docker stop "$_sid" >/dev/null 2>&1 </dev/null || true
     fi
-    _asi="$(inventory)" || no_answer "whether Accession has stopped: docker ps"
+    _asi="$(inventory)" || no_answer "whether Slipcase has stopped: docker ps"
     _run="$(printf '%s\n' "$_asi" | awk -F'|' -v c="$(ir_get container_id)" -v p="$PROJECT" \
         '$1 != "" && ($1 == c || $3 == p) && ($6 == "running" || $6 == "restarting" || $6 == "paused") { print $2 " is " $6 }')"
     [ -z "$_run" ] && return 0
-    { printf '\nAccession: Docker did not stop Accession (%s), so nothing was restored.\n' "$(printf '%s' "$_run" | head -n 1)"; op_text; } >&2
+    { printf '\nSlipcase: Docker did not stop Slipcase (%s), so nothing was restored.\n' "$(printf '%s' "$_run" | head -n 1)"; op_text; } >&2
     exit 1
 }
 # rp_safety: with the app stopped, a one-off container of the version whose catalog it is (the
@@ -2868,7 +2868,7 @@ rp_safety() {
         # carried forward: the journal is asked again. When no restore of this operation has
         # touched the catalog and none left it part-restored, it is whole: the copy is made now.
         if ! journal_status; then
-            { printf '\nAccession: %s, so whether the catalog is whole (and a safety copy can be made) cannot be told; nothing more was changed.\n' "$J_WHY"
+            { printf '\nSlipcase: %s, so whether the catalog is whole (and a safety copy can be made) cannot be told; nothing more was changed.\n' "$J_WHY"
               journal_check | sed 's/^/  /'; op_text; } >&2
             exit 1
         fi
@@ -2892,14 +2892,14 @@ rp_safety() {
         2) ir_set op_safety none
            step "No safety copy needed: there is no catalog yet" ;;
         "$EXIT_IN_USE")
-           { printf '\nAccession: no safety copy was made: another Accession server or a restore is using this install'"'"'s catalog (wait for it to end, or stop it), so nothing was restored; Accession is stopped.\n'; op_text; } >&2
+           { printf '\nSlipcase: no safety copy was made: another Slipcase server or a restore is using this install'"'"'s catalog (wait for it to end, or stop it), so nothing was restored; Slipcase is stopped.\n'; op_text; } >&2
            exit 1 ;;
         "$EXIT_REFUSED")
            # Without a copy only when the app read its journal and it says a restore began and
            # did not end: the catalog is part-restored, and the restore (confirmed) makes it
            # whole. Any other refusal stops here.
            if ! journal_status; then
-               { printf '\nAccession: no safety copy was made (the app refused: %s), and %s, so nothing was restored; Accession is stopped.\n' "$KEEP_FAIL" "$J_WHY"
+               { printf '\nSlipcase: no safety copy was made (the app refused: %s), and %s, so nothing was restored; Slipcase is stopped.\n' "$KEEP_FAIL" "$J_WHY"
                  journal_check | sed 's/^/  /'; op_text; } >&2
                exit 1
            fi
@@ -2927,7 +2927,7 @@ safety_not_made() {
     compose_up
     wait_ready
     {
-        printf '\nAccession: nothing was changed: the safety copy of the catalog could not be made (exit status %s; the app'"'"'s words are above), so the %s did not begin. Accession %s is running again, as it was.\n' "$1" "$_sno" "$(installed_version)"
+        printf '\nSlipcase: nothing was changed: the safety copy of the catalog could not be made (exit status %s; the app'"'"'s words are above), so the %s did not begin. Slipcase %s is running again, as it was.\n' "$1" "$_sno" "$(installed_version)"
         [ -z "$_snn" ] || printf '  %s\n' "$_snn"
         printf '  Then run this again.\n'
     } >&2
@@ -2990,7 +2990,7 @@ rp_swap() {
         ir_set op_return "$COPY"
     fi
     if [ ! -f "$DIR/$_pc" ]; then
-        { printf '\nAccession: the copy of compose.yaml for %s (%s) is gone, so nothing was restored.\n' "$(ir_get op_to)" "$_pc"; op_text; } >&2
+        { printf '\nSlipcase: the copy of compose.yaml for %s (%s) is gone, so nothing was restored.\n' "$(ir_get op_to)" "$_pc"; op_text; } >&2
         exit 1
     fi
     put_compose "$_pc"
@@ -3000,7 +3000,7 @@ rp_swap() {
 put_compose() {
     if cp "$DIR/$1" "$DIR/compose.yaml.new" && chmod 0644 "$DIR/compose.yaml.new" && mv "$DIR/compose.yaml.new" "$DIR/compose.yaml"; then return 0; fi
     rm -f "$DIR/compose.yaml.new" 2>/dev/null || true
-    { printf '\nAccession: could not write compose.yaml from %s (a full disk, or permissions), so nothing more was changed.\n' "$1"; [ -z "$(ir_get op)" ] || op_text; } >&2
+    { printf '\nSlipcase: could not write compose.yaml from %s (a full disk, or permissions), so nothing more was changed.\n' "$1"; [ -z "$(ir_get op)" ] || op_text; } >&2
     exit 1
 }
 # rp_put_back: compose.yaml as it was before this operation's swap (when the swap got that far).
@@ -3018,7 +3018,7 @@ rp_put_back() {
 # explain (rp_journal).
 rp_restore() {
     op_step restore
-    step "Restoring $(ir_get op_backup) with Accession $(ir_get op_to) (this can take a minute)"
+    step "Restoring $(ir_get op_backup) with Slipcase $(ir_get op_to) (this can take a minute)"
     set -- --force --op "$(ir_get op_token)" --json
     [ "$(ir_get op_nomigrate)" = 1 ] && set -- --no-migrate "$@"
     RESTORE_RC=0
@@ -3049,19 +3049,19 @@ rp_journal() {
     _rtk="$(ir_get op_token)"
     _rbe="the restore ended with exit status $RESTORE_RC"
     if ! journal_status; then
-        { printf '\nAccession: %s, and what it did cannot be told (%s), so Accession was not started and nothing more was changed.\n' "$_rbe" "$J_WHY"; op_text; } >&2
+        { printf '\nSlipcase: %s, and what it did cannot be told (%s), so Slipcase was not started and nothing more was changed.\n' "$_rbe" "$J_WHY"; op_text; } >&2
         rp_exit
     fi
     # Completed, and gone before it said so: the journal keeps the archive's own warnings.
     if [ "$J_OP" = "$_rtk" ] && [ "$J_STATE" = completed ]; then RP_ASIDE="$J_KEPT"; rp_done "$J_WARNINGS"; return 0; fi
     if [ "$J_OP" = "$_rtk" ]; then
-        { printf '\nAccession: %s, and the app'"'"'s journal says it began to change the catalog: the catalog is part-restored, and Accession was not started (it will not start until this restore is finished or undone).\n' "$_rbe"; op_text; } >&2
+        { printf '\nSlipcase: %s, and the app'"'"'s journal says it began to change the catalog: the catalog is part-restored, and Slipcase was not started (it will not start until this restore is finished or undone).\n' "$_rbe"; op_text; } >&2
         rp_exit
     fi
     if [ "$J_STATE" = started ]; then
         # Not this operation's restore, but an earlier one (an undone operation's) left the
         # catalog part-restored: the marker stays, so that --finish can still make it whole.
-        { printf '\nAccession: %s, and the app'"'"'s journal says the catalog is part-restored (%s did not finish), so Accession was not started.\n' "$_rbe" "$(journal_who)"; op_text; } >&2
+        { printf '\nSlipcase: %s, and the app'"'"'s journal says the catalog is part-restored (%s did not finish), so Slipcase was not started.\n' "$_rbe" "$(journal_who)"; op_text; } >&2
         rp_exit
     fi
     # The journal says this operation's restore never touched the catalog, which is whole: the
@@ -3080,7 +3080,7 @@ rp_journal() {
         _rbs="in place, stopped (start it with: $HELPER start)"
     fi
     {
-        printf '\nAccession: nothing was restored and nothing was changed (%s, and the app'"'"'s journal says it never touched the catalog): Accession %s is %s, with its catalog as it was.\n' "$_rbe" "$_f" "$_rbs"
+        printf '\nSlipcase: nothing was restored and nothing was changed (%s, and the app'"'"'s journal says it never touched the catalog): Slipcase %s is %s, with its catalog as it was.\n' "$_rbe" "$_f" "$_rbs"
         [ -z "$_kn" ] || printf '  The safety copy made first was not needed; it stays kept: %s\n' "$(kept_where "$_ksf")"
     } >&4
     rp_exit
@@ -3118,7 +3118,7 @@ rp_start() {
     say ""
     case "$_o:$_u" in
         rollback:*)
-            say "Accession $_t is back, with the catalog as it was in $_b."
+            say "Slipcase $_t is back, with the catalog as it was in $_b."
             if [ -n "$_s" ]; then
                 say "The catalog as it was with $_f is in $(kept_where "$_s"), kept until you remove it."
                 say "To return to it: $HELPER $(update_to "$_f"), then: $HELPER restore $_s"
@@ -3126,10 +3126,10 @@ rp_start() {
             say "Each agent needs a new secret now: $HELPER agent rotate NAME (see: $HELPER agent list)."
             say "The helper stays the newer one ($_f): it works with $_t." ;;
         restore:?*)
-            say "The $_u was undone: Accession $_t is running with the catalog from the safety copy ($(when_text "$_b"))."
+            say "The $_u was undone: Slipcase $_t is running with the catalog from the safety copy ($(when_text "$_b"))."
             [ -z "$_s" ] || say "The catalog as it was just before (with $_f) is kept: $(kept_where "$_s"), until you remove it." ;;
         *)
-            say "Accession $_t is running with the catalog from $_b ($(when_text "$_b"))."
+            say "Slipcase $_t is running with the catalog from $_b ($(when_text "$_b"))."
             if [ -n "$_s" ]; then
                 say "The catalog as it was just before is kept: $(kept_where "$_s"), until you remove it."
                 if [ "$_f" = "$_t" ]; then say "To go back to it: $HELPER restore $_s"
@@ -3156,9 +3156,9 @@ op_resume() {
     if [ "$1" = finish ]; then restore_pass; return 0; fi
     rollback_traps
     _ro="$(ir_get op)"
-    journal_status || { { printf '\nAccession: what the restore did cannot be told (%s), so nothing was changed.\n' "$J_WHY"; journal_check | sed 's/^/  /'; op_text; } >&2; exit 1; }
+    journal_status || { { printf '\nSlipcase: what the restore did cannot be told (%s), so nothing was changed.\n' "$J_WHY"; journal_check | sed 's/^/  /'; op_text; } >&2; exit 1; }
     if [ "$J_STATE" = started ] && [ "$J_OP" != "$(ir_get op_token)" ]; then
-        { printf '\nAccession: the app'"'"'s journal says the catalog is part-restored (%s did not finish), and that is not this %s'"'"'s restore, so undoing this %s cannot make it whole; nothing was changed. Finish it instead: that restores a whole backup. ' "$(journal_who)" "$_ro" "$_ro"; op_text; } >&2
+        { printf '\nSlipcase: the app'"'"'s journal says the catalog is part-restored (%s did not finish), and that is not this %s'"'"'s restore, so undoing this %s cannot make it whole; nothing was changed. Finish it instead: that restores a whole backup. ' "$(journal_who)" "$_ro" "$_ro"; op_text; } >&2
         exit 1
     fi
     if [ "$J_OP" != "$(ir_get op_token)" ]; then
@@ -3170,21 +3170,21 @@ op_resume() {
         set_traps_after_rollback
         compose_up
         wait_ready
-        say "The $_ro was undone: Accession $_f is running with its catalog as it was (the app's journal says this $_ro never touched it)."
+        say "The $_ro was undone: Slipcase $_f is running with its catalog as it was (the app's journal says this $_ro never touched it)."
         [ -z "$_kn" ] || say "${_kn#; }."
         return 0
     fi
     _us="$(ir_get op_safety)"
     case "$_us" in
         "" | none | -)
-            { printf '\nAccession: this %s began to change the catalog, and there is no copy of it from before (' "$_ro"
+            { printf '\nSlipcase: this %s began to change the catalog, and there is no copy of it from before (' "$_ro"
               [ "$_us" = none ] && printf 'there was no catalog then' || printf 'it was part-restored then'
               printf '), so it can only be finished; nothing was changed. '; op_text; } >&2
             exit 1 ;;
     esac
     _ret="$(ir_get op_return)"
     if [ -n "$(ir_get op_copy)" ] && { [ -z "$_ret" ] || [ ! -f "$DIR/$_ret" ]; }; then
-        { printf '\nAccession: the copy of compose.yaml from before the %s (%s) is gone, so it cannot be undone here.\n' "$_ro" "${_ret:-not recorded}"; op_text; } >&2
+        { printf '\nSlipcase: the copy of compose.yaml from before the %s (%s) is gone, so it cannot be undone here.\n' "$_ro" "${_ret:-not recorded}"; op_text; } >&2
         exit 1
     fi
     verify_archive "$(kept_field "$_us" 2)" "$_us" "${_ret:+$DIR/$_ret}"
@@ -3202,16 +3202,16 @@ verify_archive() {
     if [ -n "$1" ] && verify_run "$1" "${3:-}"; then
         case "$(json_val schema_known "$VERIFY_OUT")" in
             true) return 0 ;;
-            false) _vwhy="was written by a newer Accession than the version that would restore it, which cannot open it" ;;
+            false) _vwhy="was written by a newer Slipcase than the version that would restore it, which cannot open it" ;;
             *) _vwhy="checks out, but the version that would restore it did not say whether it can open it (no schema_known in its answer)" ;;
         esac
     fi
     printf '%s\n' "$VERIFY_ERR" | tail -n 3 | sed 's/^/    /' >&2
     if [ -n "$(ir_get op)" ]; then
-        { printf '\nAccession: the backup %s %s, so nothing more was changed.\n' "$2" "$_vwhy"; op_text; } >&2
+        { printf '\nSlipcase: the backup %s %s, so nothing more was changed.\n' "$2" "$_vwhy"; op_text; } >&2
         exit 1
     fi
-    _vst="Accession is as it was"
+    _vst="Slipcase is as it was"
     app_live && _vst="$(installed_version) keeps running with its catalog"
     die "the backup $2 $_vwhy, so nothing was changed: $_vst." \
         "ls -l $(qp "$DIR/backups")" "To restore another backup by hand: docs/deployment.md §6, \"Restore\"."
@@ -3236,7 +3236,7 @@ update_start() {
     ir_set return_version ""
     ir_set return_backup ""
     if [ -n "$_oldcopy" ] && [ "$_oldcopy" != "$(ir_get op_copy)" ]; then drop_copy "$_oldcopy"; fi
-    STOP_NOTE="the update was interrupted while Accession $(ir_get op_to) starts: $HELPER update --finish continues it ($HELPER update --undo goes back)."
+    STOP_NOTE="the update was interrupted while Slipcase $(ir_get op_to) starts: $HELPER update --finish continues it ($HELPER update --undo goes back)."
     compose_up
     wait_ready
     op_clear
@@ -3248,7 +3248,7 @@ update_undo() {
         swap)
             _uc="$(ir_get op_copy)"
             if [ -z "$_uc" ] || [ ! -f "$DIR/$_uc" ]; then
-                { printf '\nAccession: the copy of compose.yaml from before the update (%s) is gone, so the update cannot be undone; nothing was changed.\n' "${_uc:-not recorded}"; op_text; } >&2
+                { printf '\nSlipcase: the copy of compose.yaml from before the update (%s) is gone, so the update cannot be undone; nothing was changed.\n' "${_uc:-not recorded}"; op_text; } >&2
                 exit 1
             fi
             put_compose "$_uc"
@@ -3257,10 +3257,10 @@ update_undo() {
             drop_copy "$_uc"
             compose_up
             wait_ready
-            say "The update was undone: Accession $_from is running with its catalog as it was." ;;
+            say "The update was undone: Slipcase $_from is running with its catalog as it was." ;;
         *)
             _ubk="$(ir_get op_backup)"
-            [ -n "$_ubk" ] || { { printf '\nAccession: '; op_text; } >&2; exit 1; }
+            [ -n "$_ubk" ] || { { printf '\nSlipcase: '; op_text; } >&2; exit 1; }
             verify_archive "$(kept_field "$_ubk" 2)" "$_ubk" ""
             op_begin rollback stop "$(ir_get op_to)" "$(ir_get op_from)" "$_ubk" "$(kept_field "$_ubk" 2)" "$(ir_get op_copy)" "op_nomigrate=1"
             restore_pass ;;
@@ -3274,7 +3274,7 @@ update_undo() {
 # says yes; then the app stops, the catalog as it is then is kept (the safety copy), and only
 # then is anything restored (restore_pass).
 when_text() {
-    _ws="$(printf '%s\n' "$1" | sed -n 's/^accession-backup-\([0-9]\{8\}T[0-9]\{6\}Z\).*/\1/p')"
+    _ws="$(printf '%s\n' "$1" | sed -n 's/^slipcase-backup-\([0-9]\{8\}T[0-9]\{6\}Z\).*/\1/p')"
     [ -n "$_ws" ] || return 0
     _now="$(date -u +%Y%m%dT%H%M%SZ 2>/dev/null || true)"
     awk -v a="$_ws" -v b="$_now" '
@@ -3307,7 +3307,7 @@ rollback_signal() {
                 rp_put_back
                 _kn="$(op_kept_note)"
                 op_clear
-                printf '\nStopped: nothing was restored; Accession %s is in place with its catalog as it was (stopped)%s. Start it with: %s start\n' "$(installed_version)" "$_kn" "$HELPER" >&4 || true
+                printf '\nStopped: nothing was restored; Slipcase %s is in place with its catalog as it was (stopped)%s. Start it with: %s start\n' "$(installed_version)" "$_kn" "$HELPER" >&4 || true
                 exit "$(signal_status "$1")"
             fi
             { printf '\nStopped. '; op_text; } >&4 || true
@@ -3324,7 +3324,7 @@ rollback_traps() {
     trap 'rollback_signal HUP' HUP
 }
 set_traps_after_rollback() {
-    STOP_NOTE="Accession may not be running yet: $HELPER $(ir_get op) --finish starts it."
+    STOP_NOTE="Slipcase may not be running yet: $HELPER $(ir_get op) --finish starts it."
     trap 'interrupted INT' INT
     trap 'interrupted TERM' TERM
     trap 'interrupted HUP' HUP
@@ -3366,7 +3366,7 @@ cmd_rollback() {
     restore_confirm_needed
     verify_archive "$_bkp" "$_bk" ""
     say ""
-    say "This puts Accession $_prev back, with the backup made just before the update to $_cur:"
+    say "This puts Slipcase $_prev back, with the backup made just before the update to $_cur:"
     say "  $(kept_where "$_bk")"
     restore_loss_text "$_bk"
     say "Each agent then needs a new secret."
@@ -3389,7 +3389,7 @@ cmd_restore() {
     _rn="${RS_ARG##*/}"
     _rp="$(kept_field "$_rn" 2)"
     if [ -z "$_rp" ]; then
-        case "$_rn" in accession-backup-*.zip) ;; *) die "$RS_ARG is not a backup archive's name (accession-backup-....zip)." "$HELPER status" ;; esac
+        case "$_rn" in slipcase-backup-*.zip) ;; *) die "$RS_ARG is not a backup archive's name (slipcase-backup-....zip)." "$HELPER status" ;; esac
         [ -f "$DIR/backups/$_rn" ] && [ ! -h "$DIR/backups/$_rn" ] || die "there is no backup $_rn among the kept ones or in $(tilde "$DIR")/backups." "$HELPER status"
         _rp="/backups/$_rn"
     fi
@@ -3397,7 +3397,7 @@ cmd_restore() {
     restore_confirm_needed
     verify_archive "$_rp" "$_rn" ""
     say ""
-    say "This restores $_rn into Accession $_cur."
+    say "This restores $_rn into Slipcase $_cur."
     restore_loss_text "$_rn"
     if [ "$RS_YES" != 1 ]; then
         typed "Type restore to continue:" restore || die "nothing was changed (the confirmation did not match)." "$HELPER restore $_rn"
@@ -3424,7 +3424,7 @@ restore_loss_text() {
     restore_safety_text
 }
 restore_safety_text() {
-    say "First Accession stops, and the catalog as it is then is kept (the safety copy, in $(tilde "$DIR")/backups"
+    say "First Slipcase stops, and the catalog as it is then is kept (the safety copy, in $(tilde "$DIR")/backups"
     say "or where the app keeps backups; never pruned, only you remove it), so the way back to it is real."
 }
 
@@ -3433,7 +3433,7 @@ INSTALL_MODE=install
 UPDATE_RESUME=""
 cmd_install() {
     BUNDLE=""
-    WANT_VERSION="${ACCESSION_VERSION:-}"
+    WANT_VERSION="${SLIPCASE_VERSION:-}"
     ARG_DIR=""
     ARG_NAME=""
     ARG_PORT=""
@@ -3443,13 +3443,13 @@ cmd_install() {
     TS_CHOICE=offer
     while [ $# -gt 0 ]; do
         case "$1" in
-            --dir) [ $# -ge 2 ] || die "--dir needs a path." "$RERUN --dir \"\$HOME/accession\""; ARG_DIR="$2"; shift ;;
+            --dir) [ $# -ge 2 ] || die "--dir needs a path." "$RERUN --dir \"\$HOME/slipcase\""; ARG_DIR="$2"; shift ;;
             --dir=*) ARG_DIR="${1#*=}" ;;
-            --name) [ $# -ge 2 ] || die "--name needs a name." "$RERUN --name accession-lab"; ARG_NAME="$2"; shift ;;
+            --name) [ $# -ge 2 ] || die "--name needs a name." "$RERUN --name slipcase-lab"; ARG_NAME="$2"; shift ;;
             --name=*) ARG_NAME="${1#*=}" ;;
             --version) [ $# -ge 2 ] || die "--version needs a version." "$RERUN --version 1.0.0"; WANT_VERSION="$2"; shift ;;
             --version=*) WANT_VERSION="${1#*=}" ;;
-            --bundle) [ $# -ge 2 ] || die "--bundle needs a directory." "$RERUN --bundle ~/accession-1.0.0-amd64"; BUNDLE="$2"; shift ;;
+            --bundle) [ $# -ge 2 ] || die "--bundle needs a directory." "$RERUN --bundle ~/slipcase-1.0.0-amd64"; BUNDLE="$2"; shift ;;
             --bundle=*) BUNDLE="${1#*=}" ;;
             --port) [ $# -ge 2 ] || die "--port needs a number." "$RERUN --port 8090"; ARG_PORT="$2"; shift ;;
             --port=*) ARG_PORT="${1#*=}" ;;
@@ -3483,7 +3483,7 @@ cmd_install() {
     fi
     open_tty
 
-    say "Accession installer"
+    say "Slipcase installer"
     detect_platform
     if [ "$(id -u)" = 0 ] && [ -n "${SUDO_USER:-}" ] && [ "${SUDO_USER:-}" != root ]; then
         die "the installer was started with sudo; it needs no sudo and installs for the user who runs it." \
@@ -3505,9 +3505,9 @@ cmd_install() {
     check_target
     if [ "$KIND" = own ] && [ "$(ir_get state)" = installing ]; then unfinished_install; fi
     if [ "$KIND" = new ]; then
-        [ "$INSTALL_MODE" = update ] && die "no Accession install found in $(tilde "$DIR")." "$INSTALL_CMD"
+        [ "$INSTALL_MODE" = update ] && die "no Slipcase install found in $(tilde "$DIR")." "$INSTALL_CMD"
         choose_name
-        [ "$DESKTOP" = 1 ] && CATALOG_VOLUME_NEW="${PROJECT}_accession-data"
+        [ "$DESKTOP" = 1 ] && CATALOG_VOLUME_NEW="${PROJECT}_slipcase-data"
         refuse_others "the installer"
         [ "$DESKTOP" = 1 ] && check_volume
         step "Installing into $(tilde "$DIR")"
@@ -3554,8 +3554,8 @@ cmd_install() {
     fi
     [ -n "$BUNDLE" ] && BUNDLE_REPO="$(image_repo "$NEW_IMAGE")"
     if [ "$KIND" != new ]; then
-        accession_image "$NEW_IMAGE" || die "the release names the image $NEW_IMAGE, which is not Accession's ($OFFICIAL_REPO), so nothing was changed." "" \
-            "(A mirror of the image: set ACCESSION_IMAGE_REPO to its repository.)"
+        slipcase_image "$NEW_IMAGE" || die "the release names the image $NEW_IMAGE, which is not Slipcase's ($OFFICIAL_REPO), so nothing was changed." "" \
+            "(A mirror of the image: set SLIPCASE_IMAGE_REPO to its repository.)"
         OLD_VERSION="$(installed_version)"
         [ "$UPDATE_RESUME" = finish ] && OLD_VERSION="$(ir_get op_from)"
         if [ "$UPDATE_RESUME" = finish ] && [ "$NEW_VERSION" != "$(ir_get op_to)" ]; then
@@ -3576,10 +3576,10 @@ cmd_install() {
     # Bind address and ports: flags win, then .env, then the defaults.
     PORT_FIXED=0
     HTTPS_FIXED=0
-    BIND="${ARG_BIND:-$(env_get ACCESSION_BIND)}"
+    BIND="${ARG_BIND:-$(env_get SLIPCASE_BIND)}"
     [ -n "$BIND" ] || BIND=0.0.0.0
-    HTTP_PORT="${ARG_PORT:-$(env_get ACCESSION_HTTP_PORT)}"
-    HTTPS_PORT="${ARG_HTTPS_PORT:-$(env_get ACCESSION_HTTPS_PORT)}"
+    HTTP_PORT="${ARG_PORT:-$(env_get SLIPCASE_HTTP_PORT)}"
+    HTTPS_PORT="${ARG_HTTPS_PORT:-$(env_get SLIPCASE_HTTPS_PORT)}"
     [ -n "$ARG_PORT" ] && PORT_FIXED=1
     [ -n "$ARG_HTTPS_PORT" ] && HTTPS_FIXED=1
     if [ -z "$HTTP_PORT" ]; then
@@ -3615,7 +3615,7 @@ cmd_install() {
     else
         update_existing
     fi
-    STOP_NOTE="Accession was started; check it with: $HELPER status"
+    STOP_NOTE="Slipcase was started; check it with: $HELPER status"
 
     # Tailscale: publishing on the tailnet changes nothing the app reads, so no restart.
     case "$TS_CHOICE" in
@@ -3693,7 +3693,7 @@ update_existing() {
         ir_set image_from "$([ -n "$BUNDLE" ] && echo bundle || echo registry)"
         return 0
     fi
-    speaks_contract "$SRC/compose.yaml" || die "Accession $NEW_VERSION $NO_CONTRACT, so nothing was changed: a rollback or restore with it could not be done safely." \
+    speaks_contract "$SRC/compose.yaml" || die "Slipcase $NEW_VERSION $NO_CONTRACT, so nothing was changed: a rollback or restore with it could not be done safely." \
         "" "Install a version made for this installer, or use that version's own instructions."
     pre_update_backup
     keep_compose_copy "$OLD_VERSION"
@@ -3708,7 +3708,7 @@ cmd_status() {
     load_settings
     _sop="$(ir_get op)"
     if [ -n "$_sop" ]; then
-        say "Accession in $(tilde "$DIR"): an operation did not finish."
+        say "Slipcase in $(tilde "$DIR"): an operation did not finish."
         op_text | sed 's/^/  /'
         say ""
     fi
@@ -3716,7 +3716,7 @@ cmd_status() {
     _cv="$(installed_version)"
     _rv=""
     if [ "$_st" = running ] && dq container inspect -f '{{.Config.Image}}' "$(own_id)"; then _rv="$(version_of "$DQ_OUT")"; fi
-    say "Accession ${_rv:-$_cv} in $(tilde "$DIR")"
+    say "Slipcase ${_rv:-$_cv} in $(tilde "$DIR")"
     if [ -n "$_rv" ] && [ "$_rv" != "$_cv" ]; then
         say "  Note:                compose.yaml names $_cv: the next start makes its container again with that version"
     fi
@@ -3747,7 +3747,7 @@ cmd_status() {
            journal_note || say "  See why:             $HELPER logs" ;;
     esac
     if [ -z "$(catalog_volume)" ] && [ ! -d "$DIR/data" ]; then
-        say "  Note:                $(tilde "$DIR")/data/ is not there any more (moved or deleted while Accession runs): the app"
+        say "  Note:                $(tilde "$DIR")/data/ is not there any more (moved or deleted while Slipcase runs): the app"
         say "                       still uses the folder it was started with; the next start stops until data/ is back"
     fi
     _setup="$(setup_state)"
@@ -3787,12 +3787,12 @@ show_kept() {
 cmd_setup_link() {
     load_settings
     journal_gate "$HELPER setup-link" ask
-    [ "$(container_state)" = running ] || die "Accession is not running." "$HELPER start"
+    [ "$(container_state)" = running ] || die "Slipcase is not running." "$HELPER start"
     ts_refresh
     _st="$(setup_state)"
     if [ "$_st" = claimed ]; then
         detect_addresses
-        say "Accession is already set up: sign in at one of these addresses."
+        say "Slipcase is already set up: sign in at one of these addresses."
         print_addresses
         return 0
     fi
@@ -3803,8 +3803,8 @@ cmd_backup() {
     load_settings
     [ -d "$DIR/backups" ] || dir_missing backups
     journal_gate "$HELPER backup" ask
-    app_live || die "Accession is not running (or not ready), and a backup needs it." "$HELPER status"
-    backups_seen || die "the running Accession's /backups is not $(tilde "$DIR")/backups/ any more (it was deleted, moved or made again while Accession runs), so no backup was made: it would go to the old folder." \
+    app_live || die "Slipcase is not running (or not ready), and a backup needs it." "$HELPER status"
+    backups_seen || die "the running Slipcase's /backups is not $(tilde "$DIR")/backups/ any more (it was deleted, moved or made again while Slipcase runs), so no backup was made: it would go to the old folder." \
         "$HELPER restart" "(A restart gives the app the folder there now.)"
     say "Making a backup (writes pause for a moment)..."
     _bkr=0
@@ -3820,7 +3820,7 @@ cmd_backup() {
     printf '%s\n' "$_out" | sed -n "s|^backup written: /backups/|backup written: $_bkd/|; s/^backup written: \(.*\) (\([0-9]*\) bytes.*$/Backup saved: \1 (\2 bytes)/p; s/^warning: /  Note: /p"
     case "$_out" in
         *"backup written: /backups/"*) say "Copy $_bkd to another disk now and then: a backup on the same disk does not survive that disk." ;;
-        *) say "That path is in the app's container (its backups/ could not be written): copy it out with $(dc_shown) cp accession:PATH ." ;;
+        *) say "That path is in the app's container (its backups/ could not be written): copy it out with $(dc_shown) cp slipcase:PATH ." ;;
     esac
 }
 
@@ -3832,14 +3832,14 @@ backups_seen() {
     _bss="$(docker inspect -f '{{range .Mounts}}{{if eq .Destination "/backups"}}{{.Source}}{{end}}{{end}}' "$_bsc" 2>/dev/null </dev/null)" || return 0
     # Another folder mounted there (a NAS share in compose.override.yaml), or no answer: not probed.
     [ "$_bss" = "$DIR/backups" ] || { [ -d "$_bss" ] && [ "$_bss" -ef "$DIR/backups" ]; } || return 0
-    _bsn=".accession-probe.$$"
+    _bsn=".slipcase-probe.$$"
     : >"$DIR/backups/$_bsn" 2>/dev/null || return 0   # cannot tell from here: the app's backup says
     _bsr=0
-    dc exec -T accession test -e "/backups/$_bsn" >/dev/null 2>&1 || _bsr=1
+    dc exec -T slipcase test -e "/backups/$_bsn" >/dev/null 2>&1 || _bsr=1
     rm -f "$DIR/backups/$_bsn"
     return "$_bsr"
 }
-# hosts list|add|remove: Settings → Other addresses (`accession-admin hosts` in the app).
+# hosts list|add|remove: Settings → Other addresses (`slipcase-admin hosts` in the app).
 cmd_hosts() {
     case "${1:-}" in
         list) [ $# -eq 1 ] || die "'hosts list' takes no names." "$HELPER hosts list" ;;
@@ -3848,7 +3848,7 @@ cmd_hosts() {
     esac
     load_settings
     journal_gate "$HELPER hosts" ask
-    app_live || die "Accession is not running (or not ready)." "$HELPER status"
+    app_live || die "Slipcase is not running (or not ready)." "$HELPER status"
     if [ "$1" = list ]; then
         _hl="$(admin hosts list)" || exit 1
         if [ -n "$_hl" ]; then printf '%s\n' "$_hl"; else say "No other addresses (Settings → Other addresses): only the ones the installer set up."; fi
@@ -3860,8 +3860,8 @@ cmd_hosts() {
 cmd_logs() {
     _ld="$(own_id)"
     if [ -z "$_ld" ]; then
-        [ -z "$(ir_get op)" ] || die "Accession's container is not there, and an operation did not finish." "$HELPER status"
-        die "Accession's container is not there (it is made when Accession starts)." "$HELPER start"
+        [ -z "$(ir_get op)" ] || die "Slipcase's container is not there, and an operation did not finish." "$HELPER status"
+        die "Slipcase's container is not there (it is made when Slipcase starts)." "$HELPER start"
     fi
     docker logs --tail 100 "$@" "$_ld"
 }
@@ -3869,7 +3869,7 @@ cmd_logs() {
 # after_start WORD: the addresses, and until setup is done the (new) setup link.
 after_start() {
     detect_addresses
-    say "Accession $1."
+    say "Slipcase $1."
     print_addresses
     [ "$(setup_state)" = pending ] && print_setup_link
     return 0
@@ -3901,7 +3901,7 @@ dir_missing() {
     if [ "$1" = backups ]; then
         die "$(tilde "$DIR")/backups/ is missing (or not a directory), so nothing was changed (Docker would make an empty one in its place)." \
             "mkdir $(qp "$DIR/backups")" \
-            "That is the fix if it was deleted: the backups that were in it are gone, the kept backups too ($HELPER status marks them). If it is on another disk that is not mounted now, mount it instead (or move it back). Then run this again; a running Accession keeps the folder it was started with until: $HELPER restart"
+            "That is the fix if it was deleted: the backups that were in it are gone, the kept backups too ($HELPER status marks them). If it is on another disk that is not mounted now, mount it instead (or move it back). Then run this again; a running Slipcase keeps the folder it was started with until: $HELPER restart"
     fi
     die "$(tilde "$DIR")/data/ is missing (or not a directory): that is the catalog folder (the catalog and its photos), so nothing was changed (Docker would make an empty one in its place)." \
         "" "If it is on a disk that is not mounted, mount it; if it was moved, move it back; then run this again. If it is gone, restore a backup: mkdir -m 700 $(qp "$DIR/data"), then $HELPER restore NAME (docs/deployment.md §6, \"Restore\")."
@@ -3919,7 +3919,7 @@ cmd_restart() {
     need_volume
     _rid="$(own_id)"
     if [ -n "$_rid" ] && [ "$(container_state)" = running ]; then
-        docker restart "$_rid" >/dev/null 2>&1 </dev/null || die "Docker could not restart Accession." "$HELPER doctor"
+        docker restart "$_rid" >/dev/null 2>&1 </dev/null || die "Docker could not restart Slipcase." "$HELPER doctor"
     fi
     compose_up
     wait_ready
@@ -3929,12 +3929,12 @@ cmd_restart() {
 cmd_stop() {
     _sid="$(own_id)"
     if [ -z "$_sid" ]; then
-        [ "$(container_state)" != unknown ] || die "Docker did not answer about Accession's container (docker inspect), so nothing was stopped." "docker ps -a"
-        say "Accession's container is not there: nothing to stop."
+        [ "$(container_state)" != unknown ] || die "Docker did not answer about Slipcase's container (docker inspect), so nothing was stopped." "docker ps -a"
+        say "Slipcase's container is not there: nothing to stop."
         return 0
     fi
-    docker stop "$_sid" >/dev/null 2>&1 </dev/null || die "Docker could not stop Accession." "docker stop $_sid"
-    say "Accession is stopped. Start it again with: $HELPER start"
+    docker stop "$_sid" >/dev/null 2>&1 </dev/null || die "Docker could not stop Slipcase." "docker stop $_sid"
+    say "Slipcase is stopped. Start it again with: $HELPER start"
 }
 
 cmd_https() {
@@ -3942,9 +3942,9 @@ cmd_https() {
     case "${1:-on}" in
         on)
             journal_gate "$HELPER https on" ask
-            [ "$(container_state)" = running ] || die "Accession is not running." "$HELPER start"
+            [ "$(container_state)" = running ] || die "Slipcase is not running." "$HELPER start"
             tailscale_setup force || true
-            if [ -n "$TS_URL" ]; then say "Accession is on your tailnet at $TS_URL"; fi ;;
+            if [ -n "$TS_URL" ]; then say "Slipcase is on your tailnet at $TS_URL"; fi ;;
         off)
             tailscale_remove
             ir_set tailscale off
@@ -4072,8 +4072,8 @@ cmd_doctor() {
     fi
     if [ "$_live" = 1 ] || [ "$_part" = 1 ]; then
         say ""
-        if [ "$_live" = 1 ]; then say "App checks (accession-admin doctor)"
-        else say "App checks (accession-admin doctor, in a one-off container: the app is not up)"; fi
+        if [ "$_live" = 1 ]; then say "App checks (slipcase-admin doctor)"
+        else say "App checks (slipcase-admin doctor, in a one-off container: the app is not up)"; fi
         _adr=0
         app_run "" doctor || _adr=$?
         if [ "$_adr" = 125 ]; then
@@ -4143,7 +4143,7 @@ cmd_uninstall() {
         if deletable "$_f"; then _items="$_items $_f"
         elif [ -n "$DEL_WHY" ]; then _alone="$_alone $_f/ ($DEL_WHY);"; fi
     done
-    say "This stops Accession and removes its container$( [ -n "$TS_URL" ] && echo ' and its Tailscale address')."
+    say "This stops Slipcase and removes its container$( [ -n "$TS_URL" ] && echo ' and its Tailscale address')."
     if [ "$_delete" = 1 ]; then
         _what=""
         [ -n "$_vol" ] && vol_q "$_vol" && [ "$VOL_PROJECT" = "$PROJECT" ] && _what="the Docker volume $_vol (the catalog and photos), "
@@ -4175,7 +4175,7 @@ cmd_uninstall() {
     if [ -n "$TS_URL" ] || [ "$(ir_get tailscale)" = on ]; then tailscale_remove; fi
     _uid="$(own_id)"
     [ -n "$_uid" ] || [ "$(container_state)" != unknown ] \
-        || die "Docker did not answer about Accession's container (docker inspect), so nothing was removed." "docker ps -a"
+        || die "Docker did not answer about Slipcase's container (docker inspect), so nothing was removed." "docker ps -a"
     if [ -n "$_uid" ]; then
         docker rm -f "$_uid" >/dev/null 2>&1 </dev/null || die "Docker could not remove the container." "docker rm -f $_uid"
     fi
@@ -4185,10 +4185,10 @@ cmd_uninstall() {
         && [ "$DQ_OUT" = "$PROJECT" ]; then
         docker network rm "$_net" >/dev/null 2>&1 </dev/null && ir_set network_made ""
     fi
-    say "Accession is stopped and its container removed."
+    say "Slipcase is stopped and its container removed."
     ir_all link | while IFS= read -r _l; do
         [ -n "$_l" ] || continue
-        if [ -h "$_l" ] && [ "$(readlink "$_l")" = "$DIR/accession" ]; then rm -f "$_l"; fi
+        if [ -h "$_l" ] && [ "$(readlink "$_l")" = "$DIR/slipcase" ]; then rm -f "$_l"; fi
         ir_del link "$_l"
     done
     if [ "$_delete" = 1 ]; then
@@ -4209,7 +4209,7 @@ cmd_uninstall() {
         # alone): GNU rm's --one-file-system, BSD rm's -x (macOS); BusyBox's has neither.
         _rmx=""
         if rm --help 2>&1 | grep -q -- '--one-file-system'; then _rmx=--one-file-system
-        elif rm -x -rf -- "${TMPDIR:-/tmp}/accession-rm-x.$$.none" 2>/dev/null; then _rmx=-x; fi
+        elif rm -x -rf -- "${TMPDIR:-/tmp}/slipcase-rm-x.$$.none" 2>/dev/null; then _rmx=-x; fi
         for _f in $_items; do
             deletable "$_f" || continue   # checked again at the moment of use
             rm -rf ${_rmx:+"$_rmx"} -- "${DIR:?}/$_f" 2>/dev/null || true
@@ -4245,8 +4245,8 @@ cmd_uninstall() {
 }
 
 # --------------------------------------------------------------------------------------- agents
-# `accession agent ...` connects an AI agent (docs/agent-guide.md). The token's secret travels
-# only through pipes: `accession-admin tokens create|rotate --token-only` prints it on stdout into
+# `slipcase agent ...` connects an AI agent (docs/agent-guide.md). The token's secret travels
+# only through pipes: `slipcase-admin tokens create|rotate --token-only` prints it on stdout into
 # this script's memory, and printf (a shell builtin, so never in any process's arguments) writes
 # it into a pipe read by a small writer that runs as the agent's account (sudo -H -u), or into
 # agents/NAME.env (0600). It never reaches the terminal, an argument list, or a file that anyone
@@ -4254,7 +4254,7 @@ cmd_uninstall() {
 # non-secret values as arguments.
 
 # Run as the agent's account: one line per check, "ok KEY" or "FAIL KEY". $1 install dir,
-# $2 the Docker socket. (docs/deployment.md §2a, "Agent tokens and accessionctl", step 2)
+# $2 the Docker socket. (docs/deployment.md §2a, "Agent tokens and slipcasectl", step 2)
 # shellcheck disable=SC2016  # a script for another shell: it expands there
 AGENT_ISOLATION_SCRIPT='cd / 2>/dev/null || true
 if id -nG 2>/dev/null | tr " " "\n" | grep -qx docker; then echo "FAIL docker-group"; else echo "ok docker-group"; fi
@@ -4263,8 +4263,8 @@ if ls "$1/data" >/dev/null 2>&1; then echo "FAIL data"; else echo "ok data"; fi
 if cat "$1/.env" >/dev/null 2>&1; then echo "FAIL env"; else echo "ok env"; fi
 if sudo -n true >/dev/null 2>&1; then echo "FAIL sudo"; else echo "ok sudo"; fi'
 
-# Run as the agent's account, the token on stdin: ~/.config/accession/token and env (0600), and
-# ACCESSION_TOKEN in ~/.hermes/.env (0600, its other lines kept) as the guide's 4.2 helper does.
+# Run as the agent's account, the token on stdin: ~/.config/slipcase/token and env (0600), and
+# SLIPCASE_TOKEN in ~/.hermes/.env (0600, its other lines kept) as the guide's 4.2 helper does.
 # $1 URL, $2 hermes (auto|yes|no), $3 agent name.
 # shellcheck disable=SC2016  # a script for another shell: it expands there
 AGENT_WRITER_SCRIPT='set -eu
@@ -4272,16 +4272,16 @@ umask 077
 cd "$HOME"
 token=""
 IFS= read -r token || true
-case "$token" in acc_*) ;; *) echo "no token arrived on standard input" >&2; exit 1 ;; esac
+case "$token" in slp_*) ;; *) echo "no token arrived on standard input" >&2; exit 1 ;; esac
 case "$token" in *[!A-Za-z0-9_-]*) echo "the token has unexpected characters" >&2; exit 1 ;; esac
-d="$HOME/.config/accession"
+d="$HOME/.config/slipcase"
 mkdir -p "$d"
 chmod 700 "$d"
 printf "%s\n" "$token" >"$d/token.new"
 chmod 600 "$d/token.new"
 mv -f "$d/token.new" "$d/token"
-{ printf "# Accession agent %s, written by: accession agent add. The token is in %s\n" "$3" "$d/token"
-  printf "ACCESSION_URL=%s\n" "$1"; } >"$d/env.new"
+{ printf "# Slipcase agent %s, written by: slipcase agent add. The token is in %s\n" "$3" "$d/token"
+  printf "SLIPCASE_URL=%s\n" "$1"; } >"$d/env.new"
 chmod 600 "$d/env.new"
 mv -f "$d/env.new" "$d/env"
 echo "token $d/token"
@@ -4290,22 +4290,22 @@ if [ "$h" = auto ]; then if [ -d "$HOME/.hermes" ]; then h=yes; else h=no; fi; f
 if [ "$h" = yes ]; then
     mkdir -p "$HOME/.hermes"
     touch "$HOME/.hermes/.env"
-    grep -v "^ACCESSION_TOKEN=" "$HOME/.hermes/.env" >"$HOME/.hermes/.env.new" || true
-    printf "ACCESSION_TOKEN=%s\n" "$token" >>"$HOME/.hermes/.env.new"
+    grep -v "^SLIPCASE_TOKEN=" "$HOME/.hermes/.env" >"$HOME/.hermes/.env.new" || true
+    printf "SLIPCASE_TOKEN=%s\n" "$token" >>"$HOME/.hermes/.env.new"
     chmod 600 "$HOME/.hermes/.env.new"
     mv -f "$HOME/.hermes/.env.new" "$HOME/.hermes/.env"
     echo "hermes $HOME/.hermes/.env"
 fi'
 
-# Run as the agent's account, the tar of `accession-admin clients export` on stdin: installs the
-# skill and accessionctl from the image's wheels, offline. Prints "skill DIR", "cli HOW PATH
+# Run as the agent's account, the tar of `slipcase-admin clients export` on stdin: installs the
+# skill and slipcasectl from the image's wheels, offline. Prints "skill DIR", "cli HOW PATH
 # VERSION" or "cli-none REASON". $1 skills dir (auto|no|DIR), $2 hermes (auto|yes|no), $3 cli
 # (yes|no), $4 network allowed for uv to fetch Python 3.12 (0|1).
 # shellcheck disable=SC2016  # a script for another shell: it expands there
 AGENT_CLIENTS_SCRIPT='set -u
 umask 022
 cd "$HOME" || exit 1
-t="$(mktemp -d "${TMPDIR:-/tmp}/accession-clients.XXXXXX")" || exit 1
+t="$(mktemp -d "${TMPDIR:-/tmp}/slipcase-clients.XXXXXX")" || exit 1
 done_() { rm -rf "$t"; }
 trap done_ EXIT
 tar -xf - -C "$t" 2>/dev/null || { echo "cli-none the client bundle could not be unpacked"; exit 0; }
@@ -4313,15 +4313,15 @@ h="$2"
 if [ "$h" = auto ]; then if [ -d "$HOME/.hermes" ]; then h=yes; else h=no; fi; fi
 s="$1"
 if [ "$s" = auto ]; then if [ "$h" = yes ]; then s="$HOME/.hermes/skills"; else s=no; fi; fi
-if [ "$s" != no ] && [ -d "$t/agent-skill/accession" ]; then
-    if mkdir -p "$s" && rm -rf "$s/accession.new" && cp -R "$t/agent-skill/accession" "$s/accession.new" \
-        && rm -rf "$s/accession" && mv "$s/accession.new" "$s/accession"; then echo "skill $s/accession"
+if [ "$s" != no ] && [ -d "$t/agent-skill/slipcase" ]; then
+    if mkdir -p "$s" && rm -rf "$s/slipcase.new" && cp -R "$t/agent-skill/slipcase" "$s/slipcase.new" \
+        && rm -rf "$s/slipcase" && mv "$s/slipcase.new" "$s/slipcase"; then echo "skill $s/slipcase"
     else echo "skill-failed $s"; fi
 fi
 [ "$3" = yes ] || exit 0
 w=""
-for f in "$t"/accessionctl-*.whl; do [ -f "$f" ] && w="$f"; done
-[ -n "$w" ] || { echo "cli-none the image has no accessionctl wheel"; exit 0; }
+for f in "$t"/slipcasectl-*.whl; do [ -f "$f" ] && w="$f"; done
+[ -n "$w" ] || { echo "cli-none the image has no slipcasectl wheel"; exit 0; }
 PATH="$HOME/.local/bin:$HOME/.cargo/bin:$PATH"
 export PATH
 log="$t/install.log"
@@ -4344,14 +4344,14 @@ if [ -z "$how" ] && [ -n "$py" ] && command -v pipx >/dev/null 2>&1; then
     PIP_NO_INDEX=1 PIP_FIND_LINKS="$t/wheels" pipx install --force --python "$py" "$w" >>"$log" 2>&1 && how=pipx
 fi
 if [ -z "$how" ] && [ -n "$py" ]; then
-    v="$HOME/.local/share/accession/venv"
+    v="$HOME/.local/share/slipcase/venv"
     rm -rf "$v"
-    if mkdir -p "$HOME/.local/share/accession" "$HOME/.local/bin" && "$py" -m venv "$v" >>"$log" 2>&1 \
+    if mkdir -p "$HOME/.local/share/slipcase" "$HOME/.local/bin" && "$py" -m venv "$v" >>"$log" 2>&1 \
         && "$v/bin/python" -m pip install --quiet --disable-pip-version-check --no-index --find-links "$t/wheels" "$w" >>"$log" 2>&1 \
-        && ln -sf "$v/bin/accessionctl" "$HOME/.local/bin/accessionctl"; then how=venv; else rm -rf "$v"; fi
+        && ln -sf "$v/bin/slipcasectl" "$HOME/.local/bin/slipcasectl"; then how=venv; else rm -rf "$v"; fi
 fi
 if [ -n "$how" ]; then
-    p="$(command -v accessionctl 2>/dev/null || echo "$HOME/.local/bin/accessionctl")"
+    p="$(command -v slipcasectl 2>/dev/null || echo "$HOME/.local/bin/slipcasectl")"
     ver="$("$p" --version 2>/dev/null | awk "{print \$NF}")"
     echo "cli $how $p ${ver:-?}"
 elif ! command -v uv >/dev/null 2>&1 && [ -z "$py" ]; then
@@ -4368,16 +4368,16 @@ AGENT_VERIFY_SCRIPT='cd "$HOME" 2>/dev/null || cd /
 PATH="$HOME/.local/bin:$PATH"
 export PATH
 tok=""
-if [ "$4" = env ]; then tok="$(sed -n "s/^ACCESSION_TOKEN=//p" "$3" 2>/dev/null | tail -n 1)"
+if [ "$4" = env ]; then tok="$(sed -n "s/^SLIPCASE_TOKEN=//p" "$3" 2>/dev/null | tail -n 1)"
 else IFS= read -r tok <"$3" 2>/dev/null || true; fi
 [ -n "$tok" ] || { echo "FAIL rest the token file $3 is missing or empty"; exit 0; }
-if [ "$4" = file ] && command -v accessionctl >/dev/null 2>&1; then
-    if out="$(ACCESSION_URL="$1" accessionctl auth check --token-file "$3" 2>&1)"; then echo "ok rest accessionctl"
+if [ "$4" = file ] && command -v slipcasectl >/dev/null 2>&1; then
+    if out="$(SLIPCASE_URL="$1" slipcasectl auth check --token-file "$3" 2>&1)"; then echo "ok rest slipcasectl"
     else echo "FAIL rest $(printf "%s" "$out" | tail -n 1)"; exit 0; fi
     if [ "$2" = on ]; then
-        ACCESSION_URL="$1" accessionctl mcp --token-file "$3" </dev/null >/dev/null 2>&1
+        SLIPCASE_URL="$1" slipcasectl mcp --token-file "$3" </dev/null >/dev/null 2>&1
         rc=$?
-        if [ "$rc" = 0 ]; then echo "ok mcp accessionctl"; else echo "FAIL mcp accessionctl mcp exited with $rc"; fi
+        if [ "$rc" = 0 ]; then echo "ok mcp slipcasectl"; else echo "FAIL mcp slipcasectl mcp exited with $rc"; fi
     else echo "skip mcp off"; fi
     exit 0
 fi
@@ -4390,11 +4390,11 @@ code="$( { printf "header = \"Authorization: Bearer %s\"\n" "$tok"
     | curl -s -o /dev/null -w "%{http_code}" --max-time 10 -K - --data "$5" "$1/mcp" 2>/dev/null)"
 if [ "$code" = 200 ]; then echo "ok mcp curl"; else echo "FAIL mcp HTTP ${code:-000} from $1/mcp"; fi'
 
-MCP_INIT='{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"accession-agent-check","version":"1"}}}'
+MCP_INIT='{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"slipcase-agent-check","version":"1"}}}'
 
 usage_agent() {
     cat <<EOF
-Connect an AI agent to Accession (docs/agent-guide.md).
+Connect an AI agent to Slipcase (docs/agent-guide.md).
 
 Usage: $HELPER agent COMMAND [NAME] [options]
 
@@ -4408,14 +4408,14 @@ Usage: $HELPER agent COMMAND [NAME] [options]
       --url URL            the address the agent uses (default: http://127.0.0.1:PORT with
                            --user, else this install's best address)
       --hermes, --no-hermes
-                           set ACCESSION_TOKEN in ~ACCOUNT/.hermes/.env (default: when
+                           set SLIPCASE_TOKEN in ~ACCOUNT/.hermes/.env (default: when
                            ~ACCOUNT/.hermes exists)
-      --skills-dir DIR     install the agent skill as DIR/accession (default with Hermes:
+      --skills-dir DIR     install the agent skill as DIR/slipcase (default with Hermes:
                            ~ACCOUNT/.hermes/skills)
-      --no-cli             do not install accessionctl for ACCOUNT
+      --no-cli             do not install slipcasectl for ACCOUNT
       --skip-isolation-check
                            go on although ACCOUNT failed an isolation check (not recommended)
-      --replace            ACCOUNT already holds a token for another Accession: replace it
+      --replace            ACCOUNT already holds a token for another Slipcase: replace it
       -y, --yes            never ask
   list                     agents, their access, when each was last used, and whether MCP is on
   check NAME               run the isolation and connection checks again
@@ -4423,7 +4423,7 @@ Usage: $HELPER agent COMMAND [NAME] [options]
   access NAME LEVEL        change what it may do (read | propose | write); the secret stays,
                            and it prints the config block with the new tool list
   remove NAME [--purge]    revoke the token (you type NAME to confirm); --purge also deletes the
-                           token file, the skill and accessionctl from the agent's account
+                           token file, the skill and slipcasectl from the agent's account
 
 Without --user the token goes into $(tilde "$DIR")/agents/NAME.env (mode 0600) for you to hand on.
 EOF
@@ -4434,7 +4434,7 @@ EOF
 # clients) is said at once, on the terminal, whatever the caller does with its output.
 admin() {
     _adr=0
-    { _ade="$(dc exec -T accession accession-admin "$@" 2>&1 1>&3)" || _adr=$?; } 3>&1
+    { _ade="$(dc exec -T slipcase slipcase-admin "$@" 2>&1 1>&3)" || _adr=$?; } 3>&1
     if [ "$_adr" = 76 ]; then admin_refused "$1"
     elif [ -n "$_ade" ]; then printf '%s\n' "$_ade" | pinned >&2; fi
     return "$_adr"
@@ -4443,12 +4443,12 @@ admin() {
 # the helper began (fd 4), so that a caller that hides the command's output cannot hide this.
 admin_refused() {
     if journal_status && [ "$J_STATE" = started ]; then
-        { printf '\nAccession: the app refused "%s": its catalog is part-restored (%s did not finish), and until a whole backup is restored it runs nothing else.\n' "$1" "$(journal_who)"
+        { printf '\nSlipcase: the app refused "%s": its catalog is part-restored (%s did not finish), and until a whole backup is restored it runs nothing else.\n' "$1" "$(journal_who)"
           if [ -n "$(ir_get op)" ]; then op_text; else printf '  Restore one with:  %s restore NAME   (%s status lists the backups)\n' "$HELPER" "$HELPER"; fi; } >&4 || true
     elif [ -n "$J_WHY" ]; then
-        { printf '\nAccession: the app refused "%s" (exit status 76), and %s.\n' "$1" "$J_WHY"; journal_check | sed 's/^/  /'; } >&4 || true
+        { printf '\nSlipcase: the app refused "%s" (exit status 76), and %s.\n' "$1" "$J_WHY"; journal_check | sed 's/^/  /'; } >&4 || true
     else
-        printf '\nAccession: the app refused "%s" (exit status 76); %s status says how it is.\n' "$1" "$HELPER" >&4 || true
+        printf '\nSlipcase: the app refused "%s" (exit status 76); %s status says how it is.\n' "$1" "$HELPER" >&4 || true
     fi
 }
 valid_agent_name() { case "$1" in "" | [!a-z0-9]* | *[!a-z0-9_-]*) return 1 ;; esac; [ "${#1}" -le 40 ]; }
@@ -4503,7 +4503,7 @@ rec_write() {
     shift
     agents_dir
     {
-        printf '# Accession agent %s: where "accession agent" delivered its token. No secret here.\n' "$_rn"
+        printf '# Slipcase agent %s: where "slipcase agent" delivered its token. No secret here.\n' "$_rn"
         for _kv in "$@"; do printf '%s\n' "$_kv"; done
     } >"$(agent_rec "$_rn").tmp"
     mv "$(agent_rec "$_rn").tmp" "$(agent_rec "$_rn")"
@@ -4525,10 +4525,10 @@ need_sudo() {
 need_running() {
     load_settings
     journal_gate "$HELPER agent $AGENT_CMD" ask
-    [ "$(container_state)" = running ] || die "Accession is not running." "$HELPER start"
+    [ "$(container_state)" = running ] || die "Slipcase is not running." "$HELPER start"
 }
 need_root_free() {
-    [ "$(id -u)" != 0 ] || die "run this as the user who installed Accession, not as root; it asks for sudo only for the steps that need it." \
+    [ "$(id -u)" != 0 ] || die "run this as the user who installed Slipcase, not as root; it asks for sudo only for the steps that need it." \
         "$HELPER agent $AGENT_CMD${AGENT_NAME:+ $AGENT_NAME}"
 }
 mcp_state() {
@@ -4551,8 +4551,8 @@ isolation_check() {
     _acct="$1"
     ISO_FIX=""
     _fails=0
-    _sock="${ACCESSION_DOCKER_SOCKET:-/var/run/docker.sock}"
-    _res="$(as_agent "$_acct" sh -c "$AGENT_ISOLATION_SCRIPT" accession-check "$DIR" "$_sock" 2>/dev/null || true)"
+    _sock="${SLIPCASE_DOCKER_SOCKET:-/var/run/docker.sock}"
+    _res="$(as_agent "$_acct" sh -c "$AGENT_ISOLATION_SCRIPT" slipcase-check "$DIR" "$_sock" 2>/dev/null || true)"
     ISO_REPORT=""
     _row() {
         if [ "$1" = ok ]; then ISO_REPORT="$ISO_REPORT$(printf '      ok    %s' "$2")
@@ -4600,7 +4600,7 @@ agent_need_account() {
 agent_isolation() {
     need_sudo "$1"
     if isolation_check "$1"; then
-        step "$1 is isolated from Accession (all 6 checks passed: no Docker, no data/ or .env, no sudo, own UID)"
+        step "$1 is isolated from Slipcase (all 6 checks passed: no Docker, no data/ or .env, no sudo, own UID)"
         return 0
     fi
     say "  - $1 failed isolation checks:"
@@ -4609,14 +4609,14 @@ agent_isolation() {
         warn "$1 failed $ISO_FAILS isolation check(s); going on because of --skip-isolation-check."
         return 0
     fi
-    die "$1 is not isolated from Accession ($ISO_FAILS check(s) failed, above), so nothing was created." \
+    die "$1 is not isolated from Slipcase ($ISO_FAILS check(s) failed, above), so nothing was created." \
         "$ISO_FIX" "Then run this again. (To accept the risk instead, add --skip-isolation-check.)"
 }
 
 # agent_deliver NAME: hands AGENT_TOKEN to AGENT_USER's files, or to agents/NAME.env.
 agent_deliver() {
     if [ -n "$AGENT_USER" ]; then
-        _dout="$(printf '%s\n' "$AGENT_TOKEN" | as_agent "$AGENT_USER" sh -c "$AGENT_WRITER_SCRIPT" accession-agent \
+        _dout="$(printf '%s\n' "$AGENT_TOKEN" | as_agent "$AGENT_USER" sh -c "$AGENT_WRITER_SCRIPT" slipcase-agent \
             "$AGENT_URL" "$AGENT_HERMES" "$1" 2>"$SRC/deliver.err")" || return 1
         AGENT_TOKEN_FILE="$(printf '%s\n' "$_dout" | sed -n 's/^token //p')"
         AGENT_HERMES_ENV="$(printf '%s\n' "$_dout" | sed -n 's/^hermes //p')"
@@ -4625,10 +4625,10 @@ agent_deliver() {
         agents_dir
         _ef="$DIR/agents/$1.env"
         {
-            printf '# Accession agent %s: its address and token. Keep this file private (mode 0600);\n' "$1"
+            printf '# Slipcase agent %s: its address and token. Keep this file private (mode 0600);\n' "$1"
             printf '# hand it to the agent without pasting the token into a chat or a command line.\n'
-            printf 'ACCESSION_URL=%s\n' "$AGENT_URL"
-            printf 'ACCESSION_TOKEN=%s\n' "$AGENT_TOKEN"
+            printf 'SLIPCASE_URL=%s\n' "$AGENT_URL"
+            printf 'SLIPCASE_TOKEN=%s\n' "$AGENT_TOKEN"
         } >"$_ef.tmp" && chmod 0600 "$_ef.tmp" && mv "$_ef.tmp" "$_ef" || return 1
         AGENT_TOKEN_FILE="$_ef"
         AGENT_HERMES_ENV=""
@@ -4639,15 +4639,15 @@ agent_deliver() {
 agent_verify() {
     _mcp="$1"
     if [ -n "$AGENT_USER" ]; then
-        _vout="$(as_agent "$AGENT_USER" sh -c "$AGENT_VERIFY_SCRIPT" accession-verify "$AGENT_URL" "$_mcp" \
+        _vout="$(as_agent "$AGENT_USER" sh -c "$AGENT_VERIFY_SCRIPT" slipcase-verify "$AGENT_URL" "$_mcp" \
             "$AGENT_TOKEN_FILE" file "$MCP_INIT" 2>/dev/null || true)"
         _who="$AGENT_USER"
     else
-        _vout="$(sh -c "$AGENT_VERIFY_SCRIPT" accession-verify "$AGENT_URL" "$_mcp" "$AGENT_TOKEN_FILE" env "$MCP_INIT" 2>/dev/null || true)"
+        _vout="$(sh -c "$AGENT_VERIFY_SCRIPT" slipcase-verify "$AGENT_URL" "$_mcp" "$AGENT_TOKEN_FILE" env "$MCP_INIT" 2>/dev/null || true)"
         _local="http://127.0.0.1:$HTTP_PORT"
         if [ "$AGENT_URL" != "$_local" ] && ! printf '%s\n' "$_vout" | grep -q '^ok rest'; then
             # The agent's address may not answer from here (a tailnet or LAN name): try loopback.
-            _lout="$(sh -c "$AGENT_VERIFY_SCRIPT" accession-verify "$_local" "$_mcp" "$AGENT_TOKEN_FILE" env "$MCP_INIT" 2>/dev/null || true)"
+            _lout="$(sh -c "$AGENT_VERIFY_SCRIPT" slipcase-verify "$_local" "$_mcp" "$AGENT_TOKEN_FILE" env "$MCP_INIT" 2>/dev/null || true)"
             if printf '%s\n' "$_lout" | grep -q '^ok rest' || printf '%s\n' "$_vout" | grep -q 'HTTP 000'; then
                 _vout="$_lout"
                 VERIFY_NOTE=" (checked at $_local: $AGENT_URL did not answer from this computer)"
@@ -4673,16 +4673,16 @@ agent_clients() {
     # $1 account; sets CLIENTS_OUT (the installer's lines).
     CLIENTS_OUT=""
     if ! admin clients info >/dev/null 2>&1; then
-        CLIENTS_OUT="cli-none this Accession image ships no client bundle"
+        CLIENTS_OUT="cli-none this Slipcase image ships no client bundle"
         return 0
     fi
     _net=0
     while :; do
-        CLIENTS_OUT="$(admin clients export 2>/dev/null | as_agent "$1" sh -c "$AGENT_CLIENTS_SCRIPT" accession-clients \
+        CLIENTS_OUT="$(admin clients export 2>/dev/null | as_agent "$1" sh -c "$AGENT_CLIENTS_SCRIPT" slipcase-clients \
             "$AGENT_SKILLS" "$AGENT_HERMES" "$AGENT_CLI" "$_net" 2>/dev/null || true)"
         case "$CLIENTS_OUT" in *"cli-none no-tool"*) ;; *) return 0 ;; esac
         [ "$_net" = 0 ] && [ "$INTERACTIVE" = 1 ] || return 0
-        ask "accessionctl needs uv or Python 3.12 for $1, and neither is there. Install uv for $1 now (it downloads and runs https://astral.sh/uv/install.sh, and Python 3.12 if needed)?" n || return 0
+        ask "slipcasectl needs uv or Python 3.12 for $1, and neither is there. Install uv for $1 now (it downloads and runs https://astral.sh/uv/install.sh, and Python 3.12 if needed)?" n || return 0
         # shellcheck disable=SC2016  # $HOME of the agent's account
         as_agent "$1" sh -c 'cd "$HOME" && curl -LsSf https://astral.sh/uv/install.sh | sh' >/dev/null 2>&1 </dev/null \
             || { warn "installing uv for $1 failed."; return 0; }
@@ -4745,14 +4745,14 @@ cmd_agent_add() {
     # 1. The instance must be claimed.
     case "$(setup_state)" in
         claimed) ;;
-        pending) die "Accession is not set up yet: finish setup first (create the administrator account), then run this again." "$HELPER setup-link" ;;
-        *) die "Accession did not answer, so the agent was not added." "$HELPER status" ;;
+        pending) die "Slipcase is not set up yet: finish setup first (create the administrator account), then run this again." "$HELPER setup-link" ;;
+        *) die "Slipcase did not answer, so the agent was not added." "$HELPER status" ;;
     esac
     if [ -n "$(token_line "$AGENT_NAME")" ]; then
         die "an agent named $AGENT_NAME already exists." "$HELPER agent rotate $AGENT_NAME" \
             "(rotate gives it a new secret; or remove it first: $HELPER agent remove $AGENT_NAME)"
     fi
-    SRC="$(mktemp -d "${TMPDIR:-/tmp}/accession-agent.XXXXXX")"
+    SRC="$(mktemp -d "${TMPDIR:-/tmp}/slipcase-agent.XXXXXX")"
     set_traps
 
     # The agent's account: isolated, or nothing is created.
@@ -4766,20 +4766,20 @@ cmd_agent_add() {
         AGENT_URL="${_url:-$BEST_URL}"
     fi
     AGENT_URL="${AGENT_URL%/}"
-    # The account may already hold a token for another Accession (a second install here): one
+    # The account may already hold a token for another Slipcase (a second install here): one
     # account keeps one token, so replacing it is the person's decision.
     if [ -n "$AGENT_USER" ] && [ "$_replace" != 1 ]; then
         # shellcheck disable=SC2016  # $HOME of the agent's account
-        _held="$(as_agent "$AGENT_USER" sh -c 'sed -n "s/^ACCESSION_URL=//p" "$HOME/.config/accession/env" 2>/dev/null | tail -n 1' 2>/dev/null || true)"
+        _held="$(as_agent "$AGENT_USER" sh -c 'sed -n "s/^SLIPCASE_URL=//p" "$HOME/.config/slipcase/env" 2>/dev/null | tail -n 1' 2>/dev/null || true)"
         if [ -n "$_held" ] && [ "${_held%/}" != "$AGENT_URL" ]; then
-            die "$AGENT_USER already holds a token for another Accession ($_held); one account keeps one token, so nothing was created." \
+            die "$AGENT_USER already holds a token for another Slipcase ($_held); one account keeps one token, so nothing was created." \
                 "$HELPER agent add $AGENT_NAME --user $AGENT_USER --replace" \
-                "(--replace gives $AGENT_USER this install's token instead; then remove its agent on the other Accession.)"
+                "(--replace gives $AGENT_USER this install's token instead; then remove its agent on the other Slipcase.)"
         fi
     fi
 
     # 2. The agent and its token, inside the server. The secret goes into memory only.
-    _desc="added with accession agent add${AGENT_USER:+ for the account $AGENT_USER}"
+    _desc="added with slipcase agent add${AGENT_USER:+ for the account $AGENT_USER}"
     while :; do
         set -- tokens create --name "$AGENT_NAME" --description "$_desc" --token-only
         for _s in $_scopes; do set -- "$@" --scope "$_s"; done
@@ -4800,7 +4800,7 @@ cmd_agent_add() {
             "(see the scopes your sponsor may grant in Settings -> Agents)"
     done
     case "$AGENT_TOKEN" in
-        acc_*) ;;
+        slp_*) ;;
         *) die "the server answered without a token; nothing was handed over." "$HELPER agent remove $AGENT_NAME" ;;
     esac
     step "Created agent:$AGENT_NAME with $(printf '%s' "$_scopes" | sed 's/ /, /g')"
@@ -4815,14 +4815,14 @@ cmd_agent_add() {
                 step "MCP was off: turned it on (Settings -> Let agents connect over MCP)"
             else warn "MCP could not be turned on; turn it on in Settings -> Let agents connect over MCP."; fi ;;
         on) step "MCP is on" ;;
-        locked) warn "MCP_ENABLED=false in $(tilde "$DIR")/.env keeps MCP off; the agent can still use the REST API and accessionctl. To allow MCP, delete that line and run: $HELPER restart" ;;
+        locked) warn "MCP_ENABLED=false in $(tilde "$DIR")/.env keeps MCP off; the agent can still use the REST API and slipcasectl. To allow MCP, delete that line and run: $HELPER restart" ;;
         *) warn "could not tell whether MCP is on (Settings -> Let agents connect over MCP)." ;;
     esac
 
     # 4. Hand the token over.
     if ! agent_deliver "$AGENT_NAME"; then
         AGENT_TOKEN=""
-        admin tokens revoke "$AGENT_NAME" --reason "accession agent add: hand-over failed" >/dev/null 2>&1 || true
+        admin tokens revoke "$AGENT_NAME" --reason "slipcase agent add: hand-over failed" >/dev/null 2>&1 || true
         _why="$(tail -n 1 "$SRC/deliver.err" 2>/dev/null || true)"
         die "the token could not be stored${AGENT_USER:+ for $AGENT_USER}${_why:+: $_why}; it was revoked again." \
             "$HELPER agent add $AGENT_NAME${AGENT_USER:+ --user $AGENT_USER}"
@@ -4831,10 +4831,10 @@ cmd_agent_add() {
     if [ -n "$AGENT_USER" ]; then
         step "Token stored for $AGENT_USER in $AGENT_TOKEN_FILE${AGENT_HERMES_ENV:+ and $AGENT_HERMES_ENV} (mode 0600)"
     else
-        step "Token stored in $(tilde "$AGENT_TOKEN_FILE") (mode 0600) with ACCESSION_URL=$AGENT_URL"
+        step "Token stored in $(tilde "$AGENT_TOKEN_FILE") (mode 0600) with SLIPCASE_URL=$AGENT_URL"
     fi
 
-    # 5. The skill and accessionctl, from the image (no PyPI, no GitHub).
+    # 5. The skill and slipcasectl, from the image (no PyPI, no GitHub).
     _skill=""
     _cli=""
     if [ -n "$AGENT_USER" ]; then
@@ -4845,11 +4845,11 @@ cmd_agent_add() {
         if [ -n "$_cli" ]; then
             # shellcheck disable=SC2086  # "HOW PATH VERSION", split on purpose
             set -- $_cli
-            step "accessionctl $3 installed for $AGENT_USER ($1): $2"
+            step "slipcasectl $3 installed for $AGENT_USER ($1): $2"
         elif [ "$AGENT_CLI" = yes ]; then
             _why="$(printf '%s\n' "$CLIENTS_OUT" | sed -n 's/^cli-none //p')"
             [ "$_why" = no-tool ] && _why="it needs uv, pipx or Python 3.12 for $AGENT_USER"
-            step "accessionctl was not installed (${_why:-unknown reason}); MCP over HTTP does not need it"
+            step "slipcasectl was not installed (${_why:-unknown reason}); MCP over HTTP does not need it"
         fi
     fi
     rec_write "$AGENT_NAME" "ACCOUNT=$AGENT_USER" "URL=$AGENT_URL" "ACCESS=$_access" \
@@ -4866,14 +4866,14 @@ cmd_agent_add() {
         _cfg="$(dirname "$AGENT_HERMES_ENV")/config.yaml"
         say "One step is left for you: merge this block into $_cfg"
         say "(as $AGENT_USER: sudo -H -u $AGENT_USER \${EDITOR:-nano} $_cfg), then restart Hermes."
-        say "It holds no secret: Hermes reads \${ACCESSION_TOKEN} from $AGENT_HERMES_ENV."
+        say "It holds no secret: Hermes reads \${SLIPCASE_TOKEN} from $AGENT_HERMES_ENV."
     elif [ -n "$AGENT_USER" ]; then
         say "One step is left for you: point the agent's MCP client at $AGENT_URL/mcp with the header"
         say "\"Authorization: Bearer <the token in $AGENT_TOKEN_FILE>\". For a Hermes-style config.yaml:"
     else
         say "One step is left for you: give the agent the two lines of $(tilde "$AGENT_TOKEN_FILE")"
         say "(copy the file; do not paste the token into a chat or a command line). For Hermes, put"
-        say "ACCESSION_TOKEN into its ~/.hermes/.env and merge this block into its ~/.hermes/config.yaml:"
+        say "SLIPCASE_TOKEN into its ~/.hermes/.env and merge this block into its ~/.hermes/config.yaml:"
     fi
     if [ -n "$_snip" ]; then say ""; printf '%s\n' "$_snip"; else say "  (the block is in Settings -> Agents -> $AGENT_NAME -> Connect it)"; fi
     say ""
@@ -4884,7 +4884,7 @@ cmd_agent_add() {
 cmd_agent_list() {
     [ $# -eq 0 ] || die "'agent list' takes no options (got: $*)." "$HELPER agent list"
     need_running
-    _tl="$(admin tokens list 2>/dev/null)" || die "could not read the agents from Accession." "$HELPER doctor"
+    _tl="$(admin tokens list 2>/dev/null)" || die "could not read the agents from Slipcase." "$HELPER doctor"
     case "$(mcp_state)" in
         on) say "MCP (how agents connect): on" ;;
         off) say "MCP (how agents connect): off (turned on by: $HELPER agent add, or in Settings)" ;;
@@ -4944,10 +4944,10 @@ cmd_agent_check() {
         isolation_check "$AGENT_USER" || _bad=1
         printf '%s' "$ISO_REPORT"
         # shellcheck disable=SC2016  # $HOME of the agent's account
-        AGENT_TOKEN_FILE="$(as_agent "$AGENT_USER" sh -c 'printf "%s\n" "$HOME/.config/accession/token"' 2>/dev/null || true)"
+        AGENT_TOKEN_FILE="$(as_agent "$AGENT_USER" sh -c 'printf "%s\n" "$HOME/.config/slipcase/token"' 2>/dev/null || true)"
     elif [ -f "$DIR/agents/$AGENT_NAME.env" ]; then
         AGENT_TOKEN_FILE="$DIR/agents/$AGENT_NAME.env"
-        [ -n "$AGENT_URL" ] || AGENT_URL="$(sed -n 's/^ACCESSION_URL=//p' "$AGENT_TOKEN_FILE" | tail -n 1)"
+        [ -n "$AGENT_URL" ] || AGENT_URL="$(sed -n 's/^SLIPCASE_URL=//p' "$AGENT_TOKEN_FILE" | tail -n 1)"
     else
         say "  skip  connection: this helper did not hand over its token (an agent made in Settings -> Agents, or an agent add that did not finish); to hand over a new one: $HELPER agent rotate $AGENT_NAME"
         [ "$_bad" = 0 ]
@@ -4980,7 +4980,7 @@ cmd_agent_rotate() {
     open_tty
     need_running
     [ -n "$(token_line "$AGENT_NAME")" ] || die "there is no agent named $AGENT_NAME." "$HELPER agent list"
-    SRC="$(mktemp -d "${TMPDIR:-/tmp}/accession-agent.XXXXXX")"
+    SRC="$(mktemp -d "${TMPDIR:-/tmp}/slipcase-agent.XXXXXX")"
     set_traps
     AGENT_HERMES=auto
     [ "$(rec_get "$AGENT_NAME" HERMES)" = yes ] && AGENT_HERMES=yes
@@ -4991,12 +4991,12 @@ cmd_agent_rotate() {
     else
         detect_addresses
         print_addresses >/dev/null
-        [ -n "$AGENT_URL" ] || AGENT_URL="$(sed -n 's/^ACCESSION_URL=//p' "$DIR/agents/$AGENT_NAME.env" 2>/dev/null | tail -n 1)"
+        [ -n "$AGENT_URL" ] || AGENT_URL="$(sed -n 's/^SLIPCASE_URL=//p' "$DIR/agents/$AGENT_NAME.env" 2>/dev/null | tail -n 1)"
         AGENT_URL="${AGENT_URL:-$BEST_URL}"
     fi
     AGENT_TOKEN="$(admin tokens rotate "$AGENT_NAME" --token-only 2>"$SRC/rotate.err")" \
         || die "the server did not rotate the token: $(tail -n 1 "$SRC/rotate.err" | sed 's/^error: //')" "$HELPER agent list"
-    case "$AGENT_TOKEN" in acc_*) ;; *) die "the server answered without a token." "$HELPER agent rotate $AGENT_NAME" ;; esac
+    case "$AGENT_TOKEN" in slp_*) ;; *) die "the server answered without a token." "$HELPER agent rotate $AGENT_NAME" ;; esac
     say "agent:$AGENT_NAME has a new secret; the old one no longer works."
     if ! agent_deliver "$AGENT_NAME"; then
         AGENT_TOKEN=""
@@ -5011,7 +5011,7 @@ cmd_agent_rotate() {
     fi
     agent_verify "$(mcp_state)"
     step "$VERIFY_TEXT"
-    [ -n "$AGENT_HERMES_ENV" ] && say "Restart Hermes so it reads the new ACCESSION_TOKEN."
+    [ -n "$AGENT_HERMES_ENV" ] && say "Restart Hermes so it reads the new SLIPCASE_TOKEN."
     [ "$VERIFY_OK" = 1 ] || die "the connection check failed (above)." "$HELPER agent check $AGENT_NAME"
 }
 
@@ -5045,15 +5045,15 @@ cmd_agent_access() {
     rec_set "$AGENT_NAME" ACCESS "$_access"
     AGENT_USER="$(rec_get "$AGENT_NAME" ACCOUNT)"
     AGENT_URL="$(rec_get "$AGENT_NAME" URL)"
-    [ -n "$AGENT_URL" ] || AGENT_URL="$(sed -n 's/^ACCESSION_URL=//p' "$DIR/agents/$AGENT_NAME.env" 2>/dev/null | tail -n 1)"
+    [ -n "$AGENT_URL" ] || AGENT_URL="$(sed -n 's/^SLIPCASE_URL=//p' "$DIR/agents/$AGENT_NAME.env" 2>/dev/null | tail -n 1)"
     AGENT_URL="${AGENT_URL:-http://127.0.0.1:$HTTP_PORT}"
     _snip="$(agent_snippet "$AGENT_NAME" || true)"
     say ""
     if [ "$(rec_get "$AGENT_NAME" HERMES)" = yes ]; then
-        say "The tools it may call changed: replace the accession entry under mcp_servers in"
+        say "The tools it may call changed: replace the slipcase entry under mcp_servers in"
         say "~$AGENT_USER/.hermes/config.yaml with this block, then restart Hermes so it loads the new list."
     else
-        say "The tools it may call changed: replace the accession entry in the agent's MCP config with"
+        say "The tools it may call changed: replace the slipcase entry in the agent's MCP config with"
         say "this block (tools.include), then restart the agent runtime so it loads the new list."
     fi
     if [ -n "$_snip" ]; then say ""; printf '%s\n' "$_snip"; else say "  (the block is in Settings -> Agents -> $AGENT_NAME -> Connect it)"; fi
@@ -5064,16 +5064,16 @@ cmd_agent_access() {
 # shellcheck disable=SC2016  # a script for another shell: it expands there
 AGENT_PURGE_SCRIPT='cd "$HOME" || exit 1
 PATH="$HOME/.local/bin:$HOME/.cargo/bin:$PATH"
-rm -f "$HOME/.config/accession/token" "$HOME/.config/accession/env" && echo "removed $HOME/.config/accession/token"
+rm -f "$HOME/.config/slipcase/token" "$HOME/.config/slipcase/env" && echo "removed $HOME/.config/slipcase/token"
 if [ "$3" = yes ] && [ -f "$HOME/.hermes/.env" ]; then
-    grep -v "^ACCESSION_TOKEN=" "$HOME/.hermes/.env" >"$HOME/.hermes/.env.new" || true
-    chmod 600 "$HOME/.hermes/.env.new" && mv -f "$HOME/.hermes/.env.new" "$HOME/.hermes/.env" && echo "removed ACCESSION_TOKEN from $HOME/.hermes/.env"
+    grep -v "^SLIPCASE_TOKEN=" "$HOME/.hermes/.env" >"$HOME/.hermes/.env.new" || true
+    chmod 600 "$HOME/.hermes/.env.new" && mv -f "$HOME/.hermes/.env.new" "$HOME/.hermes/.env" && echo "removed SLIPCASE_TOKEN from $HOME/.hermes/.env"
 fi
-case "$1" in */accession) rm -rf "$1" && echo "removed $1" ;; esac
+case "$1" in */slipcase) rm -rf "$1" && echo "removed $1" ;; esac
 case "$2" in
-    uv) uv tool uninstall accessionctl >/dev/null 2>&1 && echo "removed accessionctl (uv)" ;;
-    pipx) pipx uninstall accessionctl >/dev/null 2>&1 && echo "removed accessionctl (pipx)" ;;
-    venv) rm -rf "$HOME/.local/share/accession/venv" && rm -f "$HOME/.local/bin/accessionctl" && echo "removed accessionctl" ;;
+    uv) uv tool uninstall slipcasectl >/dev/null 2>&1 && echo "removed slipcasectl (uv)" ;;
+    pipx) pipx uninstall slipcasectl >/dev/null 2>&1 && echo "removed slipcasectl (pipx)" ;;
+    venv) rm -rf "$HOME/.local/share/slipcase/venv" && rm -f "$HOME/.local/bin/slipcasectl" && echo "removed slipcasectl" ;;
 esac
 exit 0'
 
@@ -5103,7 +5103,7 @@ cmd_agent_remove() {
         typed "Type the agent's name ($AGENT_NAME) to revoke it:" "$AGENT_NAME" \
             || die "nothing was changed (the name did not match)." "$HELPER agent remove $AGENT_NAME"
     fi
-    _out="$(admin tokens revoke "$AGENT_NAME" --reason "accession agent remove" 2>&1)" \
+    _out="$(admin tokens revoke "$AGENT_NAME" --reason "slipcase agent remove" 2>&1)" \
         || die "the server did not revoke the token: $(printf '%s\n' "$_out" | tail -n 1)" "$HELPER agent list"
     say "Revoked agent:$AGENT_NAME."
     rm -f "$DIR/agents/$AGENT_NAME.env"
@@ -5112,18 +5112,18 @@ cmd_agent_remove() {
             need_sudo "$_acct"
             _skill="$(rec_get "$AGENT_NAME" SKILL)"
             _how="$(rec_get "$AGENT_NAME" CLI | awk '{print $1}')"
-            as_agent "$_acct" sh -c "$AGENT_PURGE_SCRIPT" accession-purge "$_skill" "$_how" "$(rec_get "$AGENT_NAME" HERMES)" 2>/dev/null \
+            as_agent "$_acct" sh -c "$AGENT_PURGE_SCRIPT" slipcase-purge "$_skill" "$_how" "$(rec_get "$AGENT_NAME" HERMES)" 2>/dev/null \
                 | sed 's/^/  - /'
         else
             say "$_acct's files were left alone; the token in them no longer works. To delete them too,"
-            say "use --purge next time, or as $_acct remove ~/.config/accession, the ACCESSION_TOKEN line"
-            say "in ~/.hermes/.env, ~/.hermes/skills/accession and accessionctl."
+            say "use --purge next time, or as $_acct remove ~/.config/slipcase, the SLIPCASE_TOKEN line"
+            say "in ~/.hermes/.env, ~/.hermes/skills/slipcase and slipcasectl."
         fi
     fi
     rm -f "$(agent_rec "$AGENT_NAME")"
     if [ -z "$(admin tokens list 2>/dev/null | awk '$3 ~ /^agent:/ && $4 != "REVOKED"')" ] && [ "$(mcp_state)" = on ]; then
         say "No agents are left, but MCP is still on. Turn it off in Settings -> Let agents connect over MCP,"
-        say "or: $(dc_shown) exec accession accession-admin mcp off"
+        say "or: $(dc_shown) exec slipcase slipcase-admin mcp off"
     fi
     return 0
 }
@@ -5156,20 +5156,20 @@ while [ -h "$SELF" ] && [ "$_n" -lt 20 ]; do
     _n=$((_n + 1))
 done
 AS_HELPER=0
-if is_our_script "$SELF" && [ "$(basename "$SELF")" = accession ]; then
+if is_our_script "$SELF" && [ "$(basename "$SELF")" = slipcase ]; then
     # The helper manages the install it sits in, decided from where it is, never from
-    # ACCESSION_DIR or ~/accession (those are the installer's); --dir PATH before the command
+    # SLIPCASE_DIR or ~/slipcase (those are the installer's); --dir PATH before the command
     # points it at another.
     AS_HELPER=1
     DIR="$(cd "$(dirname "$SELF")" && pwd)"
     case "${1:-}" in
-        --dir) [ $# -ge 2 ] || die "--dir needs a path." "$SELF_SHOWN --dir ~/accession status"; DIR="$2"; shift 2 ;;
+        --dir) [ $# -ge 2 ] || die "--dir needs a path." "$SELF_SHOWN --dir ~/slipcase status"; DIR="$2"; shift 2 ;;
         --dir=*) DIR="${1#*=}"; shift ;;
     esac
     case "$DIR" in /*) ;; *) DIR="$(pwd)/$DIR" ;; esac
 else
-    [ -n "${HOME:-}" ] || die "HOME is not set, so there is no default install directory." "sh install.sh --dir /path/to/accession"
-    DIR="${ACCESSION_DIR:-$HOME/accession}"
+    [ -n "${HOME:-}" ] || die "HOME is not set, so there is no default install directory." "sh install.sh --dir /path/to/slipcase"
+    DIR="${SLIPCASE_DIR:-$HOME/slipcase}"
 fi
 set_helper
 
@@ -5188,7 +5188,7 @@ case "$_cmd" in
     status | setup-link | rollback | restore | backup | logs | start | stop | restart | https | hosts | doctor | uninstall | agent | accept-engine)
         shift
         [ "$AS_HELPER" = 1 ] || die "the installer takes only installer options (and update); $_cmd is the helper's command, so nothing was done." \
-            "<install directory>/accession $_cmd" "The helper sits in the install's directory (~/accession/accession by default) and manages that install."
+            "<install directory>/slipcase $_cmd" "The helper sits in the install's directory (~/slipcase/slipcase by default) and manages that install."
         CMD_NAME="$_cmd"
         case "$_cmd" in
             status | setup-link | backup | start | stop | restart | doctor | accept-engine)
@@ -5206,7 +5206,7 @@ case "$_cmd" in
             die "$(tilde "$DIR") was not made by this installer (it has no install record, $RECORD_NAME), so the helper does nothing there." \
                 "" "To move it to an install made by the installer: docs/deployment.md §2 step 0a."
         else
-            die "no Accession install found in $(tilde "$DIR")." "$INSTALL_CMD" "(or run the helper that sits in the install directory)"
+            die "no Slipcase install found in $(tilde "$DIR")." "$INSTALL_CMD" "(or run the helper that sits in the install directory)"
         fi
         # Commands that change the install take its lock, check that nothing else uses it, and
         # wait for an unfinished operation. Reading commands do none of that.
@@ -5273,4 +5273,4 @@ case "$_cmd" in
 esac
 }
 
-accession_main "$@"
+slipcase_main "$@"

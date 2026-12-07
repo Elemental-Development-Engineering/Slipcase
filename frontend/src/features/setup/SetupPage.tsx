@@ -78,7 +78,7 @@ export function setupLinkHash(hash: string): string {
 
 const CODE_HINT = (
   <>
-    Your installer printed it. Or run <code>./accession setup-link</code> in the install folder, or look for SETUP CODE in the container
+    Your installer printed it. Or run <code>./slipcase setup-link</code> in the install folder, or look for SETUP CODE in the container
     log.
   </>
 );
@@ -219,7 +219,7 @@ export function SetupPage() {
         setStep("form");
         setErrors({
           setup_code:
-            "That setup code is not right. A new code is made at every restart, so use the newest one from the installer, ./accession setup-link or the container log.",
+            "That setup code is not right. A new code is made at every restart, so use the newest one from the installer, ./slipcase setup-link or the container log.",
         });
       } else if (e.code === "SETUP_ALREADY_COMPLETE") {
         setAlreadyDone(true);
@@ -256,7 +256,7 @@ export function SetupPage() {
   ) : brokenLink ? (
     <>
       The code from your setup link looks incomplete. Check it against the code your installer printed (or run{" "}
-      <code>./accession setup-link</code> in the install folder) and correct it here.
+      <code>./slipcase setup-link</code> in the install folder) and correct it here.
     </>
   ) : (
     CODE_HINT
@@ -285,7 +285,7 @@ export function SetupPage() {
     <main className="mx-auto flex min-h-dvh max-w-md flex-col justify-center gap-6 px-4 py-8">
       {step !== "done" && (
         <header>
-          <h1 className="font-serif text-3xl">Welcome to Accession</h1>
+          <h1 className="font-serif text-3xl">Welcome to Slipcase</h1>
           <p className="mt-1 text-sm text-muted-foreground">Create the first account. It becomes the administrator.</p>
         </header>
       )}
@@ -388,8 +388,8 @@ export function SetupPage() {
               entered address is wrong, other devices may not reach the app until it is fixed.
             </p>
             <p className="mt-1">
-              To fix it later, open Accession at this server&apos;s IP address (that always works) and change it in Settings → Address. Or,
-              in the install folder, run <code className="break-all">docker compose exec accession accession-admin set-base-url</code>{" "}
+              To fix it later, open Slipcase at this server&apos;s IP address (that always works) and change it in Settings → Address. Or,
+              in the install folder, run <code className="break-all">docker compose exec slipcase slipcase-admin set-base-url</code>{" "}
               followed by the right address.
             </p>
           </Alert>
@@ -434,7 +434,7 @@ export function SetupPage() {
               </>
             ) : (
               // The claim ends the first-run any-address exemption (security.md §5): only these work until a name is added.
-              "No base URL yet. Accession now answers at localhost and at local network addresses made of numbers, such as 192.168.1.20; " +
+              "No base URL yet. Slipcase now answers at localhost and at local network addresses made of numbers, such as 192.168.1.20; " +
               "an administrator's first sign-in at such an address sets the base URL. To use a name such as nas.local, add it under Settings → Other addresses."
             )}
           </p>

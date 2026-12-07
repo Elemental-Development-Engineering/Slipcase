@@ -28,12 +28,12 @@ Recovery notes:
 * **Before the upgrade** the app takes a pre-migration snapshot automatically when
   ``AUTO_MIGRATE=true`` and the database is not empty
   (``$BACKUP_DIR/pre-migration-db004_metadata_images-<UTC stamp>.sqlite3``, or
-  ``$DATA_DIR/backups``). ``accession-admin migrate`` does the same.
+  ``$DATA_DIR/backups``). ``slipcase-admin migrate`` does the same.
 * **The upgrade failed**: nothing was committed; the database is still at
   ``db004_metadata_images``. Fix the cause (the log names the failing statement) and restart, or
   keep running the previous image.
 * **The upgrade succeeded but the release must be rolled back**: stop the container, restore the
-  pre-migration snapshot with ``accession-admin restore-snapshot --force <file>`` and start the
+  pre-migration snapshot with ``slipcase-admin restore-snapshot --force <file>`` and start the
   previous image. Activity sessions recorded after the upgrade are lost; there is no
   down-migration.
 

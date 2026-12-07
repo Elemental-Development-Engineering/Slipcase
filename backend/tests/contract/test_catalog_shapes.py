@@ -13,8 +13,8 @@ import pytest
 from fastapi.testclient import TestClient
 from pydantic import BaseModel
 
-from accession.db.session import Database
-from accession.schemas.catalog import (
+from slipcase.db.session import Database
+from slipcase.schemas.catalog import (
     CatalogEntryResponse,
     HoldingResponse,
     HoldingView,
@@ -30,7 +30,7 @@ from tests.conftest import SeededUser, SetActor
 DRY_RUN_ONLY = {"dry_run", "requires_review", "review"}
 
 #: M2 response keys the M1 views do not emit yet (api-contract §8.11 "M1 shape changes").
-#: Wave 2 wires each one into ``accession.services.catalog.views`` and deletes its entry; the
+#: Wave 2 wires each one into ``slipcase.services.catalog.views`` and deletes its entry; the
 #: list must be empty before M2 closes (``test_pending_m2_keys_are_tracked`` guards it).
 PENDING_M2_KEYS: dict[str, frozenset[str]] = {}
 
@@ -156,7 +156,7 @@ def test_openapi_documents_the_catalog_routes(client: TestClient, entry: dict[st
 
 def test_pending_m2_keys_are_tracked() -> None:
     """Every pending key is a real field of its model (a stale entry fails here)."""
-    import accession.schemas.catalog as catalog
+    import slipcase.schemas.catalog as catalog
 
     for name, keys in PENDING_M2_KEYS.items():
         model = getattr(catalog, name)

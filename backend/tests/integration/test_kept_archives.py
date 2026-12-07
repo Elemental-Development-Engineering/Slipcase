@@ -1,6 +1,6 @@
 """Kept archives: backups that retention never prunes (the installer's rollback points).
 
-``accession-admin backup --keep KIND`` writes an archive named ``…-kept-KIND.zip``, which
+``slipcase-admin backup --keep KIND`` writes an archive named ``…-kept-KIND.zip``, which
 retention never counts or deletes, and prunes nothing itself; ``--mark-kept ARCHIVE --keep KIND``
 turns an existing archive of this instance into one; ``--list-kept`` lists them. Only a person
 removes a kept archive. Two instances sharing one backup directory keep their own.
@@ -18,12 +18,12 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from accession.admin.cli import main as admin_main
-from accession.config import Settings
-from accession.db.session import Database
-from accession.domain.clock import utc_now
-from accession.services.portability import archive as archive_mod
-from accession.services.portability.archive import (
+from slipcase.admin.cli import main as admin_main
+from slipcase.config import Settings
+from slipcase.db.session import Database
+from slipcase.domain.clock import utc_now
+from slipcase.services.portability import archive as archive_mod
+from slipcase.services.portability.archive import (
     ArchiveError,
     create_backup,
     instance_id,
@@ -31,7 +31,7 @@ from accession.services.portability.archive import (
     list_kept,
     mark_kept,
 )
-from accession.services.portability.gate import MaintenanceGate
+from slipcase.services.portability.gate import MaintenanceGate
 from tests.conftest import SeededUser, SetActor
 from tests.portability_support import RichCatalog, build_rich_catalog
 
@@ -113,11 +113,11 @@ def test_marking_refuses_what_is_not_this_instances_archive(
 ) -> None:
     dest = settings.backup_destination()
     mine = _backup(settings, retention=100)
-    with pytest.raises(ArchiveError, match="another Accession instance"):
+    with pytest.raises(ArchiveError, match="another Slipcase instance"):
         mark_kept(dest, mine.name, "pre-update", instance="another-instance-0001")
     with pytest.raises(ArchiveError, match="does not exist"):
         mark_kept(
-            dest, "accession-backup-20200101T000000Z-deadbeef.zip", "pre-update", instance=None
+            dest, "slipcase-backup-20200101T000000Z-deadbeef.zip", "pre-update", instance=None
         )
     (dest / "notes.zip").write_bytes(b"x")
     with pytest.raises(ArchiveError, match="not an archive name"):
@@ -125,7 +125,7 @@ def test_marking_refuses_what_is_not_this_instances_archive(
     with pytest.raises(ArchiveError, match="kind"):
         mark_kept(dest, mine.name, "Pre Update", instance=None)
     # A look-alike whose manifest names another archive id is not marked.
-    fake = dest / "accession-backup-20200101T000000Z-0badf00d.zip"
+    fake = dest / "slipcase-backup-20200101T000000Z-0badf00d.zip"
     with zipfile.ZipFile(mine.path) as src, zipfile.ZipFile(fake, "w") as dst:
         for member in src.namelist():
             dst.writestr(member, src.read(member))
@@ -137,7 +137,7 @@ def test_marking_refuses_what_is_not_this_instances_archive(
 def test_two_instances_sharing_a_directory_each_keep_their_own(
     rich: RichCatalog, settings: Settings, tmp_path: Path
 ) -> None:
-    from accession.services.portability.restore import restore_archive
+    from slipcase.services.portability.restore import restore_archive
     from tests.factory import make_settings
 
     shared = settings.backup_destination()
@@ -152,7 +152,7 @@ def test_two_instances_sharing_a_directory_each_keep_their_own(
     # Each instance's listing says which are its own.
     ours = {k.name for k in list_kept(shared, instance=instance_id(settings.data_dir)) if k.ours}
     assert ours == {live_kept.name}
-    with pytest.raises(ArchiveError, match="another Accession instance"):
+    with pytest.raises(ArchiveError, match="another Slipcase instance"):
         mark_kept(shared, other_kept.name, "pre-update", instance=instance_id(settings.data_dir))
 
 
@@ -210,7 +210,7 @@ def test_cli_keep_mark_and_list(
     code, _, err = _cli(monkeypatch, settings, capsys, "--keep", "No Good")
     assert code != 0
     code, _, err = _cli(
-        monkeypatch, settings, capsys, "--mark-kept", "accession-backup-x.zip", "--keep", "a"
+        monkeypatch, settings, capsys, "--mark-kept", "slipcase-backup-x.zip", "--keep", "a"
     )
     assert code != 0 and "not an archive name" in err
 
@@ -354,7 +354,7 @@ def test_restore_of_a_kept_archive_next_to_a_held_catalog_lock_exits_75(
 ) -> None:
     """The installer's guarded restore tells "catalog in use" apart by exit status 75: nothing on
     the kept-archive path may turn it into 1. Keeping and listing take no lock."""
-    from accession.catalog_lock import EXIT_CATALOG_IN_USE, in_use_message
+    from slipcase.catalog_lock import EXIT_CATALOG_IN_USE, in_use_message
     from tests.unit.test_catalog_lock import held_by_other_process
 
     settings.backup_dir.mkdir(exist_ok=True)

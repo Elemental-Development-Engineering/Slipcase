@@ -8,7 +8,7 @@ amd64 reference host `garage-agent` (V-17).
 `owned`, `owned_formats_only`, `missing=` or any other `w.id IN (SELECT ...)` set made SQLite loop over the set (about
 13,000 owned Works) and probe the FTS table once per id: 450-535 ms for a common word, twice per request (page and
 count). The same query without the set ran in 0.5 ms. The set conditions are now filters on the rows the FTS match returns
-(a unary `+`, `compile_search` in `backend/accession/services/search.py`): 16 ms for the query alone, 35-40 ms for the whole
+(a unary `+`, `compile_search` in `backend/slipcase/services/search.py`): 16 ms for the query alone, 35-40 ms for the whole
 request. `test_search_performance.py` asserts the plan shape (the FTS match drives the join) and takes the median of five
 runs per request, so it is robust against a busy machine. The seed does not run `ANALYZE` because the app never does; the
 query plans measured are the ones a real install gets.
@@ -26,7 +26,7 @@ made no consistent difference and was reverted; capping request threads at `REQU
 write latency at this load either, but keeps the pool bounded. At household pace (readers pause about 100 ms, as people do)
 none of this appears: write p95 about 70 ms, no errors. Nothing in a 1-10 person household should reach this load.
 
-**Container.** The container figure uses the existing `accession:dev` image (arm64, built from revision `880eaf6`, the
+**Container.** The container figure uses the existing `slipcase:dev` image (arm64, built from revision `880eaf6`, the
 M7 close; it was not rebuilt for this run). `make perf PERF_IMAGE=<image>` repeats it for any image.
 
 **Not measured here.** Provider round trips (providers are off), image upload and variant generation, and AI intake: each is

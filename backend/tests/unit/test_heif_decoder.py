@@ -1,7 +1,7 @@
 """The HEIC decoder is the decode-only ``pi-heif`` build (ADR-0007; M4 R1-10).
 
 ``pillow-heif`` bundles the GPL-2.0 ``libx265`` HEVC encoder; ``pi-heif`` ships only the LGPL
-``libheif`` + ``libde265`` decoder, which is all Accession needs (HEIC masters become JPEG/PNG).
+``libheif`` + ``libde265`` decoder, which is all Slipcase needs (HEIC masters become JPEG/PNG).
 """
 
 from __future__ import annotations
@@ -12,7 +12,7 @@ import io
 import pi_heif
 from PIL import Image
 
-from accession.images import codec
+from slipcase.images import codec
 from tests import image_fixtures as fx
 
 

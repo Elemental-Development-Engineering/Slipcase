@@ -1,4 +1,4 @@
-# Accession — Domain model (M0-02)
+# Slipcase — Domain model (M0-02)
 
 Status: accepted 2026-11-07 (M1) and extended through M8. Sources: spec §4, plan §5, brief D3–D12 and D21–D27.
 The Alembic migrations are the source of truth for the schema; when one lands, keep this document
@@ -152,7 +152,7 @@ Logout deletes the row. Expired rows are purged at startup and once a day. Index
 | Column | Type | N | Constraints / notes |
 |---|---|---|---|
 | id | TEXT PK | | UUID; this is the `actor_id` for agent actors |
-| public_id | TEXT | | `UNIQUE`; 12 characters `[a-z0-9]`. The token is `acc_<public_id>_<secret>`, 60 characters in total. |
+| public_id | TEXT | | `UNIQUE`; 12 characters `[a-z0-9]`. The token is `slp_<public_id>_<secret>`, 60 characters in total. |
 | secret_sha256 | TEXT | | hex SHA-256 of the 43-character secret; compared in constant time |
 | name | TEXT | | `^[a-z0-9][a-z0-9_-]{0,39}$`; partial `UNIQUE (name) WHERE revoked_at IS NULL`; label `agent:<name>` |
 | description | TEXT | N | ≤500 |
@@ -443,14 +443,14 @@ Append-only: the service never updates or deletes rows, and the triggers `audit_
 
 **`metadata_candidates`** (DB-004): `id` PK, `source_kind`, `provider` (e.g. `openlibrary`, `tmdb`, `google_books`, `ai:<adapter>`), `provider_item_id` N, `candidate_kind`, `lookup_scheme` N, `lookup_value` N, `matched_work_id` N FK→works, `matched_release_id` N FK→releases, `suggested` JSON (`{field: {value, evidence, confidence}}`), `confidence_category`, `provenance` JSON (`retrieved_at`, `source_url`, `payload_sha256`, plus the model, prompt and schema versions for AI candidates, which is why DB-007 is expected to be a no-op), `provider_cache_key` N, `status` default `OPEN`, `job_id` N FK→jobs, `expires_at`, `decided_at` N, `decided_by_actor` N, `created_by_actor` (the initiating actor, also for job-produced rows). CHECKs: `lookup_scheme` (input-scheme enum) and `lookup_value` are set together; `decided_at` and `decided_by_actor` are set together, exactly when `status` is `ACCEPTED` or `DECLINED` (`EXPIRED` is set by the server, not decided); `source_kind = 'AI'` exactly when `provider` is `ai:<adapter>`. `suggested` and `provenance` are JSON objects; `suggested` keys are dotted target fields (`work.title`, `release.publisher_or_studio`, …; api-contract §11.1). Indexes: `(lookup_scheme, lookup_value)`, `(status, expires_at)`, `(matched_work_id)`, `(job_id)`. Candidates are observations, never canonical data.
 
-**`provider_cache`** (DB-004): PK `(provider, cache_key)` (e.g. `('openlibrary','isbn:9780000000019')`); `outcome`; `http_status` N; `payload` JSON N (sanitised, ≤256 KiB); `payload_sha256` N; `attribution` N; `fetched_at`; `expires_at` (index); `created_at`/`updated_at` (rows are upserted). `CHECK ((payload IS NULL) = (payload_sha256 IS NULL))`; `outcome` `NOT_FOUND`/`ERROR` rows are the negative cache (shorter TTLs, `accession.providers.cache`). Per-provider throttle state is held in memory (single process, D11).
+**`provider_cache`** (DB-004): PK `(provider, cache_key)` (e.g. `('openlibrary','isbn:9780000000019')`); `outcome`; `http_status` N; `payload` JSON N (sanitised, ≤256 KiB); `payload_sha256` N; `attribution` N; `fetched_at`; `expires_at` (index); `created_at`/`updated_at` (rows are upserted). `CHECK ((payload IS NULL) = (payload_sha256 IS NULL))`; `outcome` `NOT_FOUND`/`ERROR` rows are the negative cache (shorter TTLs, `slipcase.providers.cache`). Per-provider throttle state is held in memory (single process, D11).
 
-**`jobs`** (DB-004; plan §3.4/§10.3): `id` PK, `type`, `state` default `PENDING`, `payload` JSON (no secrets), `actor_kind`, `actor_id`, `actor_label` (the initiating actor; jobs never escalate), `attempts` default 0, `max_attempts` default 5, `run_after`, `lease_expires_at` N, `claimed_at` N, `last_error` N (≤2000, redacted), `result` JSON N, `dedupe_key` N, `completed_at` N. `CHECK (state <> 'RUNNING' OR lease_expires_at IS NOT NULL)`, `CHECK (attempts <= max_attempts)`, partial `UNIQUE (type, dedupe_key) WHERE dedupe_key IS NOT NULL AND state IN ('PENDING','RUNNING')`, index `(state, run_after)`. `payload` and `result` are JSON objects; `max_attempts` is 1–100; `dedupe_key` ≤200; `created_at`/`updated_at`. `attempts` counts claims (it is incremented when a worker leases the job, so a crash mid-run still uses up an attempt). Semantics in `accession.jobs` and api-contract §11.5.
+**`jobs`** (DB-004; plan §3.4/§10.3): `id` PK, `type`, `state` default `PENDING`, `payload` JSON (no secrets), `actor_kind`, `actor_id`, `actor_label` (the initiating actor; jobs never escalate), `attempts` default 0, `max_attempts` default 5, `run_after`, `lease_expires_at` N, `claimed_at` N, `last_error` N (≤2000, redacted), `result` JSON N, `dedupe_key` N, `completed_at` N. `CHECK (state <> 'RUNNING' OR lease_expires_at IS NOT NULL)`, `CHECK (attempts <= max_attempts)`, partial `UNIQUE (type, dedupe_key) WHERE dedupe_key IS NOT NULL AND state IN ('PENDING','RUNNING')`, index `(state, run_after)`. `payload` and `result` are JSON objects; `max_attempts` is 1–100; `dedupe_key` ≤200; `created_at`/`updated_at`. `attempts` counts claims (it is incremented when a worker leases the job, so a crash mid-run still uses up an attempt). Semantics in `slipcase.jobs` and api-contract §11.5.
 
 **`search_docs`** + **`search_index`** (DB-001; D10)
 - `search_docs(doc_rowid INTEGER PRIMARY KEY, work_id TEXT NOT NULL UNIQUE FK→works)` gives each Work a rowid that VACUUM cannot change.
 - `CREATE VIRTUAL TABLE search_index USING fts5(title, creators, series, releases, identifiers, tokenize = 'unicode61 remove_diacritics 2', prefix = '2 3')`, where `rowid = search_docs.doc_rowid`. There is one document per Work. In DB-001 it indexes the title and release names; DB-002 adds creators, series and identifiers (the normalised values, the derived ISBN-10 for 978 ISBNs and the GTIN-14 `match_key` of barcodes) and triggers a rebuild. Formats, locations and providers are structured search filters, not document text.
-- The service rewrites a Work's document inside the same write transaction (no SQL triggers). `accession-admin reindex` rebuilds the index from canonical rows. **Activity data is never indexed.**
+- The service rewrites a Work's document inside the same write transaction (no SQL triggers). `slipcase-admin reindex` rebuilds the index from canonical rows. **Activity data is never indexed.**
 
 **`alembic_version`**: Alembic's revision table. `/readyz` reports not-ready unless it is at head (D12).
 
@@ -497,7 +497,7 @@ Enforcement: **SQL** = CHECK, UNIQUE, FK or trigger; **S** = domain service, che
 
 ## 6. Identifier canonicalisation (summary; full rules in plan §5.3)
 
-Implemented by `accession.domain.identifiers.classify()` (input classification → `input_scheme`) and `ClassifiedIdentifier.canonical()` (stored `scheme` / `normalized_value`). For valid GTIN-family/ISBN codes, `ClassifiedIdentifier.match_keys[0]` (the zero-padded GTIN-14) is stored as `identifiers.match_key` and drives local barcode lookups (lookup rule below).
+Implemented by `slipcase.domain.identifiers.classify()` (input classification → `input_scheme`) and `ClassifiedIdentifier.canonical()` (stored `scheme` / `normalized_value`). For valid GTIN-family/ISBN codes, `ClassifiedIdentifier.match_keys[0]` (the zero-padded GTIN-14) is stored as `identifiers.match_key` and drives local barcode lookups (lookup rule below).
 
 | Input (after trimming spaces/hyphens) | Classified as | Stored `scheme` / `normalized_value` | Notes |
 |---|---|---|---|

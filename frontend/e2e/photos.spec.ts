@@ -106,7 +106,7 @@ test("the admin header and pages fit small phones with no horizontal scroll", as
     await page.keyboard.press("Escape");
     await expect(nav.getByRole("link", { name: "Settings" })).toHaveCount(0);
     expect((await page.getByRole("button", { name: /^Sign out/ }).boundingBox())!.width).toBeGreaterThanOrEqual(44);
-    await expect(page.getByRole("link", { name: "Accession" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Slipcase" })).toBeVisible();
   }
 });
 

@@ -139,7 +139,7 @@ def rss_mb(pid: int) -> float:
 
 
 class Server:
-    """``python -m accession`` on a free port, with its output captured in a log file."""
+    """``python -m slipcase`` on a free port, with its output captured in a log file."""
 
     def __init__(self, data_dir: Path, workdir: Path, name: str) -> None:
         self.data_dir = data_dir
@@ -159,7 +159,7 @@ class Server:
         (workdir / "backups").mkdir(exist_ok=True)
         self.log = self.log_path.open("w")
         self.proc = subprocess.Popen(  # noqa: S603 - fixed argv
-            [sys.executable, "-m", "accession"],
+            [sys.executable, "-m", "slipcase"],
             env=env,
             stdout=self.log,
             stderr=subprocess.STDOUT,
@@ -483,15 +483,15 @@ def bench_jobs(data_dir: Path, n: int) -> dict[str, Any]:
     os.environ["DATA_DIR"] = str(data_dir)
     from sqlalchemy import select, text
 
-    from accession.config import load_settings
-    from accession.db.engine import create_db_engine
-    from accession.db.models import User
-    from accession.db.session import Database
-    from accession.jobs import queue
-    from accession.jobs.handlers import JobRegistry, JobServices
-    from accession.jobs.model import JobType
-    from accession.jobs.worker import JobRunner
-    from accession.security.actor import Actor
+    from slipcase.config import load_settings
+    from slipcase.db.engine import create_db_engine
+    from slipcase.db.models import User
+    from slipcase.db.session import Database
+    from slipcase.jobs import queue
+    from slipcase.jobs.handlers import JobRegistry, JobServices
+    from slipcase.jobs.model import JobType
+    from slipcase.jobs.worker import JobRunner
+    from slipcase.security.actor import Actor
 
     class NoopHandler:
         job_type = JobType.EXPORT_CREATE.value
@@ -708,7 +708,7 @@ def idle_memory(server: Server, seconds: int) -> dict[str, Any]:
 
 def container_memory(image: str, data_dir: Path, seconds: int, workdir: Path) -> dict[str, Any]:
     """Idle memory of the production image (``docker stats``); no network is attached."""
-    name = f"accession-perf-{os.getpid()}"
+    name = f"slipcase-perf-{os.getpid()}"
     shutil.rmtree(workdir / "cdata", ignore_errors=True)
     shutil.copytree(data_dir, workdir / "cdata", symlinks=True)
     (workdir / "cbackups").mkdir(exist_ok=True)
@@ -808,7 +808,7 @@ def render_doc(res: dict[str, Any]) -> str:
         f"- CPU: {h.get('cpu')} ({h['arch']}, {h['cpus']} logical cores)",
         f"- RAM: {h.get('ram_gb')} GB",
         f"- OS: {h['os']}; Python {h['python']}",
-        "- Server: `python -m accession` (one uvicorn worker, SQLite WAL), run natively on the host unless noted",
+        "- Server: `python -m slipcase` (one uvicorn worker, SQLite WAL), run natively on the host unless noted",
         f"- Load average (1 min) at the start of each phase: {', '.join(f'{k} {v["load_start"]}' for k, v in res['phases'].items())}",
         f"- Load average (1 min) at the end of each phase: {', '.join(f'{k} {v["load_end"]}' for k, v in res['phases'].items())} "
         "(the end figures of the sequential and mixed phases include the benchmark's own traffic)",
@@ -924,7 +924,7 @@ def render_doc(res: dict[str, Any]) -> str:
     lines += [
         "## Methodology",
         "",
-        "- `make perf` seeds a throwaway `DATA_DIR` (`scripts/perf/seed.py`), starts the real server (`python -m accession`, the same "
+        "- `make perf` seeds a throwaway `DATA_DIR` (`scripts/perf/seed.py`), starts the real server (`python -m slipcase`, the same "
         "entry point as the image) on a free loopback port, and runs `scripts/perf/bench.py` against it. Nothing touches real data.",
         "- Requests go through the full stack: auth (session cookie, CSRF, Origin), body-limit and host middleware, routing, SQLAlchemy and SQLite.",
         "- Latency is wall-clock time in the client from send to full response body, over loopback; it includes JSON encode/decode in the server and client.",
@@ -1059,7 +1059,7 @@ def main() -> int:
         env_before = os.environ.get("DATA_DIR")
         os.environ["DATA_DIR"] = str(empty_root / "data")
         subprocess.run(
-            [str(Path(sys.executable).parent / "accession-admin"), "migrate"],
+            [str(Path(sys.executable).parent / "slipcase-admin"), "migrate"],
             check=True,
             cwd=BACKEND,
             env=os.environ.copy(),

@@ -2,7 +2,7 @@
 
 "Fixture search and index recovery match the DB": the documents equal a fresh build from the
 canonical rows, every write keeps them current, and a dropped or corrupted index rebuilt with
-``accession-admin reindex`` answers every query exactly as before.
+``slipcase-admin reindex`` answers every query exactly as before.
 """
 
 from __future__ import annotations
@@ -14,11 +14,11 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import text
 
-from accession.admin import cli
-from accession.config import Settings
-from accession.db.session import Database
-from accession.domain.clock import new_id
-from accession.services import search_index
+from slipcase.admin import cli
+from slipcase.config import Settings
+from slipcase.db.session import Database
+from slipcase.domain.clock import new_id
+from slipcase.services import search_index
 from tests.catalog_support import HOLDINGS, RELEASES, SEARCH, WORKS
 from tests.conftest import SeededUser, SetActor
 

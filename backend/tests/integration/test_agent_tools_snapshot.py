@@ -11,7 +11,7 @@ import json
 from pathlib import Path
 from types import ModuleType
 
-from accession.mcp import TOOL_NAMES
+from slipcase.mcp import TOOL_NAMES
 
 ROOT = Path(__file__).resolve().parents[3]
 

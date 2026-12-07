@@ -37,7 +37,7 @@ interface SessionState {
   beep: boolean;
 }
 
-const KEY_PREFIX = "accession.scan.session.v1";
+const KEY_PREFIX = "slipcase.scan.session.v1";
 /** The storage key is scoped by user id: retry bodies and idempotency keys belong to one account. */
 const keyFor = (userId: string): string => `${KEY_PREFIX}.${userId}`;
 const MAX_ITEMS = 50;

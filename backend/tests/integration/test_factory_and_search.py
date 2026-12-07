@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from sqlalchemy import text
 
-from accession.db.session import Database
-from accession.services import search_index
+from slipcase.db.session import Database
+from slipcase.services import search_index
 from tests.factory import (
     CATALOG_TABLES,
     FIXTURE_PASSWORD,

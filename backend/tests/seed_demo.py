@@ -1,6 +1,6 @@
 """``make seed-demo``: load the fictional test catalog into the dev database.
 
-Run from ``backend/`` as ``uv run python -m tests.seed_demo`` after ``accession-admin migrate``.
+Run from ``backend/`` as ``uv run python -m tests.seed_demo`` after ``slipcase-admin migrate``.
 The data is obviously non-production (fictional titles, check-digit-valid but unassigned
 codes, users ``admin_demo``/``editor_demo``). Refuses to touch a database that already has Works.
 
@@ -15,9 +15,9 @@ import sys
 
 from sqlalchemy import text
 
-from accession.config import load_settings
-from accession.db.engine import create_db_engine
-from accession.db.session import Database
+from slipcase.config import load_settings
+from slipcase.db.engine import create_db_engine
+from slipcase.db.session import Database
 from tests.factory import load_catalog_fixture
 
 
@@ -38,7 +38,7 @@ def main() -> int:
         )
         print(
             "seed-demo: the demo users have no password; sign in with your own admin:\n"
-            "  cd backend && uv run accession-admin create-admin --username you "
+            "  cd backend && uv run slipcase-admin create-admin --username you "
             "--display-name You --password-stdin"
         )
         return 0

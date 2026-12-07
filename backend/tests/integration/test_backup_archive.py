@@ -24,17 +24,17 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from sqlalchemy import text
 
-from accession.admin.cli import main as admin_main
-from accession.config import Settings
-from accession.db.migrations import head_revision
-from accession.db.session import Database
-from accession.domain.clock import parse_timestamp, utc_now
-from accession.images.store import ImageStore
-from accession.jobs import JobState
-from accession.security.actor import Role
-from accession.security.auto_tls import ensure_certificate
-from accession.services.portability import archive as archive_mod
-from accession.services.portability.archive import (
+from slipcase.admin.cli import main as admin_main
+from slipcase.config import Settings
+from slipcase.db.migrations import head_revision
+from slipcase.db.session import Database
+from slipcase.domain.clock import parse_timestamp, utc_now
+from slipcase.images.store import ImageStore
+from slipcase.jobs import JobState
+from slipcase.security.actor import Role
+from slipcase.security.auto_tls import ensure_certificate
+from slipcase.services.portability import archive as archive_mod
+from slipcase.services.portability.archive import (
     REDACTED_SECRET,
     ArchiveError,
     create_backup,
@@ -45,8 +45,8 @@ from accession.services.portability.archive import (
     read_manifest,
     verify_archive,
 )
-from accession.services.portability.backups import DISK_FULL_ERROR, schedule_due_backup
-from accession.services.portability.gate import MaintenanceGate
+from slipcase.services.portability.backups import DISK_FULL_ERROR, schedule_due_backup
+from slipcase.services.portability.gate import MaintenanceGate
 from tests.catalog_support import new_entry
 from tests.conftest import SeededUser, SetActor
 from tests.factory import insert_user, make_settings, user_actor
@@ -96,7 +96,7 @@ def test_archive_holds_db_every_referenced_image_manifest_and_export(
     assert archive_mod.NAME_PATTERN.fullmatch(result.name)
     assert result.path.stat().st_mode & 0o777 == 0o600
     manifest = verify_archive(result.path)
-    assert manifest["format"] == "accession-backup" and manifest["format_version"] == 1
+    assert manifest["format"] == "slipcase-backup" and manifest["format_version"] == 1
     assert manifest["schema_revision"] == head_revision() and manifest["app_version"]
     assert manifest["created_at"].endswith("Z") and manifest["trigger"] == "manual"
     assert manifest["counts"]["works"] > 0 and manifest["counts"]["images"] == 2
@@ -231,29 +231,29 @@ def test_retention_prunes_only_old_generations(rich: RichCatalog, settings: Sett
     foreign = {
         "pre-migration-0004-20260101T000000Z.sqlite3": b"snapshot",
         "notes.txt": b"mine",
-        "accession-backup-20200101T000000Z-deadbeef.zip": b"not really a zip",
-        "accession-backup-old.zip": b"other naming",
-        "my-accession-backup-20200101T000000Z-cafebabe.zip": b"prefixed",
+        "slipcase-backup-20200101T000000Z-deadbeef.zip": b"not really a zip",
+        "slipcase-backup-old.zip": b"other naming",
+        "my-slipcase-backup-20200101T000000Z-cafebabe.zip": b"prefixed",
     }
     for name, data in foreign.items():
         (dest / name).write_bytes(data)
-    stale_partial = dest / ".accession-backup-20200101T000000Z-0badf00d.zip.partial-ab12"
+    stale_partial = dest / ".slipcase-backup-20200101T000000Z-0badf00d.zip.partial-ab12"
     stale_partial.write_bytes(b"crashed")
     old = (utc_now() - timedelta(days=3)).timestamp()
     os.utime(stale_partial, (old, old))
-    fresh_partial = dest / ".accession-backup-20990101T000000Z-0badf00d.zip.partial-cd34"
+    fresh_partial = dest / ".slipcase-backup-20990101T000000Z-0badf00d.zip.partial-cd34"
     fresh_partial.write_bytes(b"in progress elsewhere")
 
     result = prune_archives(dest, keep=2, instance=instance_id(settings.data_dir))
     assert set(result.removed) == set(made[:2])
-    assert result.skipped == ("accession-backup-20200101T000000Z-deadbeef.zip",)
+    assert result.skipped == ("slipcase-backup-20200101T000000Z-deadbeef.zip",)
     left = {p.name for p in dest.iterdir()}
     assert left == set(made[2:]) | set(foreign) | {fresh_partial.name}
     # the next backup prunes to the configured retention as its last step
     newest = _backup(settings, retention=2)
     assert newest.pruned == (made[2],)
     assert {a.name for a in list_archives(dest)} == {made[3], newest.name} | {
-        "accession-backup-20200101T000000Z-deadbeef.zip"
+        "slipcase-backup-20200101T000000Z-deadbeef.zip"
     }
     with pytest.raises(ValueError):
         prune_archives(dest, keep=0, instance=instance_id(settings.data_dir))
@@ -317,7 +317,7 @@ def test_an_unreadable_archive_named_file_is_skipped_and_pruning_still_runs(
         for i in range(3)
     ]
     planted = _with_method(
-        dest / made[0], dest / "accession-backup-20200101T000000Z-0badc0de.zip", None, 99
+        dest / made[0], dest / "slipcase-backup-20200101T000000Z-0badc0de.zip", None, 99
     )
     planted_bytes = planted.read_bytes()
 
@@ -837,7 +837,7 @@ def test_doctor_names_the_bad_instance_id_file_and_the_fix(
     admin_main(["doctor"])
     line = next(ln for ln in capsys.readouterr().out.splitlines() if "instance_id" in ln)
     assert line.startswith("[WARN]") and str(path) in line
-    assert "delete it" in line and "no other Accession instance shares" in line
+    assert "delete it" in line and "no other Slipcase instance shares" in line
 
 
 def test_a_backup_waits_out_a_sweeper_probing_its_lock_file(

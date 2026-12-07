@@ -1,4 +1,4 @@
-# Accession — Outage and restart behaviour (M8-08)
+# Slipcase — Outage and restart behaviour (M8-08)
 
 Status: M8, 2026-11-08. Sources: plan §14 M8-08, §3.4 (jobs), §10.3; ADR-0004 (SQLite),
 ADR-0007 (image storage); api-contract §3 (errors), §5 (idempotency).
@@ -56,7 +56,7 @@ that no Holding was created twice.
   `Idempotency-Key`. The CLI exits 8 (server error).
 - **Database locked for longer than 5 s** gives `503 STORAGE_UNAVAILABLE`,
   `details.reason: database_busy`, `Retry-After: 1`, rolled back, nothing stored (it was a bare
-  `500` before M8). It is rare: `accession-admin` or a backup snapshot holding the writer lock
+  `500` before M8). It is rare: `slipcase-admin` or a backup snapshot holding the writer lock
   that long, or a burst of readers starving the writer (`REQUEST_THREADS`, `docs/concurrency.md`).
   Retry with the same `Idempotency-Key`. The backup gate's `503 MAINTENANCE_IN_PROGRESS` has the
   same envelope and a `Retry-After` header (10 s, plus `details.retry_after_seconds`).

@@ -1,6 +1,6 @@
 """The search, Works list, reference-data and agent-guide routes match their §8.25 index entries.
 
-``accession.schemas.registry.M2_ROUTES`` names each route's scope, query and response models; the
+``slipcase.schemas.registry.M2_ROUTES`` names each route's scope, query and response models; the
 app's OpenAPI document (and so ``openapi.json``) must publish exactly those.
 """
 
@@ -11,8 +11,8 @@ from typing import Any
 import pytest
 from fastapi import FastAPI
 
-from accession.schemas.registry import route
-from accession.schemas.search import SearchQuery
+from slipcase.schemas.registry import route
+from slipcase.schemas.search import SearchQuery
 
 ROUTES = [
     ("GET", "/api/v1/search"),

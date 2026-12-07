@@ -4,16 +4,16 @@
 # /api/v1/setup, check /readyz, restart-safety, a backup written to /backups (spec scenario 16),
 # then clean up. Needs only sh, docker and curl.
 #
-#   sh scripts/install_smoke.sh                             # builds accession:smoke
-#   SMOKE_IMAGE=accession:dev sh scripts/install_smoke.sh   # reuse a prebuilt image (no build)
+#   sh scripts/install_smoke.sh                             # builds slipcase:smoke
+#   SMOKE_IMAGE=slipcase:dev sh scripts/install_smoke.sh   # reuse a prebuilt image (no build)
 set -eu
 
 SMOKE_UID="${SMOKE_UID:-4321}"
 SMOKE_PORT="${SMOKE_PORT:-18080}"
 SMOKE_IMAGE="${SMOKE_IMAGE:-}"
-NAME="accession-smoke-$$"
+NAME="slipcase-smoke-$$"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-WORK="$(mktemp -d "${TMPDIR:-/tmp}/accession-smoke.XXXXXX")"
+WORK="$(mktemp -d "${TMPDIR:-/tmp}/slipcase-smoke.XXXXXX")"
 BASE="http://127.0.0.1:${SMOKE_PORT}"
 PASSED=0
 
@@ -42,7 +42,7 @@ command -v docker >/dev/null || fail "docker not found"
 command -v curl >/dev/null || fail "curl not found"
 
 if [ -z "$SMOKE_IMAGE" ]; then
-    SMOKE_IMAGE="accession:smoke"
+    SMOKE_IMAGE="slipcase:smoke"
     log "building $SMOKE_IMAGE"
     docker build -t "$SMOKE_IMAGE" "$ROOT"
 fi
@@ -120,18 +120,18 @@ docker exec "$NAME" test -f /data/db/catalog.sqlite3 \
 # Spec scenario 16: the real image, under this non-default UID with a read-only root, writes a
 # backup archive into /backups. The archive is 0600 and owned by $SMOKE_UID, so it is listed and
 # checked from inside the container, never from the host user.
-log "backup: accession-admin backup, then ls /backups (UID $SMOKE_UID)"
-docker exec "$NAME" accession-admin backup >"$WORK/backup.txt" 2>&1 \
-    || { cat "$WORK/backup.txt" >&2; fail "accession-admin backup failed"; }
+log "backup: slipcase-admin backup, then ls /backups (UID $SMOKE_UID)"
+docker exec "$NAME" slipcase-admin backup >"$WORK/backup.txt" 2>&1 \
+    || { cat "$WORK/backup.txt" >&2; fail "slipcase-admin backup failed"; }
 LISTING="$(docker exec "$NAME" ls -1 /backups)"
-ARCHIVE="$(printf '%s\n' "$LISTING" | grep -E '^accession-backup-.*\.zip$' | head -n 1 || true)"
-[ -n "$ARCHIVE" ] || { printf '%s\n' "$LISTING" >&2; fail "no accession-backup-*.zip in /backups after a backup"; }
+ARCHIVE="$(printf '%s\n' "$LISTING" | grep -E '^slipcase-backup-.*\.zip$' | head -n 1 || true)"
+[ -n "$ARCHIVE" ] || { printf '%s\n' "$LISTING" >&2; fail "no slipcase-backup-*.zip in /backups after a backup"; }
 OWNER="$(docker exec "$NAME" stat -c '%u' "/backups/$ARCHIVE")"
 [ "$OWNER" = "$SMOKE_UID" ] || fail "backup archive is owned by UID $OWNER, expected $SMOKE_UID"
 SIZE="$(docker exec "$NAME" stat -c '%s' "/backups/$ARCHIVE")"
 [ "$SIZE" -gt 0 ] || fail "backup archive $ARCHIVE is empty"
 log "restore --verify-only on $ARCHIVE (changes nothing)"
-docker exec "$NAME" accession-admin restore "/backups/$ARCHIVE" --verify-only >"$WORK/verify.txt" 2>&1 \
+docker exec "$NAME" slipcase-admin restore "/backups/$ARCHIVE" --verify-only >"$WORK/verify.txt" 2>&1 \
     || { cat "$WORK/verify.txt" >&2; fail "the backup archive does not verify"; }
 
 PASSED=1

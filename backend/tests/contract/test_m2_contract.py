@@ -18,20 +18,20 @@ from typing import Any, Union, get_args, get_origin
 import pytest
 from pydantic import BaseModel
 
-from accession.domain.coverage import (
+from slipcase.domain.coverage import (
     CoverageRow,
     content_coverage_label,
     release_coverage_label,
 )
-from accession.domain.identifier_rules import (
+from slipcase.domain.identifier_rules import (
     IdentifierInput as DomainIdentifierInput,
 )
-from accession.domain.identifier_rules import (
+from slipcase.domain.identifier_rules import (
     IdentifierRejected,
     lookup_key,
     prepare_identifier,
 )
-from accession.schemas import (
+from slipcase.schemas import (
     activity,
     agent_tokens,
     ai,
@@ -49,8 +49,8 @@ from accession.schemas import (
     runtime,
     search,
 )
-from accession.schemas.common import WriteModel
-from accession.schemas.registry import M2_ROUTES, route
+from slipcase.schemas.common import WriteModel
+from slipcase.schemas.registry import M2_ROUTES, route
 
 CONTRACT = Path(__file__).resolve().parents[3] / "docs" / "api-contract.md"
 DRY_RUN_ONLY = frozenset({"dry_run", "requires_review", "review"})

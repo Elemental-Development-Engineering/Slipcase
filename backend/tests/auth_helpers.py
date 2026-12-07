@@ -11,7 +11,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from sqlalchemy import text
 
-from accession.db.session import Database
+from slipcase.db.session import Database
 from tests.factory import FIXTURE_PASSWORD
 
 LOCAL = "http://localhost:8080"

@@ -1,6 +1,6 @@
 # Changelog
 
-All notable changes to Accession are documented here. The format follows
+All notable changes to Slipcase are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow
 [Semantic Versioning](https://semver.org/). Upgrade notes for each release are in
 [docs/deployment.md](docs/deployment.md) §5; the release procedure is in [docs/release.md](docs/release.md).
@@ -10,15 +10,15 @@ All notable changes to Accession are documented here. The format follows
 An easier install: one command, one link, and phones that scan without setting up a proxy.
 
 ### Added
-- **One server per catalog, enforced by the app.** A second Accession server started on a
+- **One server per catalog, enforced by the app.** A second Slipcase server started on a
   catalog that is already in use (a leftover container, a newer version, a hand-written compose
-  file) no longer starts: it says "another Accession server or a restore is using the catalog in
+  file) no longer starts: it says "another Slipcase server or a restore is using the catalog in
   /data", names what to do (stop the other one; `docker ps` finds it), waits 5 seconds and exits
-  with status `75`. `accession-admin restore`, `restore-snapshot` and `migrate` refuse the same
+  with status `75`. `slipcase-admin restore`, `restore-snapshot` and `migrate` refuse the same
   way while a server runs, and a server refuses while a restore runs. It is a lock file in
   `/data/locks/` that the system releases when the process ends, so there is never anything to
   clean up. `migrate` (only needed with `AUTO_MIGRATE=false`) now runs with the app stopped.
-- **A restore result you can trust.** `accession-admin restore` exits `0` when it completed
+- **A restore result you can trust.** `slipcase-admin restore` exits `0` when it completed
   (photos the backup itself recorded as missing are warnings, no longer exit `1`), `75` when the
   catalog is in use, `76` when it was refused and changed nothing, and `77` when it began
   replacing the catalog and did not finish. `--json` prints one object (`result`, `touched`,
@@ -35,7 +35,7 @@ An easier install: one command, one link, and phones that scan without setting u
   (`0`). The `--json` layout (two-space indent, sorted keys, one key a line, UTF-8) is now a
   documented contract the installer relies on, and every message on stderr is one line.
 - **A half-done restore is never made worse.** While the restore journal says `started`, every
-  `accession-admin` command that would open the catalog refuses (`76`, `code:
+  `slipcase-admin` command that would open the catalog refuses (`76`, `code:
   restore_unfinished` in `--json`, `backup` included): `migrate` no longer makes an empty catalog
   inside a part-restored one and `restore-snapshot` no longer puts back only the database.
   `doctor` and the start-up warning give only the journal's way out (run the restore again, or
@@ -69,7 +69,7 @@ An easier install: one command, one link, and phones that scan without setting u
   that is a directory (or a `locks` that is a file) no longer loses them, and both `doctor` and
   the restore's refusal now give the command that removes what is in the journal's way. Every
   admin command the messages give is now runnable as printed on the host (`docker compose run
-  --rm --no-deps accession accession-admin …`), every `/backups/NAME` comes with the command that
+  --rm --no-deps slipcase slipcase-admin …`), every `/backups/NAME` comes with the command that
   lists the names, and `doctor` says each thing once.
 - **A restore journal that cannot be read is no longer taken for a restore cut off.** The app
   still refuses to start and to back up (it cannot tell), but every message now says "cannot read
@@ -86,24 +86,24 @@ An easier install: one command, one link, and phones that scan without setting u
   the catalog (with the app's message), and a rollback or restore refused this way restores
   nothing and keeps its `--finish`/`--undo`.
 - **A one-command installer.** `curl -fsSL …/install.sh | sh` checks Docker, creates
-  `~/accession` owned by you (no `sudo`), picks free ports, starts the app and prints its
+  `~/slipcase` owned by you (no `sudo`), picks free ports, starts the app and prints its
   addresses, a setup link with the code in it, and a QR code of that link. On a host with
   Tailscale it offers a tailnet-only HTTPS address for phones. The new
   [docs/install.md](docs/install.md) is the one-screen guide.
-- **The `~/accession/accession` helper** for everything afterwards: `status`, `setup-link`,
+- **The `~/slipcase/slipcase` helper** for everything afterwards: `status`, `setup-link`,
   `update`, `rollback`, `backup`, `logs`, `start`, `stop`, `restart`, `https`,
   `hosts list|add|remove`, `doctor`, `uninstall`, and
   `agent add|list|check|access|rotate|remove`, which connects an AI agent running under its own
   account on the same computer in one command (isolation checks, token hand-over, skill and
-  `accessionctl`, connection check).
+  `slipcasectl`, connection check).
 - **Built-in HTTPS.** The app also serves HTTPS on port 8443 with a certificate it makes itself,
   so a phone can use the live camera after accepting one warning. **Switch to the secure address**
   on the Scan screen takes you there; `doctor` shows the certificate's fingerprint.
 - **Every household address works.** Any private IP address (LAN, Tailscale `100.x`) is
   accepted with no configuration, and so is every name in `HTTPS_HOSTS` (the installer fills it
   in). Admins add other names under **Settings → Other addresses**, or from the host with
-  `accession-admin hosts list|add|remove`; the installer registers the Tailscale name it sets up
-  (`accession https`) and removes it on `https off`. The page lists the `HTTPS_HOSTS` names
+  `slipcase-admin hosts list|add|remove`; the installer registers the Tailscale name it sets up
+  (`slipcase https`) and removes it on `https off`. The page lists the `HTTPS_HOSTS` names
   read-only, asks before removing the address you are using when nothing else lets it in, and
   any page refused for its address says how to get back instead of failing to load.
 - **A shorter first run.** The setup link fills in the code; the form asks only for a name, a
@@ -129,26 +129,26 @@ An easier install: one command, one link, and phones that scan without setting u
   backup back: it checks that the backup is still there and whole, says what is lost and how old
   the backup is, and asks; then it stops the app and only then makes a safety copy of the catalog
   as it is (so what was added while it asked is in it), restores, and prints how to return to the
-  safety copy (`accession restore NAME`, the same guarded restore for any kept backup). Every way
+  safety copy (`slipcase restore NAME`, the same guarded restore for any kept backup). Every way
   out of an unfinished rollback or restore that restores again (`--finish`, `--undo`, `update
   --undo`) keeps a copy of the catalog as it is first, when there is one to keep: a catalog that
   a restore left half done cannot be backed up (the app refuses), so undoing that keeps no copy
   of it. The backup from before the update and the safety copy are archives the app
-  keeps (`accession-admin backup --keep KIND`, below): retention never prunes them and the helper
+  keeps (`slipcase-admin backup --keep KIND`, below): retention never prunes them and the helper
   never deletes, moves or prunes an archive; `status` lists them with their sizes and the command
   that removes each. A rollback or restore runs on the app's restore contract: one operation
   token, the restore in the foreground (`restore ARCHIVE --force --op TOKEN --json`), its result
   read from its exit status and, when that is not one the contract names, from the app's restore
   journal (`restore --status`), never guessed; the archive's own problems are shown as warnings;
   a restore the app refused before touching anything (`76`) puts the version you had back and
-  starts it; a backup written by a newer Accession is refused (`--verify-only --json`,
+  starts it; a backup written by a newer Slipcase is refused (`--verify-only --json`,
   `schema_known`) before anything stops; the app refuses to start or back up a part-restored
   catalog, and the helper shows the app's own line at once. An update or rollback that did not
   finish (killed, the restore failed, Docker or the computer restarted) is recorded step by step:
   every command that changes the install refuses until `update --finish|--undo` or
   `rollback --finish|--undo`, which `status` and `doctor` print with the backup's date and what
   each loses.
-- **The installer acts only on what it made.** `accession.record` in the install directory lists
+- **The installer acts only on what it made.** `slipcase.record` in the install directory lists
   the Compose project, the container's ID, the catalog, the network, the files and copies it wrote
   and the backups it asked the app to keep; every removal, overwrite, recreation, stop or change of
   owner is tied to it and checked against Docker first. Every `docker compose` call is pinned
@@ -159,10 +159,10 @@ An easier install: one command, one link, and phones that scan without setting u
   made by a pre-release installer (no record): it is refused, with the same pointer. A Docker
   question that gets no answer is never taken for "not there", and `.env` and the record are
   replaced only by a complete, checked new file.
-- **Kept backups.** `accession-admin backup --keep KIND` writes an archive retention never prunes
+- **Kept backups.** `slipcase-admin backup --keep KIND` writes an archive retention never prunes
   (`…-kept-KIND.zip`); `--mark-kept ARCHIVE --keep KIND` keeps an existing one of this instance;
   `--list-kept` lists them with size and date. Two instances sharing a backup directory each keep
-  only their own. Kept archives are listed by `accession status` and `--list-kept`, not on the
+  only their own. Kept archives are listed by `slipcase status` and `--list-kept`, not on the
   Settings → Backups page (which lists the app's own scheduled and manual backups).
 - **Two installs on one computer.** `--name NAME` gives an install its own Compose project and
   container; an install whose name another one already uses stops with the choices instead of
@@ -175,7 +175,7 @@ An easier install: one command, one link, and phones that scan without setting u
   copy of the install; a moved install says how to carry on from the new place or move it back.
   A symlinked path to the install directory, or one spelt in another case on macOS, is the same
   install.
-- `accession-admin qr`, `qr -` (the text on standard input), `mcp on|off|status`, `clients export|info`, `tokens create --token-only`
+- `slipcase-admin qr`, `qr -` (the text on standard input), `mcp on|off|status`, `clients export|info`, `tokens create --token-only`
   (with a default sponsor), and `tokens snippet --agent-url … --format hermes-http`.
 
 ### Changed
@@ -183,27 +183,27 @@ An easier install: one command, one link, and phones that scan without setting u
   ignore them), a file that only has a kept archive's name, and a kept archive of another kind;
   its `--json` `destination` is the resolved directory. `--list-kept --json` shows each archive's
   `op`.
-- `accession-admin restore` ends with a line naming the other addresses that came from the
-  backup, and how to add this host's names (`accession-admin hosts add NAME`). The "does not
+- `slipcase-admin restore` ends with a line naming the other addresses that came from the
+  backup, and how to add this host's names (`slipcase-admin hosts add NAME`). The "does not
   answer to this address" page gives the same command, and no longer says numbered addresses
   always work, which is not true of a `--local-only` install.
 - **The app now answers on your home network by default.** `compose.yaml` publishes the HTTP and
-  HTTPS ports on every interface (`ACCESSION_BIND=0.0.0.0`), where it used to publish
-  `127.0.0.1:8080` only. An existing install that `accession update` or the installer updates
-  keeps answering on loopback only. **Updating by hand:** add `ACCESSION_BIND=127.0.0.1` to `.env`
+  HTTPS ports on every interface (`SLIPCASE_BIND=0.0.0.0`), where it used to publish
+  `127.0.0.1:8080` only. An existing install that `slipcase update` or the installer updates
+  keeps answering on loopback only. **Updating by hand:** add `SLIPCASE_BIND=127.0.0.1` to `.env`
   before you replace `compose.yaml` if you want to keep that; on a new install, use
   `--local-only`. Nothing is reachable from the internet unless your router forwards a port.
 - `compose.yaml` runs with no `.env` and no edits, and takes the user, ports and bind address
-  from `.env` (`PUID`, `PGID`, `ACCESSION_HTTP_PORT`, `ACCESSION_HTTPS_PORT`, `ACCESSION_BIND`).
+  from `.env` (`PUID`, `PGID`, `SLIPCASE_HTTP_PORT`, `SLIPCASE_HTTPS_PORT`, `SLIPCASE_BIND`).
   If you edited `compose.yaml`, move those edits into `.env` or `compose.override.yaml` before
   updating. Its `data/` and `backups/` mounts say `create_host_path: false`: when `data/` is
   missing (a disk not mounted) the container does not start, where Docker used to make an empty
   directory and the app started with an empty catalog.
 - **Session cookie over HTTPS:** a session started on an `https://` address uses the cookie
-  `__Host-accession_session` (marked `Secure`); plain-HTTP sessions keep `accession_session`.
+  `__Host-slipcase_session` (marked `Secure`); plain-HTTP sessions keep `slipcase_session`.
   Scripts that read the session cookie by name need to accept both. Agent tokens are unaffected.
 - On Docker Desktop, an install whose `data/` already holds a catalog keeps it there; a new
-  install keeps its catalog in the Docker volume `<name>_accession-data`, and every message names
+  install keeps its catalog in the Docker volume `<name>_slipcase-data`, and every message names
   it. `uninstall --delete-data` lists what it deletes and deletes only what the installer made; a
   directory holding another app's `compose.yaml` is refused.
 - **A failed or interrupted install never deletes a catalog it did not make.** It removes only
@@ -211,8 +211,8 @@ An easier install: one command, one link, and phones that scan without setting u
   or empty directory, so nothing of yours was there); an install killed part-way is removed the
   same way by the next installer run, which then installs anew. On Docker Desktop a catalog volume left by an earlier install of the same name stops a
   new install with the choices (`--use-existing-data`, another `--name`). Using it backs that
-  catalog up first and refuses one written by a newer Accession, leaving the volume as it was
-  (`accession-admin restore --verify-only` now says when an archive's schema is unknown to this
+  catalog up first and refuses one written by a newer Slipcase, leaving the volume as it was
+  (`slipcase-admin restore --verify-only` now says when an archive's schema is unknown to this
   version, and `--json` gives `schema_known`).
 - The installer never changes the owner of existing data: a root-owned or unwritable `data/` stops
   the run before anything changes, with the one `sudo chown` line; a `backups/` the app cannot
@@ -227,7 +227,7 @@ An easier install: one command, one link, and phones that scan without setting u
   ([docs/guides/garage-agent-hermes.md](docs/guides/garage-agent-hermes.md)); the release
   rehearsal moved to [docs/guides/release-verification.md](docs/guides/release-verification.md).
 - The restore drill in [docs/deployment.md](docs/deployment.md) §6 now also strips
-  `COMPOSE_PROJECT_NAME`, the `ACCESSION_*` lines and `HTTPS_HOSTS` from the copied `.env` and
+  `COMPOSE_PROJECT_NAME`, the `SLIPCASE_*` lines and `HTTPS_HOSTS` from the copied `.env` and
   gives the drill its own project name, so it no longer collides with the live container.
 
 ### Security
@@ -242,9 +242,9 @@ An easier install: one command, one link, and phones that scan without setting u
   standard input, never in a command line other users can see. Downloads follow `https://`
   redirects only.
 - The first-run Host exemption now ends when the first account exists, even when setup stored no
-  base URL (a setup on `localhost`): from then on a name that is not allowed gets "Accession does
+  base URL (a setup on `localhost`): from then on a name that is not allowed gets "Slipcase does
   not answer to this address". Add names under Settings → Other addresses or with
-  `accession-admin hosts add`; `doctor` warns about a certificate name the app would refuse.
+  `slipcase-admin hosts add`; `doctor` warns about a certificate name the app would refuse.
 - On an HTTPS request a plain-`http` Origin is never accepted, the base URL and `localhost`
   included; signing out ends every session cookie the browser sent, also a plain-HTTP one beside a
   stale HTTPS one. Accepted residual risks are listed in [docs/security.md](docs/security.md) §5.
@@ -291,16 +291,16 @@ went through independent multi-round review, recorded in [`docs/reviews/`](docs/
   explicit action, and agents cannot send photos.
 
 **Agents**
-- A REST API (OpenAPI), the `accessionctl` command-line client, and an MCP endpoint at `/mcp`
-  (HTTP, plus a stdio bridge with `accessionctl mcp`) so AI agents use the same catalog as people.
+- A REST API (OpenAPI), the `slipcasectl` command-line client, and an MCP endpoint at `/mcp`
+  (HTTP, plus a stdio bridge with `slipcasectl mcp`) so AI agents use the same catalog as people.
 - Agent tokens are named, scoped, expire if you say so, and are limited by the person who sponsors
   them and by per-person grants. They can never be admin and can never approve their own proposals.
-  Issue, rotate and revoke them in Settings → Agents (or with `accession-admin tokens`), with
+  Issue, rotate and revoke them in Settings → Agents (or with `slipcase-admin tokens`), with
   copy-paste connection snippets for Hermes and generic MCP clients.
 - Writes an agent is unsure about become **proposals** that a person approves, rejects or edits in
   the Review screen. Everything an agent does is audited, and a change feed shows what changed.
 - A published agent guide (`GET /api/v1/agent-guide`, `docs/agent-guide.md`) and an agent skill
-  (`clients/agent-skill/accession`).
+  (`clients/agent-skill/slipcase`).
 
 **Running it**
 - One container, one data volume, SQLite. Runs as an unprivileged user (`65532`, or any `user:`
@@ -309,15 +309,15 @@ went through independent multi-round review, recorded in [`docs/reviews/`](docs/
 - Multi-arch images (amd64 and arm64) on ghcr.io with SBOM and provenance attestations, semver tags
   only (no `latest`), and a versioned `compose.yaml` and `.env.example` attached to each release.
 - **Backups:** a full archive (consistent database snapshot, every referenced photo, a checksum
-  manifest and a JSON plus CSV export) on demand from Settings or `accession-admin backup`, on a
+  manifest and a JSON plus CSV export) on demand from Settings or `slipcase-admin backup`, on a
   schedule (`BACKUP_SCHEDULE`, default daily) with retention that only ever deletes its own files.
   Writes pause for a fraction of a second during the snapshot.
-- **Restore:** `accession-admin restore` verifies every checksum first, rebuilds the search index
+- **Restore:** `slipcase-admin restore` verifies every checksum first, rebuilds the search index
   and checks every photo. Accounts keep their passwords; sessions do not survive; agent tokens come
   back without secrets and must be rotated. Upgrades take a pre-migration snapshot; a failed
   migration leaves the database untouched.
-- **Export:** the catalog as JSON or CSV at any time, readable without Accession.
-- `accession-admin doctor` checks permissions, filesystem type, backup placement and base URL.
+- **Export:** the catalog as JSON or CSV at any time, readable without Slipcase.
+- `slipcase-admin doctor` checks permissions, filesystem type, backup placement and base URL.
 - Documentation: install, HTTPS for phones, upgrades, backup and disaster recovery, agents, common
   errors, privacy and security (see [docs/README.md](docs/README.md)), and the maintainer's
   own install on a home server with an AI agent
@@ -343,8 +343,8 @@ went through independent multi-round review, recorded in [`docs/reviews/`](docs/
   ([docs/verification-pending.md](docs/verification-pending.md)).
 - There is no import from an export in this version, and no schema downgrade: rollback is a
   restore of the pre-upgrade archive with the previous image tag.
-- `accession-admin` and Docker access are for the human operator only; agents have no database
+- `slipcase-admin` and Docker access are for the human operator only; agents have no database
   or filesystem access by design.
 
-[Unreleased]: https://github.com/Elemental-Development-Engineering/Accession/compare/v1.0.0...HEAD
-[1.0.0]: https://github.com/Elemental-Development-Engineering/Accession/releases/tag/v1.0.0
+[Unreleased]: https://github.com/Elemental-Development-Engineering/Slipcase/compare/v1.0.0...HEAD
+[1.0.0]: https://github.com/Elemental-Development-Engineering/Slipcase/releases/tag/v1.0.0

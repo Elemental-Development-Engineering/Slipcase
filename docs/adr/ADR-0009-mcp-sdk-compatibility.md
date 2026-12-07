@@ -6,14 +6,14 @@ Status: Accepted, 2026-11-07
 
 The spec requires an embedded MCP server using the official Python SDK (spec §7.2, SC-09). The SDK
 is v2.x, where `MCPServer` is the former `FastMCP`. The server is mounted at `/mcp` inside the same
-app, authenticated by a scoped bearer token and disabled until an admin enables it. Spike M0-06
-(`spikes/mcp/`, results in `spikes/RESULTS-infra.md`) tested the current SDK against these
-requirements.
+app, authenticated by a scoped bearer token and disabled until an admin enables it. The interop
+tests in `backend/tests/integration/test_mcp.py` and
+`backend/tests/integration/test_mcp_stdio_bridge.py` exercise these requirements.
 
 ## Decision
 
 1. **Pin.** `mcp==2.3.0`, exactly, in both `backend/pyproject.toml` and
-   `clients/accessionctl/pyproject.toml` (the stdio bridge), and locked in both `uv.lock` files
+   `clients/slipcasectl/pyproject.toml` (the stdio bridge), and locked in both `uv.lock` files
    (`mcp-types==2.3.0` comes with it). Upgrades happen deliberately, in one commit that bumps
    both pins, and only after the interop tests pass (D30). M6-01 tightened the M0 range
    `>=2.3,<2.4` to the exact version.
@@ -64,7 +64,7 @@ requirements.
      would become a plain-text 413). The SDK's own `max_request_body_size` is set to the same
      1 MiB as a backstop (its default is 4 MiB).
    - **Rate limit:** 300 requests per token per 60 s (`MCP_RATE_LIMIT` / `MCP_RATE_WINDOW` in
-     `accession.mcp.mount`), counted after authentication with the in-memory sliding-window
+     `slipcase.mcp.mount`), counted after authentication with the in-memory sliding-window
      limiter used by the other throttles. Over the limit: `429 RATE_LIMITED` with `Retry-After`.
      Unauthenticated requests never count; invalid tokens hit the existing per-IP bearer
      throttle instead.
@@ -75,7 +75,7 @@ requirements.
 7. **Surface.**
    - Tools are named `catalog_*`, at most 15, with authored descriptions. They are never copied
      from provider data.
-   - Resources are `accession://agent-guide` and `accession://reference-data`.
+   - Resources are `slipcase://agent-guide` and `slipcase://reference-data`.
    - Read tools ship in M2. Write and proposal tools ship in M6 and accept `dry_run`,
      `idempotency_key` and `review_fallback`.
    - The M6 set is fifteen tools, the whole budget (api-contract §13.7 has each one's route,
@@ -95,9 +95,9 @@ requirements.
    - the official SDK `Client` over Streamable HTTP with an `Authorization` header (spike PASS:
      `list_tools` + `call_tool` return typed `structured_content`;
      `backend/tests/integration/test_mcp.py`);
-   - the `accessionctl mcp` stdio bridge driven by the SDK stdio client against the real app
+   - the `slipcasectl mcp` stdio bridge driven by the SDK stdio client against the real app
      (`backend/tests/integration/test_mcp_stdio_bridge.py`) and against a stand-in upstream
-     (`clients/accessionctl/tests/test_mcp_bridge.py`). The bridge is a thin SDK-to-SDK proxy:
+     (`clients/slipcasectl/tests/test_mcp_bridge.py`). The bridge is a thin SDK-to-SDK proxy:
      an SDK `Client` to `/mcp` and a low-level SDK `Server` on stdio, so the tools it lists are
      the server's, field for field (ADR-0011 §1).
 

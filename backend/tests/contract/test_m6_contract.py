@@ -12,23 +12,23 @@ from __future__ import annotations
 import re
 from typing import Any
 
-from accession.domain.catalog_review import REVIEW_REASONS
-from accession.errors import ErrorCode
-from accession.main import create_app
-from accession.schemas.proposals import (
+from slipcase.domain.catalog_review import REVIEW_REASONS
+from slipcase.errors import ErrorCode
+from slipcase.main import create_app
+from slipcase.schemas.proposals import (
     CHANGE_ENTITY_TYPES,
     PROPOSABLE_COMMANDS,
     ChangesQuery,
     ProposalQuery,
 )
-from accession.schemas.registry import (
+from slipcase.schemas.registry import (
     M6_REVIEW_ROUTES,
     REVIEWABLE_OPERATIONS,
     ROUTES,
     SERVED_ROUTES,
     route,
 )
-from accession.services.changes import CATALOG_ENTITIES
+from slipcase.services.changes import CATALOG_ENTITIES
 from tests.contract.test_m2_contract import _examples_of, _route_table, _text
 from tests.factory import make_settings
 

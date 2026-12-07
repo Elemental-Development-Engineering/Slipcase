@@ -1,7 +1,7 @@
 """Shared fixtures.
 
 * ``settings`` / ``data_dir`` — a temporary ``DATA_DIR`` per test; the process environment is
-  scrubbed of every Accession variable so a developer's ``BASE_URL`` or ``TZ`` cannot leak in.
+  scrubbed of every Slipcase variable so a developer's ``BASE_URL`` or ``TZ`` cannot leak in.
 * ``db`` — a database migrated to head (copied from a per-session template).
 * ``catalog_db`` — ``db`` plus the whole of ``tests/fixtures/catalog/catalog.json``.
 * ``app`` / ``client`` — ``create_app(settings)`` and a lifespan-running ``TestClient`` whose
@@ -9,7 +9,7 @@
 * ``set_actor`` — inject the authenticated actor: ``set_actor(actor)`` (``None`` = anonymous).
 * ``admin`` — a real admin user row plus its ``Actor``.
 * ``no_review`` — the M1 ``NeverRequireReview`` hook instead of the M6 review policy.
-* no real network for providers: :func:`accession.providers.http.default_transport` and
+* no real network for providers: :func:`slipcase.providers.http.default_transport` and
   ``system_resolver`` fail in every test, so a provider request that is not routed through an
   ``httpx.MockTransport`` and a fake resolver raises instead of leaving the machine.
 """
@@ -24,13 +24,13 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from accession.config import ENV_NAMES, Settings
-from accession.db.session import Database
-from accession.domain.review import NeverRequireReview
-from accession.main import create_app
-from accession.providers import http as provider_http
-from accession.security.actor import Actor, Role, StaticActorResolver, set_actor_resolver
-from accession.services.pipeline import set_review_policy
+from slipcase.config import ENV_NAMES, Settings
+from slipcase.db.session import Database
+from slipcase.domain.review import NeverRequireReview
+from slipcase.main import create_app
+from slipcase.providers import http as provider_http
+from slipcase.security.actor import Actor, Role, StaticActorResolver, set_actor_resolver
+from slipcase.services.pipeline import set_review_policy
 from tests.factory import (
     build_template_db,
     create_test_database,

@@ -32,23 +32,23 @@ from fastapi.testclient import TestClient
 from sqlalchemy import exc as sa_exc
 from sqlalchemy import text
 
-from accession.config import Settings
-from accession.db import engine as db_engine
-from accession.db.session import Database
-from accession.domain.clock import format_timestamp, new_id, utc_now, utc_now_iso
-from accession.domain.review import NeverRequireReview
-from accession.images import codec
-from accession.images.staging import STAGING_DIR
-from accession.jobs import JobState
-from accession.jobs import worker as job_worker
-from accession.main import create_app
-from accession.providers import ProviderRegistry, ProviderService, install_provider_service
-from accession.providers.http import OutboundClient, OutboundError
-from accession.providers.mock import MOCK_ADDRESS, MockProvider, MockRecord, MockServer
-from accession.security.actor import Actor, StaticActorResolver, set_actor_resolver
-from accession.security.tokens import generate_token
-from accession.services import search_index
-from accession.services.pipeline import set_review_policy
+from slipcase.config import Settings
+from slipcase.db import engine as db_engine
+from slipcase.db.session import Database
+from slipcase.domain.clock import format_timestamp, new_id, utc_now, utc_now_iso
+from slipcase.domain.review import NeverRequireReview
+from slipcase.images import codec
+from slipcase.images.staging import STAGING_DIR
+from slipcase.jobs import JobState
+from slipcase.jobs import worker as job_worker
+from slipcase.main import create_app
+from slipcase.providers import ProviderRegistry, ProviderService, install_provider_service
+from slipcase.providers.http import OutboundClient, OutboundError
+from slipcase.providers.mock import MOCK_ADDRESS, MockProvider, MockRecord, MockServer
+from slipcase.security.actor import Actor, StaticActorResolver, set_actor_resolver
+from slipcase.security.tokens import generate_token
+from slipcase.services import search_index
+from slipcase.services.pipeline import set_review_policy
 from tests import image_fixtures as fx
 from tests.auth_helpers import bearer, csrf_headers, login
 from tests.catalog_support import fixture_user
@@ -891,7 +891,7 @@ def test_a_token_revoked_between_two_steps_of_an_agent_flow_writes_nothing(
 
 
 def test_only_a_full_volume_counts_as_disk_full() -> None:
-    from accession.storage import is_disk_full
+    from slipcase.storage import is_disk_full
 
     locked = sqlite3.OperationalError("database is locked")
     locked.sqlite_errorcode = sqlite3.SQLITE_BUSY
@@ -904,7 +904,7 @@ def test_only_a_full_volume_counts_as_disk_full() -> None:
 
 
 def test_only_a_held_lock_counts_as_database_busy() -> None:
-    from accession.storage import is_database_busy, storage_error
+    from slipcase.storage import is_database_busy, storage_error
 
     locked = sqlite3.OperationalError("database is locked")
     locked.sqlite_errorcode = sqlite3.SQLITE_BUSY

@@ -7,14 +7,14 @@ and [release-verification.md](release-verification.md) then runs as written.
 
 ## The bundle
 
-A directory `accession-<version>-amd64/`, for example `accession-1.0.0-rc.3-amd64/`:
+A directory `slipcase-<version>-amd64/`, for example `slipcase-1.0.0-rc.3-amd64/`:
 
 | File | What it is |
 |---|---|
-| `install.sh` | the release's installer and `accession` helper |
-| `image.tar.gz` | the image `ghcr.io/elemental-development-engineering/accession:<version>` (linux/amd64), for `docker load` |
+| `install.sh` | the release's installer and `slipcase` helper |
+| `image.tar.gz` | the image `ghcr.io/elemental-development-engineering/slipcase:<version>` (linux/amd64), for `docker load` |
 | `compose.yaml`, `.env.example` | the release assets (the image line pins `<version>`) |
-| `accessionctl-<pep440 version>-py3-none-any.whl` | the CLI wheel (the image also ships it; `agent add` installs from the image) |
+| `slipcasectl-<pep440 version>-py3-none-any.whl` | the CLI wheel (the image also ships it; `agent add` installs from the image) |
 | `source.tar.gz` | the tag's source, for the load test (V-17) and the changelog |
 | `SHA256SUMS` | the checksums of every file above |
 
@@ -25,9 +25,9 @@ yourself (no `sudo`):
 
 ```sh
 # laptop
-rsync -a accession-1.0.0-rc.3-amd64 garage-agent:
+rsync -a slipcase-1.0.0-rc.3-amd64 garage-agent:
 # garage-agent
-sh ~/accession-1.0.0-rc.3-amd64/install.sh --port 8090
+sh ~/slipcase-1.0.0-rc.3-amd64/install.sh --port 8090
 ```
 
 Because `image.tar.gz` sits next to it, the installer works in bundle mode (`--bundle DIR` says
@@ -37,9 +37,9 @@ for the release. The rest is the ordinary install: free ports, the Tailscale off
 the setup link and its QR code.
 
 Where [release-verification.md](release-verification.md) installs the lab with `curl … | sh`, use
-`sh ~/accession-<version>-amd64/install.sh --dir ~/accession-lab --name accession-lab --no-tailscale`. For the load
+`sh ~/slipcase-<version>-amd64/install.sh --dir ~/slipcase-lab --name slipcase-lab --no-tailscale`. For the load
 test, unpack the source instead of cloning:
-`mkdir -p ~/accession-perf && tar -xz --strip-components=1 -C ~/accession-perf < ~/accession-<version>-amd64/source.tar.gz`.
+`mkdir -p ~/slipcase-perf && tar -xz --strip-components=1 -C ~/slipcase-perf < ~/slipcase-<version>-amd64/source.tar.gz`.
 
 ## What a side-loaded candidate cannot prove
 
@@ -49,29 +49,29 @@ Record these as open in their V-rows until the real release:
   no registry digest (note `docker image inspect --format '{{.Id}}' <image>` instead) and no
   `gh attestation verify`.
 - **V-06:** the clean-host install from the public release.
-- **V-07:** `accessionctl` from PyPI.
+- **V-07:** `slipcasectl` from PyPI.
 
 ## Upgrade and rollback with a second bundle
 
 The upgrade and the rollback rehearsal ([release-verification.md](release-verification.md)
 Part 10) need a second version: ask for the next candidate's bundle (`rc.4`). Copy it over as
 above, read its changelog
-(`tar -xzO --wildcards '*/CHANGELOG.md' < ~/accession-1.0.0-rc.4-amd64/source.tar.gz | less`),
+(`tar -xzO --wildcards '*/CHANGELOG.md' < ~/slipcase-1.0.0-rc.4-amd64/source.tar.gz | less`),
 and wherever Part 10 says `update --version <version>`, use:
 
 ```sh
-~/accession/accession update --bundle ~/accession-1.0.0-rc.4-amd64                 # the live instance
-~/accession-drill/accession update --bundle ~/accession-1.0.0-rc.4-amd64           # the 10.1 drill
+~/slipcase/slipcase update --bundle ~/slipcase-1.0.0-rc.4-amd64                 # the live instance
+~/slipcase-drill/slipcase update --bundle ~/slipcase-1.0.0-rc.4-amd64           # the 10.1 drill
 ```
 
-The 10.1 drill must be made by the installer (with `--bundle ~/accession-1.0.0-rc.3-amd64`, as
-Part 10.1 shows): a drill made by hand as in Part 7.3 has no `accession.record`, and the helper
+The 10.1 drill must be made by the installer (with `--bundle ~/slipcase-1.0.0-rc.3-amd64`, as
+Part 10.1 shows): a drill made by hand as in Part 7.3 has no `slipcase.record`, and the helper
 refuses it ([../deployment.md](../deployment.md) step 0a says why and how such an install moves).
 
-An install made by an earlier pre-release installer (no `accession.record`) is refused by this
+An install made by an earlier pre-release installer (no `slipcase.record`) is refused by this
 installer, and its helper changes nothing there. Move it with a backup and a restore into a new
 install, as [../deployment.md](../deployment.md) §2 step 0a says; do not install over it.
 
 The rollback loads nothing new: the previous image is still on the host. Delete the bundles once
-the rehearsal is recorded (`rm -rf ~/accession-*-amd64`). After the real release, update with
-`~/accession/accession update` once to close the published-image half of V-05.
+the rehearsal is recorded (`rm -rf ~/slipcase-*-amd64`). After the real release, update with
+`~/slipcase/slipcase update` once to close the published-image half of V-05.

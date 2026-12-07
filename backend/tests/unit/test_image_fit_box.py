@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from accession.images.codec import WEBP_MAX_DIMENSION, _fit_box
+from slipcase.images.codec import WEBP_MAX_DIMENSION, _fit_box
 
 
 @pytest.mark.parametrize(

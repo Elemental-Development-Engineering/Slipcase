@@ -12,7 +12,7 @@ runtime image ships SQLite 3.46.1 with FTS5 on both amd64 and arm64.
 ## Decision
 
 1. **Location.** SQLite lives at `$DATA_DIR/db/catalog.sqlite3` (D11) on local disk only.
-   `accession-admin doctor` warns when `/data` is on NFS, SMB or FUSE.
+   `slipcase-admin doctor` warns when `/data` is on NFS, SMB or FUSE.
 2. **Connection setup.** Every connection sets `foreign_keys=ON`, `journal_mode=WAL`,
    `busy_timeout=5000` and `synchronous=NORMAL`. SQLAlchemy connect/begin hooks enforce these.
 3. **Transactions.** Write transactions use `BEGIN IMMEDIATE`, so a writer takes the lock up front
@@ -34,7 +34,7 @@ runtime image ships SQLite 3.46.1 with FTS5 on both amd64 and arm64.
      columns and rebuilds the index.
    - The service layer maintains the index inside the same write transaction. SQL triggers are
      not used.
-   - `accession-admin reindex` rebuilds the index from canonical rows. It is derived data and is
+   - `slipcase-admin reindex` rebuilds the index from canonical rows. It is derived data and is
      never backed up as truth.
    - User query text is tokenized and quoted before it reaches FTS5. Raw FTS query syntax is never
      passed through.

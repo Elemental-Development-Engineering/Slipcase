@@ -175,7 +175,7 @@ describe("scan intake with provider candidates", () => {
     const form = await screen.findByRole("form", { name: "Confirm add" });
     await user.click(within(form).getByRole("button", { name: "Add this copy" }));
     await user.click(await screen.findByRole("button", { name: "Save for later" }));
-    const stored = Object.entries(sessionStorage).find(([k]) => k.startsWith("accession.scan.session.v1"));
+    const stored = Object.entries(sessionStorage).find(([k]) => k.startsWith("slipcase.scan.session.v1"));
     expect(stored).toBeTruthy();
     const items = (JSON.parse(stored![1]) as { items: { outcome: string; retry: { body: { candidate_id: string; confirmed_fields: string[] }; key: string } }[] }).items;
     expect(items[0]!.outcome).toBe("pending");

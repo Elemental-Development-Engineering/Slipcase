@@ -19,9 +19,9 @@ from typing import Any
 
 import pytest
 
-from accession.admin.cli import main as admin_main
-from accession.admin.output import OneLineFormatter, json_text, one_line
-from accession.config import Settings
+from slipcase.admin.cli import main as admin_main
+from slipcase.admin.output import OneLineFormatter, json_text, one_line
+from slipcase.config import Settings
 from tests.factory import make_settings
 from tests.integration.test_restore_contract import archive, rich  # noqa: F401 - fixtures
 

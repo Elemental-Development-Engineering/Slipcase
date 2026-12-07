@@ -19,14 +19,14 @@ from argon2 import PasswordHasher
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from accession.config import Settings
-from accession.db.session import Database
-from accession.log import JsonFormatter
-from accession.main import create_app
-from accession.security.actor import Role
-from accession.security.origins import parse_origin
-from accession.services import login as login_service
-from accession.services.login import authenticate, complete_login
+from slipcase.config import Settings
+from slipcase.db.session import Database
+from slipcase.log import JsonFormatter
+from slipcase.main import create_app
+from slipcase.security.actor import Role
+from slipcase.security.origins import parse_origin
+from slipcase.services import login as login_service
+from slipcase.services.login import authenticate, complete_login
 from tests.auth_helpers import (
     LOCAL,
     LOGIN,
@@ -106,7 +106,7 @@ def test_no_default_login(client: TestClient, db: Database) -> None:
         ("admin", "admin"),
         ("admin", "password"),
         ("root", ""),
-        ("accession", "accession"),
+        ("slipcase", "slipcase"),
     ]:
         r = login(client, username, password)
         assert r.status_code == 401
@@ -135,7 +135,7 @@ def test_login_success_shape_and_cookie(
     assert body["notice"] is None
     assert body["session"]["idle_expires_at"] < body["session"]["absolute_expires_at"]
     attrs = cookie_attributes(r)
-    assert attrs[0].startswith("accession_session=")
+    assert attrs[0].startswith("slipcase_session=")
     assert attrs[1:] == ["Path=/", "HttpOnly", "SameSite=Lax"]
     raw = _session_cookie(r)
     assert scalar(db, "SELECT count(*) FROM user_sessions WHERE session_hash = :h", h=raw) == 0
@@ -263,7 +263,7 @@ def test_idle_expiry_slides_at_most_once_a_minute(
 
 
 def test_unknown_session_cookie(client: TestClient, db: Database) -> None:
-    r = client.get(ME, headers={"Cookie": "accession_session=forged"})
+    r = client.get(ME, headers={"Cookie": "slipcase_session=forged"})
     assert r.status_code == 401 and r.json()["error"]["details"]["reason"] == "invalid"
     assert "www-authenticate" not in r.headers
 
@@ -280,17 +280,17 @@ def test_disabled_user_sessions_stop_working(
 def test_logout_invalidates_the_session_server_side(
     client: TestClient, ada: str, db: Database
 ) -> None:
-    cookie = client.cookies.get("accession_session")
+    cookie = client.cookies.get("slipcase_session")
     assert cookie
     r = client.post(LOGOUT, headers={"Origin": LOCAL})
     assert r.status_code == 403 and r.json()["error"]["details"]["reason"] == "missing_token"
     assert count(db, "user_sessions") == 1  # CSRF failure changed nothing
     r = client.post(LOGOUT, headers=csrf_headers(ada))
     assert r.status_code == 204
-    assert cookie_attributes(r)[:3] == ["accession_session=", "Max-Age=0", cookie_attributes(r)[2]]
+    assert cookie_attributes(r)[:3] == ["slipcase_session=", "Max-Age=0", cookie_attributes(r)[2]]
     assert count(db, "user_sessions") == 0
     # Replaying the old cookie value fails even though the client still had it.
-    r = client.get(ME, headers={"Cookie": f"accession_session={cookie}"})
+    r = client.get(ME, headers={"Cookie": f"slipcase_session={cookie}"})
     assert r.status_code == 401
     assert client.post(LOGOUT, headers={"Origin": LOCAL}).status_code == 204  # idempotent
 
@@ -417,7 +417,7 @@ def test_settings_patch_with_session_and_csrf(client: TestClient, ada: str) -> N
 
 @pytest.mark.parametrize("name", ["access_token", "token"])
 def test_token_in_query_string_is_rejected(client: TestClient, name: str) -> None:
-    r = client.get(ME, params={name: "acc_abcdefghijkl_" + "a" * 43})
+    r = client.get(ME, params={name: "slp_abcdefghijkl_" + "a" * 43})
     assert r.status_code == 422
     err = r.json()["error"]
     assert err["details"]["errors"][0] == {
@@ -425,7 +425,7 @@ def test_token_in_query_string_is_rejected(client: TestClient, name: str) -> Non
         "code": "token_in_query",
         "message": "Tokens are accepted only in the Authorization header.",
     }
-    assert "acc_" not in r.text
+    assert "slp_" not in r.text
 
 
 # --------------------------------------------------------------------------- origin matrix

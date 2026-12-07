@@ -2,7 +2,7 @@
 
 Run from ``backend/`` (it needs the backend's virtualenv)::
 
-    cd backend && DATA_DIR=/tmp/accession-perf/data uv run python ../scripts/perf/seed.py
+    cd backend && DATA_DIR=/tmp/slipcase-perf/data uv run python ../scripts/perf/seed.py
 
 Writes into the ``DATA_DIR`` database, which must be empty or absent (it is migrated first). Never
 point it at real data: it refuses a database that already has Works, and the data is plainly
@@ -34,12 +34,12 @@ sys.path.insert(0, str(BACKEND))
 
 from sqlalchemy import text  # noqa: E402
 
-from accession.config import load_settings  # noqa: E402
-from accession.db.engine import create_db_engine  # noqa: E402
-from accession.db.migrations import upgrade_to_head  # noqa: E402
-from accession.db.session import Database  # noqa: E402
-from accession.domain.identifiers import gtin_check_digit  # noqa: E402
-from accession.services import search_index  # noqa: E402
+from slipcase.config import load_settings  # noqa: E402
+from slipcase.db.engine import create_db_engine  # noqa: E402
+from slipcase.db.migrations import upgrade_to_head  # noqa: E402
+from slipcase.db.session import Database  # noqa: E402
+from slipcase.domain.identifiers import gtin_check_digit  # noqa: E402
+from slipcase.services import search_index  # noqa: E402
 from tests.factory import load_catalog_fixture  # noqa: E402
 
 WORKS_TARGET = 10_000

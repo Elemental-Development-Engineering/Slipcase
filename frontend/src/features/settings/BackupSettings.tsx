@@ -34,7 +34,7 @@ export function formatBytes(n: number): string {
 /** Where the schedule and retention come from, truthfully: the defaults, or the variables really set. */
 function scheduleSource(s: BackupStatus): string {
   const change =
-    "To change them, set BACKUP_SCHEDULE or BACKUP_RETENTION in the .env file in the install folder, then run ./accession restart.";
+    "To change them, set BACKUP_SCHEDULE or BACKUP_RETENTION in the .env file in the install folder, then run ./slipcase restart.";
   const schedule = s.schedule_source === "env";
   const retention = s.retention_source === "env";
   if (!schedule && !retention) return `These are the defaults. ${change}`;
@@ -120,7 +120,7 @@ export function BackupSettings() {
       </h2>
       <p className="text-sm text-muted-foreground">
         A backup archive holds the catalog, every photo and an export. Restoring one is done on the server with{" "}
-        <code>accession-admin restore</code>.
+        <code>slipcase-admin restore</code>.
       </p>
       {q.isPending && <p className="text-sm text-muted-foreground">Loading…</p>}
       {q.isError && <Alert variant="danger">Could not load the backup status.</Alert>}

@@ -1,6 +1,6 @@
-"""One server per catalog, with real processes (the catalog lock, :mod:`accession.catalog_lock`).
+"""One server per catalog, with real processes (the catalog lock, :mod:`slipcase.catalog_lock`).
 
-Each test starts real ``python -m accession`` servers and real ``accession-admin`` processes on
+Each test starts real ``python -m slipcase`` servers and real ``slipcase-admin`` processes on
 one data directory: a second server exits ``75`` with the documented message; restore and
 migrate refuse while a server runs; a server refuses while a restore runs; the commands meant to
 run next to a live server still do; the lock file never reaches a backup archive and does not
@@ -24,8 +24,8 @@ from typing import Any
 
 import pytest
 
-from accession import healthcheck
-from accession.catalog_lock import (
+from slipcase import healthcheck
+from slipcase.catalog_lock import (
     CONTENDED_PAUSE_SECONDS,
     EXIT_CATALOG_IN_USE,
     CatalogInUse,
@@ -34,12 +34,12 @@ from accession.catalog_lock import (
     hold_catalog,
     in_use_message,
 )
-from accession.config import Settings
-from accession.db.session import Database
-from accession.services.portability import restore as restore_module
-from accession.services.portability.archive import create_backup
-from accession.services.portability.gate import MaintenanceGate
-from accession.services.portability.restore import restore_archive
+from slipcase.config import Settings
+from slipcase.db.session import Database
+from slipcase.services.portability import restore as restore_module
+from slipcase.services.portability.archive import create_backup
+from slipcase.services.portability.gate import MaintenanceGate
+from slipcase.services.portability.restore import restore_archive
 from tests.factory import make_settings
 
 pytestmark = pytest.mark.skipif(sys.platform == "win32", reason="POSIX flock")
@@ -68,7 +68,7 @@ def _env(settings: Settings, **extra: str) -> dict[str, str]:
 
 
 class Server:
-    """A real ``python -m accession`` process; stdout (the JSON log) to a file, stderr kept."""
+    """A real ``python -m slipcase`` process; stdout (the JSON log) to a file, stderr kept."""
 
     def __init__(self, settings: Settings, log: Path) -> None:
         self.port = _free_port()
@@ -76,7 +76,7 @@ class Server:
         self._out = log.open("ab")
         self._err = log.with_suffix(".err").open("w+b")
         self.proc = subprocess.Popen(
-            [sys.executable, "-m", "accession"],
+            [sys.executable, "-m", "slipcase"],
             env=_env(settings, PORT=str(self.port)),
             stdout=self._out,
             stderr=self._err,
@@ -136,7 +136,7 @@ def _start(servers: list[Server], settings: Settings, log: Path) -> Server:
 
 def _admin(settings: Settings, *argv: str) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
-        [sys.executable, "-m", "accession.admin.cli", *argv],
+        [sys.executable, "-m", "slipcase.admin.cli", *argv],
         env=_env(settings),
         capture_output=True,
         text=True,
@@ -171,7 +171,7 @@ def test_a_second_server_on_the_same_catalog_exits_75(
     code = second.wait()
     took = time.monotonic() - began
     assert code == EXIT_CATALOG_IN_USE
-    assert second.stderr() == f"Accession did not start: {in_use_message(settings.data_dir)}\n"
+    assert second.stderr() == f"Slipcase did not start: {in_use_message(settings.data_dir)}\n"
     assert "Traceback" not in second.output()
     assert not [line for line in second.log.read_text().splitlines() if '"migrat' in line]
     assert CONTENDED_PAUSE_SECONDS - 0.5 <= took < CONTENDED_PAUSE_SECONDS + 20
@@ -238,7 +238,7 @@ def test_a_server_refuses_to_start_while_a_restore_runs(
 
     refused = _start(servers, scratch, tmp_path / "refused.log")
     assert refused.wait() == EXIT_CATALOG_IN_USE
-    assert refused.stderr() == f"Accession did not start: {in_use_message(scratch.data_dir)}\n"
+    assert refused.stderr() == f"Slipcase did not start: {in_use_message(scratch.data_dir)}\n"
 
     release.set()
     worker.join(timeout=120)
@@ -269,4 +269,4 @@ def test_a_data_dir_holding_only_the_lock_file_is_still_fresh(
     server = _start(servers, fresh, tmp_path / "fresh.log")
     server.wait_healthy()
     assert server.get_json("/api/v1/setup") == {"setup_required": True}
-    assert "ACCESSION SETUP CODE" in server.log.read_text()
+    assert "SLIPCASE SETUP CODE" in server.log.read_text()

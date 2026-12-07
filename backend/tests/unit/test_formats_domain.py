@@ -5,9 +5,9 @@ from __future__ import annotations
 import pytest
 from sqlalchemy import text
 
-from accession.db.session import Database
-from accession.domain.catalog import release_label
-from accession.domain.formats import (
+from slipcase.db.session import Database
+from slipcase.domain.catalog import release_label
+from slipcase.domain.formats import (
     BUILT_IN_CODES,
     BUILT_IN_FORMATS,
     MAX_RELEASE_FORMATS,

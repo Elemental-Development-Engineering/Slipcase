@@ -13,10 +13,10 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from accession.db.session import Database
-from accession.mcp import TOOL_NAMES, tools_for_scopes
-from accession.services.agent_snippets import build_snippets
-from accession.services.app_settings import store_setting
+from slipcase.db.session import Database
+from slipcase.mcp import TOOL_NAMES, tools_for_scopes
+from slipcase.services.agent_snippets import build_snippets
+from slipcase.services.app_settings import store_setting
 from tests.auth_helpers import (
     LOCAL,
     ME,
@@ -352,18 +352,18 @@ def _v04_block() -> str:
 
 HERMES_HTTP = """\
 mcp_servers:
-  accession:
+  slipcase:
     url: "http://127.0.0.1:8765/mcp"
-    headers: { Authorization: "Bearer ${ACCESSION_TOKEN}" }
+    headers: { Authorization: "Bearer ${SLIPCASE_TOKEN}" }
     tools:
       include: [%s]
 """
 HERMES_STDIO = """\
 mcp_servers:
-  accession:
-    command: "/path/to/accessionctl"
-    args: ["mcp"]   # or ["mcp", "--token-file", "/path/to/accession-token"]
-    env: { ACCESSION_URL: "http://127.0.0.1:8765", ACCESSION_TOKEN: "${ACCESSION_TOKEN}" }
+  slipcase:
+    command: "/path/to/slipcasectl"
+    args: ["mcp"]   # or ["mcp", "--token-file", "/path/to/slipcase-token"]
+    env: { SLIPCASE_URL: "http://127.0.0.1:8765", SLIPCASE_TOKEN: "${SLIPCASE_TOKEN}" }
     tools:
       include: [%s]
 """
@@ -470,40 +470,40 @@ def test_snippets_reference_the_env_var_never_the_token(
     assert body["base_url"] == LOCAL and body["base_url_configured"] is False
     assert body["mcp_url"] == f"{LOCAL}/mcp" and body["mcp_enabled"] is False
     assert body["tools"] == tools_for_scopes(created["agent_token"]["scopes"])
-    assert (body["token_env_var"], body["url_env_var"]) == ("ACCESSION_TOKEN", "ACCESSION_URL")
+    assert (body["token_env_var"], body["url_env_var"]) == ("SLIPCASE_TOKEN", "SLIPCASE_URL")
     kinds = [s["kind"] for s in body["snippets"]]
     assert kinds == [
         "hermes_http",
         "hermes_stdio",
         "mcp_json_http",
         "mcp_json_stdio",
-        "accessionctl_env",
+        "slipcasectl_env",
     ]
     text = json.dumps(body)
     assert token not in text and token[17:] not in text and not TOKEN_RE.search(text)
     for s in body["snippets"]:
-        if s["kind"] != "accessionctl_env":
-            assert "${ACCESSION_TOKEN}" in s["text"], s["kind"]
+        if s["kind"] != "slipcasectl_env":
+            assert "${SLIPCASE_TOKEN}" in s["text"], s["kind"]
     by_kind = {s["kind"]: s for s in body["snippets"]}
-    http = json.loads(by_kind["mcp_json_http"]["text"])["mcpServers"]["accession"]
+    http = json.loads(by_kind["mcp_json_http"]["text"])["mcpServers"]["slipcase"]
     assert http == {
         "type": "http",
         "url": f"{LOCAL}/mcp",
-        "headers": {"Authorization": "Bearer ${ACCESSION_TOKEN}"},
+        "headers": {"Authorization": "Bearer ${SLIPCASE_TOKEN}"},
     }
-    stdio = json.loads(by_kind["mcp_json_stdio"]["text"])["mcpServers"]["accession"]
+    stdio = json.loads(by_kind["mcp_json_stdio"]["text"])["mcpServers"]["slipcase"]
     assert stdio == {
-        "command": "/path/to/accessionctl",
+        "command": "/path/to/slipcasectl",
         "args": ["mcp"],
-        "env": {"ACCESSION_URL": LOCAL, "ACCESSION_TOKEN": "${ACCESSION_TOKEN}"},
+        "env": {"SLIPCASE_URL": LOCAL, "SLIPCASE_TOKEN": "${SLIPCASE_TOKEN}"},
     }
-    assert f'ACCESSION_URL: "{LOCAL}"' in by_kind["hermes_stdio"]["text"]
+    assert f'SLIPCASE_URL: "{LOCAL}"' in by_kind["hermes_stdio"]["text"]
     env = dict(
         line.split("=", 1)
-        for line in by_kind["accessionctl_env"]["text"].splitlines()
+        for line in by_kind["slipcasectl_env"]["text"].splitlines()
         if line and not line.startswith("#")
     )
-    assert env == {"ACCESSION_URL": LOCAL, "ACCESSION_TOKEN": "paste-the-token-shown-once"}
+    assert env == {"SLIPCASE_URL": LOCAL, "SLIPCASE_TOKEN": "paste-the-token-shown-once"}
 
     # A configured base URL wins over the request's origin.
     with db.write() as s:
@@ -521,15 +521,15 @@ def test_snippets_reference_the_env_var_never_the_token(
 def test_pasted_http_snippet_connects_with_only_the_env_var_filled_in(
     house: Household, anon: TestClient, db: Database
 ) -> None:
-    """The generic JSON entry, with ``${ACCESSION_TOKEN}`` resolved as a client would, reaches
+    """The generic JSON entry, with ``${SLIPCASE_TOKEN}`` resolved as a client would, reaches
     ``/mcp`` and initializes; after a revoke the same config gets ``401``."""
     with db.write() as s:
         store_setting(s, "mcp_enabled", True, actor_label="test", now="2026-11-08")
     created = house.create(scopes=["catalog:read"]).json()
     token, token_id = created["token"], created["agent_token"]["id"]
     snippets = house.client.get(f"{TOKENS}/{token_id}/snippets").json()["snippets"]
-    entry = json.loads(snippets[2]["text"])["mcpServers"]["accession"]
-    headers = {k: v.replace("${ACCESSION_TOKEN}", token) for k, v in entry["headers"].items()}
+    entry = json.loads(snippets[2]["text"])["mcpServers"]["slipcase"]
+    headers = {k: v.replace("${SLIPCASE_TOKEN}", token) for k, v in entry["headers"].items()}
     r = anon.post(entry["url"], json=INIT, headers={**ACCEPT, **headers})
     assert r.status_code == 200, r.text
     assert r.json()["result"]["serverInfo"]["name"]

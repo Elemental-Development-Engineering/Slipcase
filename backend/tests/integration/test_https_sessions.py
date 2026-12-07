@@ -1,7 +1,7 @@
 """Sessions across the plain-HTTP and HTTPS addresses of one host (ADR-0014).
 
-* over HTTPS the session cookie is ``__Host-accession_session`` (``Secure``, ``Path=/``, no
-  ``Domain``); over plain HTTP it stays ``accession_session``;
+* over HTTPS the session cookie is ``__Host-slipcase_session`` (``Secure``, ``Path=/``, no
+  ``Domain``); over plain HTTP it stays ``slipcase_session``;
 * a plain-HTTP session carries over to the HTTPS address (cookies are not port-scoped and a
   non-``Secure`` cookie is sent over HTTPS too); the HTTPS cookie wins when both are present;
 * signing out over HTTPS ends both and clears both cookies;
@@ -18,9 +18,9 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from accession.db.session import Database
-from accession.main import create_app
-from accession.security.actor import Role
+from slipcase.db.session import Database
+from slipcase.main import create_app
+from slipcase.security.actor import Role
 from tests.auth_helpers import LOGOUT, ME, SETTINGS, login, scalar
 from tests.factory import create_test_database, insert_user, make_settings
 
@@ -56,13 +56,13 @@ def test_https_login_sets_the_host_prefixed_secure_cookie(app_db: tuple[FastAPI,
         r = login(c, "ada", origin=HTTPS)
         assert r.status_code == 200, r.text
         (attrs,) = _set_cookies(r)
-        assert attrs[0].startswith("__Host-accession_session=")
+        assert attrs[0].startswith("__Host-slipcase_session=")
         assert attrs[1:] == ["Path=/", "HttpOnly", "SameSite=Lax", "Secure"]
         assert not any(a.lower().startswith("domain") for a in attrs)
     with TestClient(app, base_url=HTTP) as c:
         r = login(c, "ada", origin=HTTP)
         (attrs,) = _set_cookies(r)
-        assert attrs[0].startswith("accession_session=")
+        assert attrs[0].startswith("slipcase_session=")
         assert attrs[1:] == ["Path=/", "HttpOnly", "SameSite=Lax"]
 
 
@@ -74,10 +74,10 @@ def test_a_plain_http_session_carries_over_to_the_https_address(
         r = login(c, "ada", origin=HTTP)
         name, sid = _sid(r)
         csrf = r.json()["csrf_token"]
-    assert name == "accession_session"
+    assert name == "slipcase_session"
     with TestClient(app, base_url=HTTPS) as c:
         # What a browser sends to https://host:8443 after signing in at http://host:8080.
-        cookie = {"Cookie": f"accession_session={sid}"}
+        cookie = {"Cookie": f"slipcase_session={sid}"}
         r = c.get(ME, headers=cookie)
         assert r.status_code == 200 and r.json()["user"]["username"] == "ada"
         r = c.patch(
@@ -97,16 +97,16 @@ def test_the_https_cookie_wins_and_logout_ends_both(app_db: tuple[FastAPI, Datab
         r = login(c, "ada", origin=HTTPS)
         name, secure = _sid(r)
         csrf = r.json()["csrf_token"]
-        assert name == "__Host-accession_session"
+        assert name == "__Host-slipcase_session"
         c.cookies.clear()
-        both = {"Cookie": f"accession_session={plain}; __Host-accession_session={secure}"}
+        both = {"Cookie": f"slipcase_session={plain}; __Host-slipcase_session={secure}"}
         r = c.get(ME, headers=both)
         assert r.json()["user"]["username"] == "ada"
         assert scalar(db, "SELECT count(*) FROM user_sessions") == 2
         r = c.post(LOGOUT, headers={**both, "Origin": HTTPS, "X-CSRF-Token": csrf})
         assert r.status_code == 204
         cleared = {attrs[0] for attrs in _set_cookies(r)}
-        assert cleared == {"__Host-accession_session=", "accession_session="}
+        assert cleared == {"__Host-slipcase_session=", "slipcase_session="}
         assert all("Max-Age=0" in attrs for attrs in _set_cookies(r))
         assert scalar(db, "SELECT count(*) FROM user_sessions") == 0
 
@@ -133,11 +133,11 @@ def test_logout_ends_the_plain_session_when_the_https_one_is_stale(
         else:
             secure = "not-a-session"
         c.cookies.clear()
-        both = {"Cookie": f"accession_session={plain}; __Host-accession_session={secure}"}
+        both = {"Cookie": f"slipcase_session={plain}; __Host-slipcase_session={secure}"}
         r = c.post(LOGOUT, headers={**both, "Origin": HTTPS})
         assert r.status_code == 204
         cleared = {attrs[0] for attrs in _set_cookies(r)}
-        assert cleared == {"__Host-accession_session=", "accession_session="}
+        assert cleared == {"__Host-slipcase_session=", "slipcase_session="}
         assert (
             scalar(
                 db,
@@ -147,7 +147,7 @@ def test_logout_ends_the_plain_session_when_the_https_one_is_stale(
             == 0
         )
     with TestClient(app, base_url=HTTP) as c:
-        assert c.get(ME, headers={"Cookie": f"accession_session={plain}"}).status_code == 401
+        assert c.get(ME, headers={"Cookie": f"slipcase_session={plain}"}).status_code == 401
 
 
 @pytest.mark.parametrize(
@@ -167,14 +167,14 @@ def test_the_unchecked_sibling_logout_is_bounded_by_the_origin_check(
         _name, plain = _sid(login(c, "ben", origin=HTTP))
     with TestClient(app, base_url=HTTPS) as c:
         c.cookies.clear()
-        both = {"Cookie": f"accession_session={plain}; __Host-accession_session=not-a-session"}
+        both = {"Cookie": f"slipcase_session={plain}; __Host-slipcase_session=not-a-session"}
         headers = {**both, **({"Origin": origin} if origin else {})}
         r = c.post(LOGOUT, headers=headers)
         assert r.status_code == 403 and r.json()["error"]["code"] == "CSRF_FAILED"
         assert "set-cookie" not in r.headers
     assert scalar(db, "SELECT count(*) FROM user_sessions") == 1
     with TestClient(app, base_url=HTTP) as c:
-        assert c.get(ME, headers={"Cookie": f"accession_session={plain}"}).status_code == 200
+        assert c.get(ME, headers={"Cookie": f"slipcase_session={plain}"}).status_code == 200
 
 
 def test_signing_in_over_http_after_https_is_not_shadowed(
@@ -184,11 +184,11 @@ def test_signing_in_over_http_after_https_is_not_shadowed(
     the browser accepts (a same-name non-Secure cookie would be ignored, RFC 6265bis §5.7)."""
     app, _db = app_db
     with TestClient(app, base_url=HTTPS) as c:
-        assert _sid(login(c, "ada", origin=HTTPS))[0] == "__Host-accession_session"
+        assert _sid(login(c, "ada", origin=HTTPS))[0] == "__Host-slipcase_session"
     with TestClient(app, base_url=HTTP) as c:
         r = login(c, "ada", origin=HTTP)
         assert r.status_code == 200, r.text
-        assert _sid(r)[0] == "accession_session"
+        assert _sid(r)[0] == "slipcase_session"
 
 
 def test_host_prefixed_cookie_counts_as_a_cookie_credential_for_csrf(
@@ -200,7 +200,7 @@ def test_host_prefixed_cookie_counts_as_a_cookie_credential_for_csrf(
         _name, sid = _sid(r)
         csrf = r.json()["csrf_token"]
         c.cookies.clear()
-        cookie = {"Cookie": f"__Host-accession_session={sid}", "X-CSRF-Token": csrf}
+        cookie = {"Cookie": f"__Host-slipcase_session={sid}", "X-CSRF-Token": csrf}
         # No Origin and no Referer on a cookie request: rejected before the route.
         r = c.patch(SETTINGS, json={"timezone": "UTC"}, headers=cookie)
         assert r.status_code == 403 and r.json()["error"]["code"] == "CSRF_FAILED"
@@ -229,7 +229,7 @@ def test_secure_follows_a_same_origin_https_origin(
         name, _sid_value = _sid(r)
         attrs = _set_cookies(r)[0]
         assert ("Secure" in attrs) is secure
-        assert name == ("__Host-accession_session" if secure else "accession_session")
+        assert name == ("__Host-slipcase_session" if secure else "slipcase_session")
 
 
 def test_a_foreign_https_origin_never_reaches_the_cookie_rule(

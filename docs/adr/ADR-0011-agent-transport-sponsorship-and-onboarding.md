@@ -16,18 +16,18 @@ access are a real threat to the host boundary (spec §8.5).
    1. **Primary:** Streamable HTTP MCP at `/mcp` with `Authorization: Bearer <token>` (ADR-0009).
       A same-host agent connects over loopback (`http://127.0.0.1:<port>/mcp`). Agents elsewhere
       on the network must use HTTPS.
-   2. **Fallback:** `accessionctl mcp`, a stdio MCP bridge that is purely a network client of
-      the server. It reads `ACCESSION_URL` and `ACCESSION_TOKEN` (or `--token-file`; never
+   2. **Fallback:** `slipcasectl mcp`, a stdio MCP bridge that is purely a network client of
+      the server. It reads `SLIPCASE_URL` and `SLIPCASE_TOKEN` (or `--token-file`; never
       argv). M6-02 built it as a thin proxy to `/mcp` from the official SDK (an SDK `Client`
       upstream, a low-level SDK `Server` on stdio) rather than re-implementing the tools over
       REST as the M0 spike did, so tool names, schemas, results and errors are the server's and
       new tools need no bridge change. It needs only network access to the server, never the
       data directory, the database or Docker (security.md, deployment.md §2b).
-   3. **REST and `accessionctl`** directly. The CLI ships in M1, ahead of MCP.
+   3. **REST and `slipcasectl`** directly. The CLI ships in M1, ahead of MCP.
 
    A static bearer token is a private-network design and is **not** OAuth-compliant MCP
    authorization. Internet-facing MCP requires OAuth, which is P1.
-2. **Token format** (D24): `acc_<public_id>_<secret>`.
+2. **Token format** (D24): `slp_<public_id>_<secret>`.
    - `public_id` is 12 characters of `[a-z0-9]`. It contains no `_`, so the token parses by
      position; the full token is 60 characters.
    - `secret` is 43 URL-safe base64 characters, encoding 32 random bytes.
@@ -35,7 +35,7 @@ access are a real threat to the host boundary (spec §8.5).
      time. A fast hash is acceptable because the secret is high-entropy.
    - The token is shown once. Tokens are accepted only in the `Authorization` header, never in
      URLs or query strings.
-   - The `acc_` prefix lets secret scanners and log redaction recognise tokens
+   - The `slp_` prefix lets secret scanners and log redaction recognise tokens
      (docs/security.md).
 3. **Sponsorship** (D24, SC-13).
    - Every token has a required `sponsor_user_id`.
@@ -51,7 +51,7 @@ access are a real threat to the host boundary (spec §8.5).
    `sponsor_user_id`, `request_id` and `proposal_id`. `last_used_at` is updated at most once per
    minute.
 5. **Lifecycle.**
-   - M1: admin create, list and revoke through REST and `accession-admin`.
+   - M1: admin create, list and revoke through REST and `slipcase-admin`.
    - M6: rotation replaces the `public_id` and secret on the same row and invalidates the old
      secret immediately.
    - Revocation takes effect on the next request over every transport, because MCP is stateless
@@ -60,13 +60,13 @@ access are a real threat to the host boundary (spec §8.5).
    scopes, profile grants, an optional default person and an optional expiry. The page shows the
    token once and generates snippets from the instance's real `BASE_URL`:
    - a Hermes `mcp_servers` entry (`url` + `headers`, with the token referenced as
-     `${ACCESSION_TOKEN}`);
+     `${SLIPCASE_TOKEN}`);
    - a generic MCP JSON entry;
-   - `accessionctl` env vars.
+   - `slipcasectl` env vars.
 
    Snippets never embed the raw token and are never written to files by the app. The page links to
-   `GET /api/v1/agent-guide`, which is the same text as `accession://agent-guide`, and to the
-   shipped skill `clients/agent-skill/accession/`.
+   `GET /api/v1/agent-guide`, which is the same text as `slipcase://agent-guide`, and to the
+   shipped skill `clients/agent-skill/slipcase/`.
 7. **Recommended scope progression.**
    1. Start with `catalog:read`, plus `proposals:write` if needed.
    2. After acceptance scenarios pass, widen to `catalog:write`, `activity:write` (named profiles)
@@ -76,7 +76,7 @@ access are a real threat to the host boundary (spec §8.5).
    - It is not in the `docker` group.
    - It has no read access to `/data`, which the container UID owns with mode 0700.
    - The token lives in a 0600 env file.
-   - `accession-admin` is for the operator only.
+   - `slipcase-admin` is for the operator only.
 
    Skills and guides are advisory. The server enforces every rule.
 

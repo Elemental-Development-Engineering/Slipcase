@@ -11,9 +11,9 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from accession.db.session import Database
-from accession.schemas.registry import ROUTES
-from accession.security.actor import Role
+from slipcase.db.session import Database
+from slipcase.schemas.registry import ROUTES
+from slipcase.security.actor import Role
 from tests.auth_helpers import (
     LOCAL,
     LOGOUT,
@@ -31,7 +31,7 @@ from tests.auth_helpers import (
 from tests.conftest import SeededUser
 from tests.factory import count, insert_person, insert_user
 
-TOKEN_RE = re.compile(r"acc_[a-z0-9]{12}_[A-Za-z0-9_-]{43}")
+TOKEN_RE = re.compile(r"slp_[a-z0-9]{12}_[A-Za-z0-9_-]{43}")
 
 
 def grant(db: Database, user_id: str, person_id: str, permission: str) -> None:
@@ -440,7 +440,7 @@ def test_sponsor_downgrade_narrows_the_token_immediately(
 
 @pytest.mark.parametrize(
     "value",
-    ["garbage", "acc_", "acc_unknownpubid_" + "a" * 43, "Bearer"],
+    ["garbage", "slp_", "slp_unknownpubid_" + "a" * 43, "Bearer"],
     ids=["garbage", "prefix", "unknown-public-id", "scheme-word"],
 )
 def test_garbage_tokens(anon: TestClient, value: str) -> None:
@@ -465,7 +465,7 @@ def test_invalid_bearer_throttle(house: Household, app: FastAPI) -> None:
     token = house.create().json()["token"]
     with TestClient(app, base_url=LOCAL, client=("192.0.2.66", 1)) as c:
         for _ in range(30):
-            assert c.get(ME, headers=bearer("acc_unknownpubid_" + "a" * 43)).status_code == 401
+            assert c.get(ME, headers=bearer("slp_unknownpubid_" + "a" * 43)).status_code == 401
         r = c.get(ME, headers=bearer(token))
         assert r.status_code == 429 and int(r.headers["Retry-After"]) > 0
     with TestClient(app, base_url=LOCAL, client=("192.0.2.67", 1)) as other:
@@ -490,7 +490,7 @@ def test_plain_http_bearer_use_is_warned_once_per_day(
     house: Household, app: FastAPI, caplog: pytest.LogCaptureFixture
 ) -> None:
     token = house.create().json()["token"]
-    caplog.set_level(logging.WARNING, logger="accession.auth")
+    caplog.set_level(logging.WARNING, logger="slipcase.auth")
 
     def warnings() -> int:
         return sum(

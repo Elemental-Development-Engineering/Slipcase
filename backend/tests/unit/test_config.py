@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from accession.config import ConfigError, Settings, effective_base_url, load_settings
+from slipcase.config import ConfigError, Settings, effective_base_url, load_settings
 
 
 def test_defaults_match_adr_0010() -> None:

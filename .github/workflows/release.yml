@@ -32,7 +32,7 @@ permissions:
   contents: read
 
 env:
-  IMAGE: ghcr.io/elemental-development-engineering/accession
+  IMAGE: ghcr.io/elemental-development-engineering/slipcase
 
 jobs:
   gate:
@@ -248,7 +248,7 @@ jobs:
           sed -E "s|^([[:space:]]*image:[[:space:]]*${IMAGE}:)[^[:space:]]+|\1${version}@${INDEX_DIGEST}|" compose.yaml > release-assets/compose.yaml
           grep -Eq "^[[:space:]]*image:[[:space:]]*${IMAGE}:${version}@${INDEX_DIGEST}([[:space:]]|$)" release-assets/compose.yaml
           # .env.example carries no image tag; stamp the release it belongs to.
-          { printf '# Accession %s: .env.example from release %s\n' "$version" "$GITHUB_REF_NAME"; cat .env.example; } > release-assets/.env.example
+          { printf '# Slipcase %s: .env.example from release %s\n' "$version" "$GITHUB_REF_NAME"; cat .env.example; } > release-assets/.env.example
           # install.sh, the one-command installer and helper (README quick start): verbatim. It
           # verifies what it downloads against this SHA256SUMS, so it is listed there too.
           sh -n install.sh
@@ -262,7 +262,7 @@ jobs:
           flags=""
           [ "$PRERELEASE" = "true" ] && flags="--prerelease"
           # shellcheck disable=SC2086
-          gh release create "$GITHUB_REF_NAME" --verify-tag --title "Accession ${GITHUB_REF_NAME#v}" \
+          gh release create "$GITHUB_REF_NAME" --verify-tag --title "Slipcase ${GITHUB_REF_NAME#v}" \
             --notes "Image: \`${IMAGE}:${GITHUB_REF_NAME#v}\`. Install: \`curl -fsSL https://github.com/${GITHUB_REPOSITORY}/releases/download/${GITHUB_REF_NAME}/install.sh | sh -s -- --version ${GITHUB_REF_NAME#v}\` or docs/deployment.md at this tag. Changes: CHANGELOG.md." \
             $flags release-assets/compose.yaml release-assets/.env.example release-assets/install.sh \
             release-assets/SHA256SUMS

@@ -23,14 +23,14 @@ from fastapi.testclient import TestClient
 from PIL import ExifTags, Image
 from pydantic import SecretStr
 
-from accession.db.session import Database
-from accession.jobs import JobState
-from accession.providers import ProviderRegistry, ProviderService, install_provider_service
-from accession.providers.http import OutboundClient
-from accession.providers.mock import MOCK_ADDRESS
-from accession.providers.openlibrary import OpenLibraryProvider
-from accession.providers.throttle import ThrottleRegistry
-from accession.providers.tmdb import TMDB_ATTRIBUTION, TmdbProvider
+from slipcase.db.session import Database
+from slipcase.jobs import JobState
+from slipcase.providers import ProviderRegistry, ProviderService, install_provider_service
+from slipcase.providers.http import OutboundClient
+from slipcase.providers.mock import MOCK_ADDRESS
+from slipcase.providers.openlibrary import OpenLibraryProvider
+from slipcase.providers.throttle import ThrottleRegistry
+from slipcase.providers.tmdb import TMDB_ATTRIBUTION, TmdbProvider
 from tests import image_fixtures as fx
 from tests.conftest import SeededUser, SetActor
 from tests.integration.test_provider_adapters import ISBN, V3_KEY, Upstream

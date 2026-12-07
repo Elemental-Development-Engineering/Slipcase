@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from accession.domain.catalog import (
+from slipcase.domain.catalog import (
     UNIDENTIFIED_RELEASE,
     is_currency_code,
     is_language_tag,
@@ -13,7 +13,7 @@ from accession.domain.catalog import (
     release_label,
     release_year_matches_date,
 )
-from accession.domain.catalog_review import (
+from slipcase.domain.catalog_review import (
     DESTRUCTIVE_OPERATION,
     UNVERIFIED_RELEASE_MAPPING,
     USER_CONFIRMED_FIELD_CHANGE,
@@ -21,8 +21,8 @@ from accession.domain.catalog_review import (
     CatalogReviewPolicy,
     catalog_review_reasons,
 )
-from accession.domain.review import ReviewInput
-from accession.security.actor import Actor
+from slipcase.domain.review import ReviewInput
+from slipcase.security.actor import Actor
 from tests.factory import agent_actor, user_actor
 
 

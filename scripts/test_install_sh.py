@@ -1,4 +1,4 @@
-"""Hermetic tests for install.sh (the installer and the `accession` helper).
+"""Hermetic tests for install.sh (the installer and the `slipcase` helper).
 
 Each test runs the real script under every POSIX shell available here (/bin/sh, dash) with a
 PATH that holds only stub commands (scripts/installer_stubs/ plus small ones written below:
@@ -166,7 +166,7 @@ class Sandbox:
             if real:
                 (self.bin / tool).symlink_to(real)
         (self.bin / "sh").symlink_to(shell)  # `sh -c` (as the agent's account) runs the same shell
-        for name in ("docker", "curl", "wget", "tailscale", "_admin_tokens", "_accessionctl"):
+        for name in ("docker", "curl", "wget", "tailscale", "_admin_tokens", "_slipcasectl"):
             self._stub(name, (STUBS / name).read_text())
         # ls and cat as an agent's account: the install's data/ and .env are not readable.
         self.userbin = tmp / "userbin"
@@ -175,25 +175,25 @@ class Sandbox:
             real = shutil.which(tool, path=REAL_PATH)
             wrapper = self.userbin / tool
             wrapper.write_text(
-                "#!/bin/sh\nfor a in \"$@\"; do case \"$a\" in */accession/data | */accession/.env)\n"
+                "#!/bin/sh\nfor a in \"$@\"; do case \"$a\" in */slipcase/data | */slipcase/.env)\n"
                 '  [ -f "$STUB_STATE/readable_$SUDO_STUB_USER" ] || { echo "$a: Permission denied" >&2; exit 1; } ;;\n'
                 f'esac; done\nexec {real} "$@"\n'
             )
             wrapper.chmod(0o755)
-        # The client bundle `accession-admin clients export` streams out of the image.
+        # The client bundle `slipcase-admin clients export` streams out of the image.
         clients = self.state / "clients"
         (clients / "wheels").mkdir(parents=True)
-        (clients / "accessionctl-1.0.0rc1-py3-none-any.whl").write_bytes(b"wheel")
+        (clients / "slipcasectl-1.0.0rc1-py3-none-any.whl").write_bytes(b"wheel")
         (clients / "wheels" / "httpx-0.28.1-py3-none-any.whl").write_bytes(b"dep")
-        (clients / "agent-skill" / "accession").mkdir(parents=True)
-        (clients / "agent-skill" / "accession" / "SKILL.md").write_text("# Accession skill\n")
+        (clients / "agent-skill" / "slipcase").mkdir(parents=True)
+        (clients / "agent-skill" / "slipcase" / "SKILL.md").write_text("# Slipcase skill\n")
         for name, body in SMALL_STUBS.items():
             self._stub(name, f"#!/bin/sh\nprintf '{name} %s\\n' \"$*\" >>\"$STUB_STATE/calls\"\n{body}\n")
         shutil.copy(self.bin / "curl", self.bin / "_curl")
         (self.state / "release_dir").write_text(str(self.release))
         (self.state / "mountinfo").write_text("")
         self.make_release(self.release)
-        self.dir = self.home / "accession"
+        self.dir = self.home / "slipcase"
 
     def _stub(self, name: str, text: str) -> None:
         path = self.bin / name
@@ -236,7 +236,7 @@ class Sandbox:
         (where / "SHA256SUMS").write_text("".join(lines))
 
     def make_bundle(self) -> Path:
-        bundle = self.tmp / "accession-1.0.0-rc.1-amd64"
+        bundle = self.tmp / "slipcase-1.0.0-rc.1-amd64"
         bundle.mkdir()
         (bundle / "image.tar.gz").write_bytes(b"not really an image")
         shutil.copy(ROOT / "compose.yaml", bundle / "compose.yaml")
@@ -259,14 +259,14 @@ class Sandbox:
             "TMPDIR": str(self.tmp / "tmp"),
             "STUB_STATE": str(self.state),
             "STUB_BIN": str(self.bin),
-            "ACCESSION_TTY": tty_file,
-            "ACCESSION_READY_TIMEOUT": "5",
-            "ACCESSION_SLOW_TIMEOUT": "0",  # no watchdog: the sleep stub returns at once
-            "ACCESSION_DOCKER_SOCKET": str(self.tmp / "docker.sock"),
+            "SLIPCASE_TTY": tty_file,
+            "SLIPCASE_READY_TIMEOUT": "5",
+            "SLIPCASE_SLOW_TIMEOUT": "0",  # no watchdog: the sleep stub returns at once
+            "SLIPCASE_DOCKER_SOCKET": str(self.tmp / "docker.sock"),
             "STUB_USERBIN": str(self.userbin),
             "LC_ALL": "C",
             # Linux's mount table, faked the same on every host: $STUB_STATE/mountinfo.
-            "ACCESSION_MOUNTINFO": str(self.state / "mountinfo"),
+            "SLIPCASE_MOUNTINFO": str(self.state / "mountinfo"),
         }
 
     def run(
@@ -326,7 +326,7 @@ class Sandbox:
     def helper(
         self, *args: str, tty: str | None = None, extra_env: dict[str, str] | None = None
     ) -> subprocess.CompletedProcess[str]:
-        return self.run(*args, tty=tty, script=self.dir / "accession", extra_env=extra_env)
+        return self.run(*args, tty=tty, script=self.dir / "slipcase", extra_env=extra_env)
 
     def fake_data_owner(self, uid: int, gid: int) -> None:
         """`ls -nd .../data` (and what is in it) reports UID:GID (a test cannot make a root-owned
@@ -394,7 +394,7 @@ class InstallerCases:
     shell = "/bin/sh"
 
     def setUp(self) -> None:
-        self._tmp = tempfile.TemporaryDirectory(prefix="accession-install-test.")
+        self._tmp = tempfile.TemporaryDirectory(prefix="slipcase-install-test.")
         self.sb = Sandbox(self.shell, Path(self._tmp.name))
 
     def tearDown(self) -> None:
@@ -416,18 +416,18 @@ class InstallerCases:
         env = self.sb.dotenv()
         t.assertEqual(env["PUID"], "1000")
         t.assertEqual(env["PGID"], "1000")
-        t.assertEqual(env["ACCESSION_BIND"], "0.0.0.0")
-        t.assertEqual(env["ACCESSION_HTTP_PORT"], "8080")
-        t.assertEqual(env["ACCESSION_HTTPS_PORT"], "8443")
+        t.assertEqual(env["SLIPCASE_BIND"], "0.0.0.0")
+        t.assertEqual(env["SLIPCASE_HTTP_PORT"], "8080")
+        t.assertEqual(env["SLIPCASE_HTTPS_PORT"], "8443")
         t.assertEqual(env["HTTPS_HOSTS"], "192.168.1.20,garage-agent")
-        t.assertEqual(env["COMPOSE_PROJECT_NAME"], "accession")
+        t.assertEqual(env["COMPOSE_PROJECT_NAME"], "slipcase")
         for forbidden in ("TZ", "ALLOWED_HOSTS", "BASE_URL", "TRUSTED_PROXIES"):
             t.assertNotIn(forbidden, env)
         t.assertEqual(stat.S_IMODE((self.sb.dir / ".env").stat().st_mode), 0o600)
         t.assertEqual(stat.S_IMODE((self.sb.dir / "data").stat().st_mode), 0o700)
         t.assertTrue((self.sb.dir / "backups").is_dir())
         t.assertEqual((self.sb.dir / "compose.yaml").read_text(), (ROOT / "compose.yaml").read_text())
-        helper = self.sb.dir / "accession"
+        helper = self.sb.dir / "slipcase"
         t.assertTrue(os.access(helper, os.X_OK))
         t.assertEqual(helper.read_text(), INSTALL_SH.read_text())
         t.assertFalse((self.sb.dir / "compose.override.yaml").exists())
@@ -436,7 +436,7 @@ class InstallerCases:
         t.assertIn("http://192.168.1.20:8080/setup#code=ABCD-EFGH-0001", out)
         t.assertIn("QR[--color never http://192.168.1.20:8080/setup#code=ABCD-EFGH-0001]", out)
         t.assertIn("On this computer:    http://localhost:8080", out)
-        t.assertIn("./accession status".replace("./", "~/accession/"), out)
+        t.assertIn("./slipcase status".replace("./", "~/slipcase/"), out)
         t.assertNotIn("Secure (built in)", out)  # no https listener answered
         t.assertFalse([c for c in self.sb.calls() if c.startswith(("tailscale serve --bg", "sudo"))])
         # Short: the real QR adds about 17 lines to the one stub line.
@@ -475,7 +475,7 @@ class InstallerCases:
         out = self.ok(self.sb.run(pipe=True))  # no tty, no --yes: defaults, no prompt
         t = self
         t.assertNotIn("[Y/n]", out)
-        t.assertEqual((self.sb.dir / "accession").read_text(), INSTALL_SH.read_text())
+        t.assertEqual((self.sb.dir / "slipcase").read_text(), INSTALL_SH.read_text())
         t.assertTrue(any("releases/download/v1.0.0-rc.1/install.sh" in c for c in self.sb.calls()))
         # Without a terminal nothing on the tailnet changes.
         t.assertFalse(any(c.startswith("tailscale serve --bg") for c in self.sb.calls()))
@@ -505,14 +505,14 @@ class InstallerCases:
         self.sb.set("listen_ports", "8080 8443 8444")
         out = self.ok(self.sb.run("--yes"))
         env = self.sb.dotenv()
-        self.assertEqual(env["ACCESSION_HTTP_PORT"], "8081")
-        self.assertEqual(env["ACCESSION_HTTPS_PORT"], "8445")
+        self.assertEqual(env["SLIPCASE_HTTP_PORT"], "8081")
+        self.assertEqual(env["SLIPCASE_HTTPS_PORT"], "8445")
         self.assertIn("http://192.168.1.20:8081/setup#code=", out)
 
     def test_a_bind_failure_at_start_moves_to_the_next_port(self) -> None:
         self.sb.set("busy_ports", "8080")  # not visible to ss, only to Docker at start
         out = self.ok(self.sb.run("--yes"))
-        self.assertEqual(self.sb.dotenv()["ACCESSION_HTTP_PORT"], "8081")
+        self.assertEqual(self.sb.dotenv()["SLIPCASE_HTTP_PORT"], "8081")
         self.assertIn("Port 8080 was taken; using 8081", out)
 
     def test_an_explicit_port_that_is_busy_fails_with_the_fix(self) -> None:
@@ -524,14 +524,14 @@ class InstallerCases:
     def test_port_flags(self) -> None:
         self.ok(self.sb.run("--yes", "--port", "8090", "--https-port", "8453"))
         env = self.sb.dotenv()
-        self.assertEqual((env["ACCESSION_HTTP_PORT"], env["ACCESSION_HTTPS_PORT"]), ("8090", "8453"))
+        self.assertEqual((env["SLIPCASE_HTTP_PORT"], env["SLIPCASE_HTTPS_PORT"]), ("8090", "8453"))
         self.assertIn("must be a number", self.fails(self.sb.run("--yes", "--port", "http")))
 
     def test_local_only(self) -> None:
         out = self.ok(self.sb.run("--yes", "--local-only"))
         env = self.sb.dotenv()
         t = self
-        t.assertEqual(env["ACCESSION_BIND"], "127.0.0.1")
+        t.assertEqual(env["SLIPCASE_BIND"], "127.0.0.1")
         t.assertEqual(env["HTTPS_HOSTS"], "")
         t.assertIn("On your network:     (off", out)
         t.assertIn("http://localhost:8080/setup#code=ABCD-EFGH-0001", out)
@@ -565,7 +565,7 @@ class InstallerCases:
     def test_compose_too_old_or_missing(self) -> None:
         self.sb.set("compose_version", "2.20.2")
         err = self.fails(self.sb.run("--yes"))
-        self.assertIn("2.20.2 is too old; Accession needs 2.24", err)
+        self.assertIn("2.20.2 is too old; Slipcase needs 2.24", err)
         self.sb.set("compose_version", "missing")
         self.assertIn("plugin (docker compose) is missing", self.fails(self.sb.run("--yes")))
         self.sb.set("compose_version", "v5.8.1")
@@ -643,19 +643,19 @@ class InstallerCases:
         # The code on the best phone address.
         t.assertIn("https://garage-agent.tail1234.ts.net/setup#code=ABCD-EFGH-0001", out)
         # The app answers to the tailnet name once it is claimed only if it is allowed.
-        t.assertIn("docker compose exec -T accession accession-admin hosts add garage-agent.tail1234.ts.net", self.sb.calls())
+        t.assertIn("docker compose exec -T slipcase slipcase-admin hosts add garage-agent.tail1234.ts.net", self.sb.calls())
 
     def test_rerun_with_an_existing_route_registers_the_tailnet_name_again(self) -> None:
         # An instance claimed at its LAN address before the route existed: the update run (and
-        # `accession https`) register the name, idempotently.
+        # `slipcase https`) register the name, idempotently.
         self.sb.set("ts_mode", "running")
         self.ok(self.sb.run("--yes", "--tailscale"))
         self.sb.set("claimed")
-        before = self.sb.calls().count("docker compose exec -T accession accession-admin hosts add garage-agent.tail1234.ts.net")
+        before = self.sb.calls().count("docker compose exec -T slipcase slipcase-admin hosts add garage-agent.tail1234.ts.net")
         self.ok(self.sb.run("--yes"))
-        self.assertEqual(self.sb.calls().count("docker compose exec -T accession accession-admin hosts add garage-agent.tail1234.ts.net"), before + 1)
+        self.assertEqual(self.sb.calls().count("docker compose exec -T slipcase slipcase-admin hosts add garage-agent.tail1234.ts.net"), before + 1)
         self.ok(self.sb.helper("https"))
-        self.assertEqual(self.sb.calls().count("docker compose exec -T accession accession-admin hosts add garage-agent.tail1234.ts.net"), before + 2)
+        self.assertEqual(self.sb.calls().count("docker compose exec -T slipcase slipcase-admin hosts add garage-agent.tail1234.ts.net"), before + 2)
 
     def test_tailscale_declined_is_remembered(self) -> None:
         self.sb.set("ts_mode", "running")
@@ -679,7 +679,7 @@ class InstallerCases:
         out = self.ok(self.sb.run("--yes", "--tailscale"))
         t = self
         t.assertIn("sudo tailscale serve --bg --https=443 http://127.0.0.1:8080", out)
-        t.assertIn("then: ~/accession/accession setup-link", out)
+        t.assertIn("then: ~/slipcase/slipcase setup-link", out)
         t.assertIn("sudo -n tailscale serve --bg --https=443 http://127.0.0.1:8080", self.sb.calls())
         t.assertNotIn("TRUSTED_PROXIES", self.sb.dotenv())
         t.assertIn("http://192.168.1.20:8080/setup#code=", out)
@@ -687,7 +687,7 @@ class InstallerCases:
         self.sb.set("ts_serve", "https://garage-agent.tail1234.ts.net (tailnet only)\n|-- / proxy http://127.0.0.1:8080\n\n")
         link = self.ok(self.sb.helper("setup-link"))
         t.assertIn("https://garage-agent.tail1234.ts.net/setup#code=", link)
-        t.assertIn("accession add garage-agent.tail1234.ts.net", (self.sb.state / "hosts").read_text())
+        t.assertIn("slipcase add garage-agent.tail1234.ts.net", (self.sb.state / "hosts").read_text())
 
     def test_tailscale_needs_root_with_passwordless_sudo(self) -> None:
         self.sb.set("ts_mode", "needs_root")
@@ -701,9 +701,9 @@ class InstallerCases:
         self.sb.set("ts_hang")
         (self.sb.bin / "sleep").unlink()
         (self.sb.bin / "sleep").symlink_to(shutil.which("sleep", path=REAL_PATH))
-        out = self.ok(self.sb.run("--yes", "--tailscale", extra_env={"ACCESSION_SLOW_TIMEOUT": "2"}))
+        out = self.ok(self.sb.run("--yes", "--tailscale", extra_env={"SLIPCASE_SLOW_TIMEOUT": "2"}))
         self.assertIn("(tailscale serve, up to 2s)", out)
-        self.assertIn("Tailscale did not publish Accession", out)
+        self.assertIn("Tailscale did not publish Slipcase", out)
         self.assertIn("http://192.168.1.20:8080/setup#code=", out)
 
     def test_tailscale_absent(self) -> None:
@@ -733,7 +733,7 @@ class InstallerCases:
         self.assertNotIn("tailscale_url", self.record())
         self.assertEqual(self.record()["tailscale"], ["off"])
         self.assertIn("tailscale serve --https=443 off", self.sb.calls())
-        self.assertIn("docker compose exec -T accession accession-admin hosts remove garage-agent.tail1234.ts.net", self.sb.calls())
+        self.assertIn("docker compose exec -T slipcase slipcase-admin hosts remove garage-agent.tail1234.ts.net", self.sb.calls())
         out = self.ok(self.sb.helper("https"))
         self.assertIn("on your tailnet at https://garage-agent.tail1234.ts.net", out)
         self.assertNotIn("TRUSTED_PROXIES", self.sb.dotenv())
@@ -757,8 +757,8 @@ class InstallerCases:
 
     def test_helper_usage_and_missing_install(self) -> None:
         self.ok(self.sb.run("--yes"))
-        self.assertIn("Usage: ~/accession/accession COMMAND", self.ok(self.sb.helper("--help")))
-        self.assertIn("Usage: ~/accession/accession COMMAND", self.ok(self.sb.helper()))
+        self.assertIn("Usage: ~/slipcase/slipcase COMMAND", self.ok(self.sb.helper("--help")))
+        self.assertIn("Usage: ~/slipcase/slipcase COMMAND", self.ok(self.sb.helper()))
         self.assertIn("--local-only", self.ok(self.sb.run("--help")))
         err = self.fails(self.sb.run("status", "--yes"))  # wrong place for a flag
         self.assertTrue(err)
@@ -788,14 +788,14 @@ class InstallerCases:
         self.ok(self.sb.run("--yes"))
         t = self
         status = self.ok(self.sb.helper("status"))
-        t.assertIn(f"Accession {VERSION} in ~/accession", status)
+        t.assertIn(f"Slipcase {VERSION} in ~/slipcase", status)
         t.assertIn("Container:           running (healthy)", status)
         t.assertIn("Ready:               yes", status)
         t.assertIn("Setup:               waiting for you", status)
         link = self.ok(self.sb.helper("setup-link"))
         t.assertIn("http://192.168.1.20:8080/setup#code=ABCD-EFGH-0001", link)
         backup = self.ok(self.sb.helper("backup"))
-        t.assertIn("Backup saved: ~/accession/backups/accession-backup-20260101T000000Z-0000abc1.zip", backup)
+        t.assertIn("Backup saved: ~/slipcase/backups/slipcase-backup-20260101T000000Z-0000abc1.zip", backup)
         self.ok(self.sb.helper("logs"))
         t.assertTrue([c for c in self.sb.calls() if re.fullmatch(r"docker logs --tail 100 cid\d+", c)])
         self.ok(self.sb.helper("stop"))
@@ -805,14 +805,14 @@ class InstallerCases:
         t.assertTrue([c for c in self.sb.calls() if re.fullmatch(r"docker restart cid\d+", c)])
         doctor = self.ok(self.sb.helper("doctor"))
         t.assertIn("ok    data_dir", doctor)
-        t.assertIn("Manage the Accession install", self.ok(self.sb.helper("help")))
+        t.assertIn("Manage the Slipcase install", self.ok(self.sb.helper("help")))
 
     def test_readiness_timeout_shows_the_log_and_the_next_command(self) -> None:
         self.sb.set("never_ready")
         err = self.fails(self.sb.run("--yes"))
         self.assertIn("did not become ready within 5 seconds", err)
         # The install is taken away again, its helper with it: no hint names the helper.
-        self.assertNotIn("~/accession/accession", err)
+        self.assertNotIn("~/slipcase/slipcase", err)
         self.assertIn("Run this again once that is fixed.", err)
 
     def test_custom_dir_and_symlink_offer(self) -> None:
@@ -827,8 +827,8 @@ class InstallerCases:
             stdin=subprocess.DEVNULL,
         )
         self.ok(result)
-        link = self.sb.home / ".local" / "bin" / "accession"
-        self.assertEqual(os.readlink(link), str(target / "accession"))
+        link = self.sb.home / ".local" / "bin" / "slipcase"
+        self.assertEqual(os.readlink(link), str(target / "slipcase"))
 
     # ------------------------------------------------------------------------- macOS
 
@@ -839,9 +839,9 @@ class InstallerCases:
         out = self.ok(self.sb.run("--yes"))
         override = (self.sb.dir / "compose.override.yaml").read_text()
         t = self
-        t.assertIn("accession-data:/data", override)
-        t.assertIn("Written by the Accession installer", override)
-        t.assertTrue(any(c.startswith("docker run --rm --user 0") and "accession_accession-data:/data" in c for c in self.sb.calls()))
+        t.assertIn("slipcase-data:/data", override)
+        t.assertIn("Written by the Slipcase installer", override)
+        t.assertTrue(any(c.startswith("docker run --rm --user 0") and "slipcase_slipcase-data:/data" in c for c in self.sb.calls()))
         t.assertIn("http://192.168.1.30:8080/setup#code=", out)
         # A second run keeps the file and its own edits.
         (self.sb.dir / "compose.override.yaml").write_text(override + "# mine\n")
@@ -885,7 +885,7 @@ class InstallerCases:
         self.ok(self.sb.run("--yes", "--tailscale"))
         self.ok(self.sb.helper("uninstall", "--yes"))
         self.assertIn("tailscale serve --https=443 off", self.sb.calls())
-        self.assertIn("docker compose exec -T accession accession-admin hosts remove garage-agent.tail1234.ts.net", self.sb.calls())
+        self.assertIn("docker compose exec -T slipcase slipcase-admin hosts remove garage-agent.tail1234.ts.net", self.sb.calls())
 
     # ------------------------------------------------------------------------- agents
 
@@ -916,30 +916,30 @@ class InstallerCases:
         self.sb.add_stub("uv")
         home = self.sb.agent_home()
         (home / ".hermes").mkdir(parents=True)
-        (home / ".hermes" / ".env").write_text("TELEGRAM_BOT_TOKEN=keep-me\nACCESSION_TOKEN=old\n")
+        (home / ".hermes" / ".env").write_text("TELEGRAM_BOT_TOKEN=keep-me\nSLIPCASE_TOKEN=old\n")
         result = self.sb.helper("agent", "add", "malcador", "--user", "hermes")
         out = self.ok(result)
         t = self
         (secret,) = self.sb.secrets()
-        token_file = home / ".config" / "accession" / "token"
+        token_file = home / ".config" / "slipcase" / "token"
         t.assertEqual(token_file.read_text(), secret + "\n")
         t.assertEqual(self.mode(token_file), 0o600)
         t.assertEqual(self.mode(token_file.parent), 0o700)
-        env = (home / ".config" / "accession" / "env").read_text()
-        t.assertIn("ACCESSION_URL=http://127.0.0.1:8080\n", env)
+        env = (home / ".config" / "slipcase" / "env").read_text()
+        t.assertIn("SLIPCASE_URL=http://127.0.0.1:8080\n", env)
         t.assertNotIn(secret, env)
         hermes_env = (home / ".hermes" / ".env").read_text().splitlines()
-        t.assertEqual(hermes_env, ["TELEGRAM_BOT_TOKEN=keep-me", f"ACCESSION_TOKEN={secret}"])
+        t.assertEqual(hermes_env, ["TELEGRAM_BOT_TOKEN=keep-me", f"SLIPCASE_TOKEN={secret}"])
         t.assertEqual(self.mode(home / ".hermes" / ".env"), 0o600)
-        t.assertEqual((home / ".hermes" / "skills" / "accession" / "SKILL.md").read_text(), "# Accession skill\n")
-        t.assertTrue((home / ".local" / "bin" / "accessionctl").exists())
+        t.assertEqual((home / ".hermes" / "skills" / "slipcase" / "SKILL.md").read_text(), "# Slipcase skill\n")
+        t.assertTrue((home / ".local" / "bin" / "slipcasectl").exists())
         t.assertTrue(any(c.startswith("uv tool install --force --offline --python 3.12 --no-index --find-links") for c in self.sb.calls()))
         # The server side: propose access, MCP switched on.
         t.assertIn("|ACTIVE|catalog:read,proposals:write|", (self.sb.state / "tokens").read_text())
         t.assertEqual((self.sb.state / "mcp").read_text().strip(), "on")
         t.assertIn("MCP was off: turned it on", out)
-        t.assertIn("Checked: hermes reached http://127.0.0.1:8080 as agent:malcador (REST and MCP answer, via accessionctl)", out)
-        t.assertTrue(any(c.startswith("accessionctl auth check --token-file") for c in self.sb.calls()))
+        t.assertIn("Checked: hermes reached http://127.0.0.1:8080 as agent:malcador (REST and MCP answer, via slipcasectl)", out)
+        t.assertTrue(any(c.startswith("slipcasectl auth check --token-file") for c in self.sb.calls()))
         # What is left: the Hermes block with the loopback URL, and a Hermes restart.
         t.assertIn(f"merge this block into {home}/.hermes/config.yaml", out)
         t.assertIn('url: "http://127.0.0.1:8080/mcp"', out)
@@ -956,7 +956,7 @@ class InstallerCases:
         self.installed(claimed=False)
         err = self.fails(self.sb.helper("agent", "add", "malcador", "--user", "hermes"))
         self.assertIn("not set up yet: finish setup first", err)
-        self.assertIn("To fix it, run:  ~/accession/accession setup-link", err)
+        self.assertIn("To fix it, run:  ~/slipcase/slipcase setup-link", err)
         self.assertEqual(self.sb.secrets(), [])
         self.assertEqual(self.sb.calls_of("sudo"), [])
 
@@ -972,13 +972,13 @@ class InstallerCases:
             "FAIL  hermes is in the docker group",
             "fix: sudo gpasswd -d hermes docker",
             "FAIL  hermes can use Docker",
-            "FAIL  hermes can read ~/accession/data",
-            "FAIL  hermes can read ~/accession/.env",
+            "FAIL  hermes can read ~/slipcase/data",
+            "FAIL  hermes can read ~/slipcase/.env",
             "FAIL  hermes can use sudo without a password",
             "FAIL  hermes has UID 1000, the UID the container runs as",
         ):
             t.assertIn(line, first.stdout)
-        t.assertIn("hermes is not isolated from Accession (6 check(s) failed, above), so nothing was created", err)
+        t.assertIn("hermes is not isolated from Slipcase (6 check(s) failed, above), so nothing was created", err)
         t.assertIn("To fix it, run:  sudo gpasswd -d hermes docker", err)
         t.assertIn("--skip-isolation-check", err)
         t.assertEqual(self.sb.secrets(), [])
@@ -1003,13 +1003,13 @@ class InstallerCases:
         (secret,) = self.sb.secrets()
         env_file = self.sb.dir / "agents" / "malcador.env"
         lines = env_file.read_text().splitlines()
-        t.assertIn("ACCESSION_URL=http://192.168.1.20:8080", lines)
-        t.assertIn(f"ACCESSION_TOKEN={secret}", lines)
+        t.assertIn("SLIPCASE_URL=http://192.168.1.20:8080", lines)
+        t.assertIn(f"SLIPCASE_TOKEN={secret}", lines)
         t.assertEqual(self.mode(env_file), 0o600)
         t.assertEqual(self.mode(env_file.parent), 0o700)
         t.assertEqual(self.sb.calls_of("sudo"), [])
         t.assertIn("|ACTIVE|catalog:read|", (self.sb.state / "tokens").read_text())
-        t.assertIn("Token stored in ~/accession/agents/malcador.env (mode 0600)", out)
+        t.assertIn("Token stored in ~/slipcase/agents/malcador.env (mode 0600)", out)
         # The LAN address does not answer from the stub's loopback-only server: checked locally.
         t.assertIn("(checked at http://127.0.0.1:8080: http://192.168.1.20:8080 did not answer from this computer)", out)
         t.assertIn("via curl", out)
@@ -1020,8 +1020,8 @@ class InstallerCases:
     def test_agent_add_url_flag_and_validation(self) -> None:
         self.installed()
         out = self.ok(self.sb.helper("agent", "add", "bot", "--url", "http://127.0.0.1:8080/"))
-        self.assertIn("ACCESSION_URL=http://127.0.0.1:8080\n", (self.sb.dir / "agents" / "bot.env").read_text())
-        self.assertIn("Checked: the token in ~/accession/agents/bot.env reached http://127.0.0.1:8080", out)
+        self.assertIn("SLIPCASE_URL=http://127.0.0.1:8080\n", (self.sb.dir / "agents" / "bot.env").read_text())
+        self.assertIn("Checked: the token in ~/slipcase/agents/bot.env reached http://127.0.0.1:8080", out)
         t = self
         t.assertIn("--access must be read, propose or write", self.fails(self.sb.helper("agent", "add", "x", "--access", "admin")))
         t.assertIn("an agent needs a name", self.fails(self.sb.helper("agent", "add", "Bad Name")))
@@ -1039,7 +1039,7 @@ class InstallerCases:
         self.sb.set("sudo_password")
         err = self.fails(self.sb.helper("agent", "add", "malcador", "--user", "hermes"))
         self.assertIn("sudo needs your password, and there is no terminal to ask for it", err)
-        self.assertIn("sudo -v && ~/accession/accession agent add malcador --user hermes", err)
+        self.assertIn("sudo -v && ~/slipcase/slipcase agent add malcador --user hermes", err)
         self.assertEqual(self.sb.secrets(), [])
         result = self.sb.helper("agent", "add", "malcador", "--user", "hermes", tty="\n")
         self.ok(result)
@@ -1067,7 +1067,7 @@ class InstallerCases:
         t = self
         out = result.stdout
         t.assertEqual(result.returncode, 0, out + result.stderr)
-        t.assertIn("accessionctl was not installed (it needs uv, pipx or Python 3.12 for hermes); MCP over HTTP does not need it", out)
+        t.assertIn("slipcasectl was not installed (it needs uv, pipx or Python 3.12 for hermes); MCP over HTTP does not need it", out)
         t.assertIn("(REST and MCP answer, via curl)", out)
         t.assertFalse([c for c in self.sb.calls() if "astral.sh" in c])  # never offered without a terminal
         t.assertNotIn("merge this block into", out)  # no Hermes on this account
@@ -1089,10 +1089,10 @@ class InstallerCases:
         result = self.sb.helper("agent", "add", "malcador", "--user", "hermes")
         out = self.ok(result)
         home = self.sb.agent_home()
-        self.assertIn(f"accessionctl 1.0.0-rc.1 installed for hermes (venv): {home}/.local/bin/accessionctl", out)
-        self.assertEqual(os.readlink(home / ".local" / "bin" / "accessionctl"), f"{home}/.local/share/accession/venv/bin/accessionctl")
+        self.assertIn(f"slipcasectl 1.0.0-rc.1 installed for hermes (venv): {home}/.local/bin/slipcasectl", out)
+        self.assertEqual(os.readlink(home / ".local" / "bin" / "slipcasectl"), f"{home}/.local/share/slipcase/venv/bin/slipcasectl")
         self.assertTrue(any(c.startswith("venv-python -m pip install --quiet --disable-pip-version-check --no-index --find-links") for c in self.sb.calls()))
-        self.assertIn("via accessionctl", out)
+        self.assertIn("via slipcasectl", out)
         self.secret_safe(result)
 
     def test_agent_add_uses_pipx_when_uv_cannot(self) -> None:
@@ -1113,9 +1113,9 @@ class InstallerCases:
         self.installed()
         self.sb.add_stub("uv")
         out = self.ok(self.sb.helper("agent", "add", "malcador", "--user", "hermes", "--no-cli", "--hermes"))
-        self.assertNotIn("accessionctl", out.split("Later:")[0])
+        self.assertNotIn("slipcasectl", out.split("Later:")[0])
         self.assertFalse(self.sb.calls_of("uv tool install"))
-        self.assertTrue((self.sb.agent_home() / ".hermes" / "skills" / "accession" / "SKILL.md").exists())
+        self.assertTrue((self.sb.agent_home() / ".hermes" / "skills" / "slipcase" / "SKILL.md").exists())
         self.assertIn(f"{self.sb.agent_home()}/.hermes/.env", out)
 
     def test_agent_add_with_two_admins_needs_a_sponsor(self) -> None:
@@ -1138,7 +1138,7 @@ class InstallerCases:
         self.sb.set("mcp", "locked")
         result = self.sb.helper("agent", "add", "malcador")
         out = self.ok(result)
-        self.assertIn("MCP_ENABLED=false in ~/accession/.env keeps MCP off", result.stderr)
+        self.assertIn("MCP_ENABLED=false in ~/slipcase/.env keeps MCP off", result.stderr)
         self.assertIn("(REST answer, via curl)", out)
 
     def test_agent_add_revokes_the_token_when_it_cannot_be_stored(self) -> None:
@@ -1176,8 +1176,8 @@ class InstallerCases:
         results.append(self.sb.helper("agent", "rotate", "malcador"))
         self.ok(results[-1])
         new = [s for s in self.sb.secrets() if s != old][0]
-        t.assertEqual((home / ".config" / "accession" / "token").read_text(), new + "\n")
-        t.assertIn(f"ACCESSION_TOKEN={new}", (home / ".hermes" / ".env").read_text())
+        t.assertEqual((home / ".config" / "slipcase" / "token").read_text(), new + "\n")
+        t.assertIn(f"SLIPCASE_TOKEN={new}", (home / ".hermes" / ".env").read_text())
         t.assertIn("Restart Hermes", results[-1].stdout)
         # Remove: typed confirmation; the account's files stay without --purge.
         t.assertIn("needs a terminal to confirm", self.fails(self.sb.helper("agent", "remove", "malcador")))
@@ -1187,18 +1187,18 @@ class InstallerCases:
         t.assertIn("Revoked agent:malcador", self.ok(results[-1]))
         t.assertIn("hermes's files were left alone", results[-1].stdout)
         t.assertEqual(self.sb.token_status("malcador"), ["REVOKED"])
-        t.assertTrue((home / ".config" / "accession" / "token").exists())
+        t.assertTrue((home / ".config" / "slipcase" / "token").exists())
         t.assertFalse((self.sb.dir / "agents" / "malcador.agent").exists())
         t.assertIn("there is no agent named malcador", self.fails(self.sb.helper("agent", "check", "malcador")))
         # --purge deletes the token, the skill, the CLI and the Hermes line, and keeps the rest.
         self.ok(self.sb.helper("agent", "add", "malcador", "--user", "hermes"))
         results.append(self.sb.helper("agent", "remove", "malcador", "--purge", "--yes"))
         self.ok(results[-1])
-        t.assertFalse((home / ".config" / "accession" / "token").exists())
-        t.assertFalse((home / ".hermes" / "skills" / "accession").exists())
-        t.assertFalse((home / ".local" / "bin" / "accessionctl").exists())
+        t.assertFalse((home / ".config" / "slipcase" / "token").exists())
+        t.assertFalse((home / ".hermes" / "skills" / "slipcase").exists())
+        t.assertFalse((home / ".local" / "bin" / "slipcasectl").exists())
         t.assertEqual((home / ".hermes" / ".env").read_text(), "OTHER=1\n")
-        t.assertIn("uv tool uninstall accessionctl", self.sb.calls())
+        t.assertIn("uv tool uninstall slipcasectl", self.sb.calls())
         t.assertIn("No agents yet", self.ok(self.sb.helper("agent", "list")))
         self.secret_safe(*results)
 
@@ -1210,7 +1210,7 @@ class InstallerCases:
         self.ok(results[-1])
         t = self
         (secret,) = self.sb.secrets()
-        token_file = home / ".config" / "accession" / "token"
+        token_file = home / ".config" / "slipcase" / "token"
         before = token_file.read_text()
         sudo_calls = len(self.sb.calls_of("sudo"))
         results.append(self.sb.helper("agent", "access", "malcador", "write"))
@@ -1270,7 +1270,7 @@ class InstallerCases:
     def test_agent_check_reports_a_broken_connection(self) -> None:
         self.installed()
         self.ok(self.sb.helper("agent", "add", "bot"))
-        (self.sb.dir / "agents" / "bot.env").write_text("ACCESSION_URL=http://127.0.0.1:8080\nACCESSION_TOKEN=acc_wrong\n")
+        (self.sb.dir / "agents" / "bot.env").write_text("SLIPCASE_URL=http://127.0.0.1:8080\nSLIPCASE_TOKEN=slp_wrong\n")
         result = self.sb.helper("agent", "check", "bot")
         self.fails(result)
         self.assertIn("FAIL  HTTP 401 from http://127.0.0.1:8080/api/v1/auth/me", result.stdout)
@@ -1282,7 +1282,7 @@ class InstallerCases:
     def other_install(
         self,
         workdir: str | None = None,
-        name: str = "accession",
+        name: str = "slipcase",
         project: str | None = None,
         *,
         live: bool = True,
@@ -1291,10 +1291,10 @@ class InstallerCases:
         status: str = "",
     ) -> str:
         """A container of another install made from WORKDIR (by default a live install elsewhere:
-        its directory holds an Accession compose.yaml; live=False: the directory is gone)."""
+        its directory holds a Slipcase compose.yaml; live=False: the directory is gone)."""
         project = name if project is None else project
         if workdir is None:
-            workdir = str(self.sb.tmp / "srv" / "accession")
+            workdir = str(self.sb.tmp / "srv" / "slipcase")
         if workdir and live and project:
             Path(workdir).mkdir(parents=True, exist_ok=True)
             if compose_file:
@@ -1306,8 +1306,8 @@ class InstallerCases:
     def test_a_name_taken_with_an_explicit_dir_suggests_that_dir(self) -> None:
         self.other_install()
         lab = self.sb.tmp / "lab"
-        err = self.fails(self.sb.run("--yes", "--dir", str(lab), "--name", "accession"))
-        self.assertIn(f"--dir {lab} --name accession-2", err)
+        err = self.fails(self.sb.run("--yes", "--dir", str(lab), "--name", "slipcase"))
+        self.assertIn(f"--dir {lab} --name slipcase-2", err)
         self.assertFalse(lab.exists())
 
     def test_name_flag(self) -> None:
@@ -1338,7 +1338,7 @@ class InstallerCases:
         t = self
         t.assertIn("It then DELETES what the installer made here: data/ (the catalog and photos), backups/ (every backup in it, the kept ones too), .env", out)
         t.assertEqual(sorted(p.name for p in self.sb.dir.iterdir()), ["notes.txt"])
-        t.assertIn("Left ~/accession in place: it also holds notes.txt", out)
+        t.assertIn("Left ~/slipcase in place: it also holds notes.txt", out)
 
     # ------------------------------------------------------------ Docker Desktop: data
 
@@ -1350,15 +1350,15 @@ class InstallerCases:
     def test_docker_desktop_names_the_volume_it_owns(self) -> None:
         self.desktop()
         t = self
-        t.assertIn("  Your catalog:        the Docker volume accession_accession-data", self.ok(self.sb.run("--yes")))
+        t.assertIn("  Your catalog:        the Docker volume slipcase_slipcase-data", self.ok(self.sb.run("--yes")))
         t.assertFalse((self.sb.dir / "data").exists(), "no misleading empty data/")
-        t.assertIn("the Docker volume accession_accession-data", self.ok(self.sb.helper("doctor")))
+        t.assertIn("the Docker volume slipcase_slipcase-data", self.ok(self.sb.helper("doctor")))
         out = self.ok(self.sb.helper("uninstall", "--yes"))
-        t.assertIn("Your data stays in the Docker volume accession_accession-data", out)
+        t.assertIn("Your data stays in the Docker volume slipcase_slipcase-data", out)
         self.ok(self.sb.run("--yes"))
         out = self.ok(self.sb.helper("uninstall", "--delete-data", tty=f"uninstall\n{self.sb.dir}\n"))
-        t.assertIn("the Docker volume accession_accession-data (the catalog and photos)", out)
-        t.assertIn("docker volume rm accession_accession-data", self.sb.calls())
+        t.assertIn("the Docker volume slipcase_slipcase-data (the catalog and photos)", out)
+        t.assertIn("docker volume rm slipcase_slipcase-data", self.sb.calls())
         t.assertFalse(self.sb.dir.exists())
 
     # --------------------------------------------------------------- the setup code
@@ -1371,7 +1371,7 @@ class InstallerCases:
         self.ok(self.sb.helper("status"))
         calls = (self.sb.state / "calls").read_text()
         self.assertNotIn("ABCD-EFGH", calls)
-        self.assertIn("accession-admin qr --color never -", calls)
+        self.assertIn("slipcase-admin qr --color never -", calls)
 
     # ---------------------------------------------------- who the container runs as
 
@@ -1409,18 +1409,18 @@ class InstallerCases:
     def test_a_second_instance_registers_and_removes_the_tailnet_name_in_its_own_app(self) -> None:
         self.sb.set("ts_mode", "running")
         self.ok(self.sb.run("--yes", "--tailscale"))
-        lab = self.sb.tmp / "lab" / "accession"
-        self.ok(self.sb.run("--yes", "--tailscale", "--dir", str(lab), "--name", "accession-lab",
+        lab = self.sb.tmp / "lab" / "slipcase"
+        self.ok(self.sb.run("--yes", "--tailscale", "--dir", str(lab), "--name", "slipcase-lab",
                             "--port", "18100", "--https-port", "18101"))
         hosts = (self.sb.state / "hosts").read_text().splitlines()
-        self.assertEqual(hosts, ["accession add garage-agent.tail1234.ts.net",
-                                 "accession-lab add garage-agent.tail1234.ts.net"])
+        self.assertEqual(hosts, ["slipcase add garage-agent.tail1234.ts.net",
+                                 "slipcase-lab add garage-agent.tail1234.ts.net"])
         self.assertIn("tailscale serve --bg --https=10000 http://127.0.0.1:18100", self.sb.calls())
         # Removing the second install removes its route and its name, and nothing of the first.
-        self.ok(self.sb.run("uninstall", "--yes", script=lab / "accession"))
+        self.ok(self.sb.run("uninstall", "--yes", script=lab / "slipcase"))
         hosts = (self.sb.state / "hosts").read_text().splitlines()
-        self.assertEqual(hosts[-1], "accession-lab remove garage-agent.tail1234.ts.net")
-        self.assertNotIn("accession remove garage-agent.tail1234.ts.net", hosts)
+        self.assertEqual(hosts[-1], "slipcase-lab remove garage-agent.tail1234.ts.net")
+        self.assertNotIn("slipcase remove garage-agent.tail1234.ts.net", hosts)
         self.assertIn("tailscale serve --https=10000 off", self.sb.calls())
         serve = (self.sb.state / "ts_serve").read_text()
         self.assertIn("proxy http://127.0.0.1:8080", serve)
@@ -1451,13 +1451,13 @@ class InstallerCases:
         out = self.ok(self.sb.helper("update"))
         t = self
         calls = self.sb.calls()
-        backup_at = calls.index("docker compose exec -T accession accession-admin backup --keep pre-update --json")
+        backup_at = calls.index("docker compose exec -T slipcase slipcase-admin backup --keep pre-update --json")
         t.assertGreater(len([c for c in calls[backup_at:] if c.startswith("docker compose up -d")]), 0)
         t.assertEqual(self.sb.starts(), starts + 1)
-        t.assertIn("Backed up first: ~/accession/backups/accession-backup-20260101T000000Z-0000abc1-kept-pre-update.zip", out)
+        t.assertIn("Backed up first: ~/slipcase/backups/slipcase-backup-20260101T000000Z-0000abc1-kept-pre-update.zip", out)
         t.assertEqual((self.sb.dir / "compose.yaml.before-1.0.0-rc.0").read_text(), before)
         t.assertIn(f"is now version {VERSION}", out)
-        t.assertIn("To go back to 1.0.0-rc.0: ~/accession/accession rollback", out)
+        t.assertIn("To go back to 1.0.0-rc.0: ~/slipcase/slipcase rollback", out)
 
     def test_a_failed_backup_stops_the_update_before_anything_changes(self) -> None:
         before = self.claimed_install_at("1.0.0-rc.0")
@@ -1470,7 +1470,7 @@ class InstallerCases:
         self.claimed_install_at("1.0.1")
         err = self.fails(self.sb.helper("update"))
         self.assertIn(f"{VERSION} is older than the installed 1.0.1", err)
-        self.assertIn("~/accession/accession rollback", err)
+        self.assertIn("~/slipcase/slipcase rollback", err)
         self.ok(self.sb.helper("update", "--force"))
         self.assertIn(VERSION, (self.sb.dir / "compose.yaml").read_text())
 
@@ -1479,7 +1479,7 @@ class InstallerCases:
         self.sb.set("claimed")
         out = self.ok(self.sb.helper("update"))
         self.assertIn(f"Already on {VERSION}", out)
-        self.assertFalse([c for c in self.sb.calls() if "accession-admin backup" in c])
+        self.assertFalse([c for c in self.sb.calls() if "slipcase-admin backup" in c])
         self.assertFalse(list(self.sb.dir.glob("compose.yaml.before-*")))
 
     # --------------------------------------------------------------- printed fixes
@@ -1494,7 +1494,7 @@ class InstallerCases:
         self.ok(self.sb.run("--yes"))
         self.sb.set("busy_ports", "9000")
         err = self.fails(self.sb.helper("update", "--port", "9000"))
-        self.assertIn("~/accession/accession update --port 9010", err)
+        self.assertIn("~/slipcase/slipcase update --port 9010", err)
         self.assertNotIn("sh install.sh", err)
 
     # ------------------------------------------------------------ release pinning
@@ -1519,8 +1519,8 @@ class InstallerCases:
         self.sb.set_release_image(f"{IMAGE}@{digest}")
         out = self.ok(self.sb.run("--yes"))
         self.assertIn(f"docker pull -q {IMAGE}@{digest}", self.sb.calls())
-        self.assertIn(f"Accession {VERSION} is installed and running.", out)
-        self.assertIn(f"Accession {VERSION} in ~/accession", self.ok(self.sb.helper("status")))
+        self.assertIn(f"Slipcase {VERSION} is installed and running.", out)
+        self.assertIn(f"Slipcase {VERSION} in ~/slipcase", self.ok(self.sb.helper("status")))
 
     # ------------------------------------------------------------ the setup link
 
@@ -1550,23 +1550,23 @@ class InstallerCases:
 
     def test_the_helper_manages_its_own_directory(self) -> None:
         self.ok(self.sb.run("--yes"))
-        out = self.ok(self.sb.helper("status", extra_env={"ACCESSION_DIR": str(self.sb.tmp / "elsewhere")}))
-        self.assertIn(f"Accession {VERSION} in ~/accession", out)
+        out = self.ok(self.sb.helper("status", extra_env={"SLIPCASE_DIR": str(self.sb.tmp / "elsewhere")}))
+        self.assertIn(f"Slipcase {VERSION} in ~/slipcase", out)
         err = self.fails(self.sb.helper("--dir", str(self.sb.tmp / "elsewhere"), "status"))
-        self.assertIn("no Accession install found in", err)
+        self.assertIn("no Slipcase install found in", err)
 
     def test_agent_add_will_not_replace_another_instances_token_unasked(self) -> None:
         self.installed()
-        cfg = self.sb.agent_home() / ".config" / "accession"
+        cfg = self.sb.agent_home() / ".config" / "slipcase"
         cfg.mkdir(parents=True)
-        (cfg / "env").write_text("ACCESSION_URL=http://127.0.0.1:9999\n")
-        (cfg / "token").write_text("acc_other\n")
+        (cfg / "env").write_text("SLIPCASE_URL=http://127.0.0.1:9999\n")
+        (cfg / "token").write_text("slp_other\n")
         err = self.fails(self.sb.helper("agent", "add", "malcador", "--user", "hermes"))
-        self.assertIn("hermes already holds a token for another Accession (http://127.0.0.1:9999)", err)
+        self.assertIn("hermes already holds a token for another Slipcase (http://127.0.0.1:9999)", err)
         self.assertIn("--replace", err)
         self.assertEqual(self.sb.secrets(), [])
         self.ok(self.sb.helper("agent", "add", "malcador", "--user", "hermes", "--replace"))
-        self.assertIn("ACCESSION_URL=http://127.0.0.1:8080", (cfg / "env").read_text())
+        self.assertIn("SLIPCASE_URL=http://127.0.0.1:8080", (cfg / "env").read_text())
 
     # ---------------------------------------------------------------------- smaller
 
@@ -1586,19 +1586,19 @@ class InstallerCases:
         result = self.sb.run("--no-tailscale", tty="\n", extra_env=env)
         self.ok(result)
         self.assertIn("[y/N]", result.stderr)
-        self.assertFalse((self.sb.home / ".local" / "bin" / "accession").exists())
+        self.assertFalse((self.sb.home / ".local" / "bin" / "slipcase").exists())
 
     def test_tailscale_without_a_terminal_gets_one_summary_line(self) -> None:
         self.sb.set("ts_mode", "running")
         out = self.ok(self.sb.run(pipe=True))
-        self.assertIn("Tailscale runs here: for a trusted https address, run ~/accession/accession https", out)
+        self.assertIn("Tailscale runs here: for a trusted https address, run ~/slipcase/slipcase https", out)
 
     def test_macos_finds_the_tailscale_app(self) -> None:
         self.sb.set("os", "Darwin")
         app = self.sb.tmp / "Tailscale"
         shutil.copy(self.sb.bin / "tailscale", app)
         self.sb.remove_tool("tailscale")
-        self.ok(self.sb.run("--yes", "--local-only", "--tailscale", extra_env={"ACCESSION_TAILSCALE_APP": str(app)}))
+        self.ok(self.sb.run("--yes", "--local-only", "--tailscale", extra_env={"SLIPCASE_TAILSCALE_APP": str(app)}))
         self.assertIn("tailscale serve --bg --https=443 http://127.0.0.1:8080", self.sb.calls())
 
     def test_a_vpn_exit_node_is_not_the_lan_address(self) -> None:
@@ -1612,15 +1612,15 @@ class InstallerCases:
         t.assertIn("agent add NAME [--user ACCOUNT]", self.ok(self.sb.helper("help")))
         self.ok(self.sb.helper("agent", "add", "bot"))
         err = self.fails(self.sb.helper("agent", "remove", "bot"))
-        t.assertIn("~/accession/accession agent remove bot --yes", err)
+        t.assertIn("~/slipcase/slipcase agent remove bot --yes", err)
         tokens = self.sb.state / "tokens"
         tokens.write_text(tokens.read_text().replace("|never|", "|2026-12-05T10:04:59Z|"))
         t.assertRegex(self.ok(self.sb.helper("agent", "list")), r"bot\s+propose\s+2026-12-05 10:04 UTC")
         out = self.ok(self.sb.helper("agent", "remove", "bot", "--yes"))
         t.assertIn("No agents are left, but MCP is still on", out)
         backup = self.ok(self.sb.helper("backup"))
-        t.assertIn("Backup saved: ~/accession/backups/accession-backup-20260101T000000Z-0000abc1.zip (11 bytes)", backup)
-        t.assertNotIn("/backups/accession", backup.replace("~/accession/backups/", ""))
+        t.assertIn("Backup saved: ~/slipcase/backups/slipcase-backup-20260101T000000Z-0000abc1.zip (11 bytes)", backup)
+        t.assertNotIn("/backups/slipcase", backup.replace("~/slipcase/backups/", ""))
         t.assertNotIn("schema:", backup)
 
     def needs_ps(self) -> None:
@@ -1639,32 +1639,32 @@ class InstallerCases:
 
     def test_p0_a_catalog_volume_left_by_an_earlier_install_stops_a_fresh_install(self) -> None:
         self.desktop()
-        self.sb.set("volumes", "accession_accession-data|accession\n")
+        self.sb.set("volumes", "slipcase_slipcase-data|slipcase\n")
         err = self.fails(self.sb.run("--yes"))
         t = self
-        t.assertIn("a Docker volume named accession_accession-data already exists", err)
+        t.assertIn("a Docker volume named slipcase_slipcase-data already exists", err)
         t.assertIn("--use-existing-data", err)
-        t.assertIn("--name accession-2", err)
+        t.assertIn("--name slipcase-2", err)
         t.assertNotIn("docker compose down", err)
-        t.assertEqual(self.volumes(), ["accession_accession-data"])
+        t.assertEqual(self.volumes(), ["slipcase_slipcase-data"])
         t.assertFalse(self.sb.dir.exists())
         t.assertFalse(self.sb.calls_of("docker compose up") + self.sb.calls_of("docker compose run"))
 
     def test_p0_a_failed_fresh_install_keeps_a_volume_it_did_not_create(self) -> None:
         self.desktop()
-        self.sb.set("volumes", "accession_accession-data|accession\n")
+        self.sb.set("volumes", "slipcase_slipcase-data|slipcase\n")
         self.sb.set("up_fails")  # after `compose up --no-start` made the container and network
         err = self.fails(self.sb.run("--yes", "--use-existing-data"))
         t = self
-        t.assertEqual(self.volumes(), ["accession_accession-data"])
+        t.assertEqual(self.volumes(), ["slipcase_slipcase-data"])
         t.assertFalse([c for c in self.sb.calls() if "down -v" in c or "volume rm" in c])
-        t.assertNotIn("accession|", self.containers(), "the container this run made is gone")
-        t.assertIn("kept the Docker volume accession_accession-data", err)
-        t.assertNotIn("accession doctor", err, "the helper is gone with the rest")
+        t.assertNotIn("slipcase|", self.containers(), "the container this run made is gone")
+        t.assertIn("kept the Docker volume slipcase_slipcase-data", err)
+        t.assertNotIn("slipcase doctor", err, "the helper is gone with the rest")
         # The catalog's backup made first stays (only the person removes it), with the record of it.
-        kept = "accession-backup-20260101T000000Z-0000abc1-kept-pre-update.zip"
-        t.assertIn(f"the backups it kept stay in ~/accession/backups ({kept}", err)
-        t.assertEqual(sorted(p.name for p in self.sb.dir.rglob("*")), sorted([kept, "accession.record", "backups"]))
+        kept = "slipcase-backup-20260101T000000Z-0000abc1-kept-pre-update.zip"
+        t.assertIn(f"the backups it kept stay in ~/slipcase/backups ({kept}", err)
+        t.assertEqual(sorted(p.name for p in self.sb.dir.rglob("*")), sorted([kept, "slipcase.record", "backups"]))
 
     def test_p0_a_failed_fresh_install_removes_the_volume_it_created(self) -> None:
         self.desktop()
@@ -1673,19 +1673,19 @@ class InstallerCases:
         self.assertIn("docker compose up --no-start", self.sb.calls())
         self.assertEqual(self.volumes(), [])
         self.assertEqual((self.sb.state / "networks").read_text().split(), [])
-        self.assertNotIn("accession|", self.containers())
+        self.assertNotIn("slipcase|", self.containers())
         self.assertFalse(self.sb.dir.exists())
 
     def test_p0_an_interrupted_fresh_install_keeps_an_existing_volume(self) -> None:
         self.needs_ps()
         self.desktop()
-        self.sb.set("volumes", "accession_accession-data|accession\n")
+        self.sb.set("volumes", "slipcase_slipcase-data|slipcase\n")
         self.sb.set("interrupt_up")
         result = self.sb.run("--yes", "--use-existing-data")
         t = self
         t.assertEqual(result.returncode, 130, result.stdout + result.stderr)
         t.assertIn("Stopped:", result.stderr)
-        t.assertEqual(self.volumes(), ["accession_accession-data"])
+        t.assertEqual(self.volumes(), ["slipcase_slipcase-data"])
         t.assertFalse(self.sb.dir.exists())
 
     def test_p0_an_interrupted_fresh_install_removes_only_what_it_made(self) -> None:
@@ -1702,7 +1702,7 @@ class InstallerCases:
         self.other_install()
         err = self.fails(self.sb.run("--yes"))
         self.assertNotIn("docker compose down", err)
-        self.assertIn("--name accession-2", err)
+        self.assertIn("--name slipcase-2", err)
 
     # P1-1, P2-1: rollback -----------------------------------------------------------------
 
@@ -1716,22 +1716,22 @@ class InstallerCases:
         out = self.ok(self.sb.helper("rollback", tty="rollback\n"))
         t = self
         calls = self.sb.calls()
-        old = "accession-backup-20260101T000000Z-0000abc1-kept-pre-update.zip"
-        safety = "accession-backup-20260102T000000Z-0000abc2-kept-pre-rollback.zip"
-        verify = calls.index(f"docker compose exec -T accession accession-admin restore /backups/{old} --verify-only --json")
-        backup = [i for i, c in enumerate(calls) if c.startswith("docker compose run --rm --no-deps accession accession-admin backup --keep pre-rollback --op ")][0]
+        old = "slipcase-backup-20260101T000000Z-0000abc1-kept-pre-update.zip"
+        safety = "slipcase-backup-20260102T000000Z-0000abc2-kept-pre-rollback.zip"
+        verify = calls.index(f"docker compose exec -T slipcase slipcase-admin restore /backups/{old} --verify-only --json")
+        backup = [i for i, c in enumerate(calls) if c.startswith("docker compose run --rm --no-deps slipcase slipcase-admin backup --keep pre-rollback --op ")][0]
         stop = [i for i, c in enumerate(calls) if c.startswith("docker stop cid")][0]
         t.assertLess(verify, stop)
         t.assertLess(stop, backup)  # the safety copy is made once the app is stopped
-        t.assertTrue([c for c in calls if c.startswith(f"docker compose run --rm --no-deps accession accession-admin restore /backups/{old} --no-migrate --force --op ")], calls)
+        t.assertTrue([c for c in calls if c.startswith(f"docker compose run --rm --no-deps slipcase slipcase-admin restore /backups/{old} --no-migrate --force --op ")], calls)
         # What is lost, from when, and where the catalog as it is now is kept.
         t.assertIn("catalog changes and photos added since 2026-01-01 00:00 UTC (2 days ago)", out)
-        t.assertIn(f"~/accession/backups/{safety}", out)
-        t.assertIn(f"~/accession/accession update --version {VERSION}", out)
-        t.assertIn(f"~/accession/accession restore {safety}", out)
-        t.assertNotIn("accession-admin restore", out)
+        t.assertIn(f"~/slipcase/backups/{safety}", out)
+        t.assertIn(f"~/slipcase/slipcase update --version {VERSION}", out)
+        t.assertIn(f"~/slipcase/slipcase restore {safety}", out)
+        t.assertNotIn("slipcase-admin restore", out)
         t.assertEqual((self.sb.dir / "compose.yaml").read_text(), before)
-        t.assertIn("Accession 1.0.0-rc.0 is back", out)
+        t.assertIn("Slipcase 1.0.0-rc.0 is back", out)
         t.assertIn(f"The helper stays the newer one ({VERSION})", out)
         t.assertFalse((self.sb.dir / "compose.yaml.before-rollback").exists())
 
@@ -1755,10 +1755,10 @@ class InstallerCases:
         self.sb.set("claimed")
         self.sb.set_installed_image(IMAGE.replace(VERSION, "1.0.0-rc.0"))
         self.ok(self.sb.helper("update"))
-        adds = self.sb.calls().count("docker compose exec -T accession accession-admin hosts add garage-agent.tail1234.ts.net")
+        adds = self.sb.calls().count("docker compose exec -T slipcase slipcase-admin hosts add garage-agent.tail1234.ts.net")
         out = self.ok(self.sb.helper("rollback", tty="rollback\n"))
         t = self
-        t.assertEqual(self.sb.calls().count("docker compose exec -T accession accession-admin hosts add garage-agent.tail1234.ts.net"), adds + 1)
+        t.assertEqual(self.sb.calls().count("docker compose exec -T slipcase slipcase-admin hosts add garage-agent.tail1234.ts.net"), adds + 1)
         t.assertIn(f"The helper stays the newer one ({VERSION})", out)
 
     def test_a_rollback_interrupted_during_the_restore_still_finishes(self) -> None:
@@ -1774,7 +1774,7 @@ class InstallerCases:
         t.assertEqual(self.record()["op_step"], ["start"])
         t.assertEqual((self.sb.dir / "compose.yaml").read_text(), before)
         out = self.ok(self.sb.helper("rollback", "--finish"))
-        t.assertIn("Accession 1.0.0-rc.0 is back", out)
+        t.assertIn("Slipcase 1.0.0-rc.0 is back", out)
         t.assertEqual(len(self.restore_runs()), 2)  # the second is the app's "already completed"
 
     def test_a_rollback_interrupted_before_the_restore_puts_the_newer_version_back(self) -> None:
@@ -1788,7 +1788,7 @@ class InstallerCases:
         t.assertEqual((self.sb.dir / "compose.yaml").read_text(), current)
         t.assertFalse((self.sb.dir / "compose.yaml.before-rollback").exists())
         t.assertIn("nothing was restored", result.stderr)
-        t.assertIn("~/accession/accession start", result.stderr)
+        t.assertIn("~/slipcase/slipcase start", result.stderr)
         t.assertFalse((self.sb.state / "restored").exists())
 
     def test_a_rollback_whose_restore_fails_says_where_the_safety_copy_is(self) -> None:
@@ -1798,7 +1798,7 @@ class InstallerCases:
         # The catalog may be part-restored: nothing is started, the marker stays with both ways out.
         self.assertIn("1.0.0-rc.0", (self.sb.dir / "compose.yaml").read_text())
         self.assertIn("database is locked", err)
-        self.assertIn("accession-backup-20260102T000000Z-0000abc2-kept-pre-rollback.zip", err)
+        self.assertIn("slipcase-backup-20260102T000000Z-0000abc2-kept-pre-rollback.zip", err)
         self.assertIn("rollback --finish", err)
         self.assertIn("rollback --undo", err)
         self.assertEqual(self.record()["op_step"], ["restore"])
@@ -1810,8 +1810,8 @@ class InstallerCases:
         real.mkdir()
         link = self.sb.tmp / "link"
         link.symlink_to(real)
-        self.ok(self.sb.run("--yes", "--dir", str(link / "accession")))
-        helper = real / "accession" / "accession"
+        self.ok(self.sb.run("--yes", "--dir", str(link / "slipcase")))
+        helper = real / "slipcase" / "slipcase"
         self.ok(self.sb.run("restart", script=helper))
         self.ok(self.sb.run("update", script=helper))
         self.assertFalse((self.sb.state / "taken_over").exists())
@@ -1821,17 +1821,17 @@ class InstallerCases:
         self.ok(self.sb.helper("stop"))
         out = self.ok(self.sb.helper("update"))
         calls = self.sb.calls()
-        backup = calls.index("docker compose run --rm --no-deps accession accession-admin backup --keep pre-update --json")
+        backup = calls.index("docker compose run --rm --no-deps slipcase slipcase-admin backup --keep pre-update --json")
         self.assertLess(backup, max(i for i, c in enumerate(calls) if c.startswith("docker compose up -d")))
-        self.assertIn("Backed up first: ~/accession/backups/accession-backup-20260101T000000Z-0000abc1-kept-pre-update.zip", out)
-        self.assertEqual(self.record()["previous_backup"], ["accession-backup-20260101T000000Z-0000abc1-kept-pre-update.zip"])
+        self.assertIn("Backed up first: ~/slipcase/backups/slipcase-backup-20260101T000000Z-0000abc1-kept-pre-update.zip", out)
+        self.assertEqual(self.record()["previous_backup"], ["slipcase-backup-20260101T000000Z-0000abc1-kept-pre-update.zip"])
 
     def test_update_before_setup_says_no_backup_is_needed(self) -> None:
         self.ok(self.sb.run("--yes"))
         self.sb.set_installed_image(IMAGE.replace(VERSION, "1.0.0-rc.0"))
         out = self.ok(self.sb.helper("update"))
         self.assertIn("No backup needed: setup is not finished, so there is no catalog yet", out)
-        self.assertFalse([c for c in self.sb.calls() if "accession-admin backup" in c])
+        self.assertFalse([c for c in self.sb.calls() if "slipcase-admin backup" in c])
         err = self.fails(self.sb.helper("rollback", tty="rollback\n"))
         self.assertIn("without a backup", err)
 
@@ -1846,7 +1846,7 @@ class InstallerCases:
         self.claimed_install_at("1.0.0-rc.0")
         out = self.ok(self.sb.helper("update", "--no-backup"))
         self.assertIn("without a backup (--no-backup)", out)
-        self.assertFalse([c for c in self.sb.calls() if "accession-admin backup" in c])
+        self.assertFalse([c for c in self.sb.calls() if "slipcase-admin backup" in c])
 
     # P2-5: root-owned backups/ and data/ ---------------------------------------------------
 
@@ -1860,9 +1860,9 @@ class InstallerCases:
         self.ok(self.sb.helper("hosts", "add", "nas.lan"))
         self.ok(self.sb.helper("hosts", "list"))
         calls = self.sb.calls()
-        self.assertIn("docker compose exec -T accession accession-admin hosts add nas.lan", calls)
-        self.assertIn("docker compose exec -T accession accession-admin hosts list", calls)
-        self.assertIn("accession add nas.lan", (self.sb.state / "hosts").read_text())
+        self.assertIn("docker compose exec -T slipcase slipcase-admin hosts add nas.lan", calls)
+        self.assertIn("docker compose exec -T slipcase slipcase-admin hosts list", calls)
+        self.assertIn("slipcase add nas.lan", (self.sb.state / "hosts").read_text())
         self.assertIn("needs a name", self.fails(self.sb.helper("hosts", "add")))
         self.assertIn("hosts list", self.ok(self.sb.helper("help")))
 
@@ -1890,7 +1890,7 @@ class InstallerCases:
         self.sb.set("volumes", "")
         ups = len(self.sb.calls_of("docker compose up"))
         err = self.fails(self.sb.helper("start"))
-        self.assertIn("the catalog's Docker volume accession_accession-data is missing", err)
+        self.assertIn("the catalog's Docker volume slipcase_slipcase-data is missing", err)
         self.assertEqual(len(self.sb.calls_of("docker compose up")), ups)
 
     def assert_untouched(self, holder: str) -> None:
@@ -1904,29 +1904,29 @@ class InstallerCases:
     # P0: a fresh install never replaces a container it did not make ------------------------
 
     def test_r3_another_apps_project_with_our_project_name_is_never_touched(self) -> None:
-        shop = self.other_install(str(self.sb.tmp / "shop"), name="shop-db-1", project="accession",
+        shop = self.other_install(str(self.sb.tmp / "shop"), name="shop-db-1", project="slipcase",
                                   image="postgres:16", compose_file="docker-compose.yml")
         err = self.fails(self.sb.run("--yes"))
         t = self
         t.assertIn("shop-db-1", err)
         t.assertIn("postgres:16", err)
-        self.assert_untouched(f"shop-db-1|accession|{shop}|postgres:16|")
+        self.assert_untouched(f"shop-db-1|slipcase|{shop}|postgres:16|")
 
     # P0: the helper carries on with its own moved install only when sure -------------------
 
     def moved_install(self) -> Path:
         self.ok(self.sb.run("--yes"))
-        moved = self.sb.home / "accession-moved"
+        moved = self.sb.home / "slipcase-moved"
         self.sb.dir.rename(moved)
         return moved
 
     def set_holder(self, **fields: str) -> None:
-        """Change the recorded container of this install (name accession): wd, project, image."""
+        """Change the recorded container of this install (name slipcase): wd, project, image."""
         path = self.sb.state / "containers"
         out = []
         for line in path.read_text().splitlines():
             parts = (line.split("|") + ["", ""])[:5]
-            if parts[0] == "accession":
+            if parts[0] == "slipcase":
                 for key, value in fields.items():
                     parts[["name", "project", "wd", "image", "status"].index(key)] = value
             out.append("|".join(parts))
@@ -1949,14 +1949,14 @@ class InstallerCases:
 
     def test_r3_the_printed_use_existing_data_command_works_verbatim(self) -> None:
         self.desktop()
-        self.sb.set("volumes", "lab_accession-data|lab\n")
+        self.sb.set("volumes", "lab_slipcase-data|lab\n")
         target = self.sb.tmp / "somewhere"
         err = self.fails(self.sb.run("--yes", "--dir", str(target), "--name", "lab"))
         line = next(ln for ln in err.splitlines() if "use that catalog here:" in ln)
         cmd = shlex.split(line.split("use that catalog here:", 1)[1])
         self.assertEqual(cmd[:2], ["sh", str(INSTALL_SH)])
         self.ok(self.sb.run(*cmd[2:], "--yes"))
-        self.assertEqual(self.volumes(), ["lab_accession-data"], "no new, empty volume")
+        self.assertEqual(self.volumes(), ["lab_slipcase-data"], "no new, empty volume")
         self.assertEqual((target / ".env").read_text().count("COMPOSE_PROJECT_NAME=lab\n"), 1)
 
     # P2.4: PUID=0 is replaced only together with handing the data over ------------------------
@@ -1969,56 +1969,56 @@ class InstallerCases:
 
     def test_r3_use_existing_data_backs_up_first(self) -> None:
         self.desktop()
-        self.sb.set("volumes", "accession_accession-data|accession\n")
+        self.sb.set("volumes", "slipcase_slipcase-data|slipcase\n")
         out = self.ok(self.sb.run("--yes", "--use-existing-data"))
         calls = self.sb.calls()
-        backup = calls.index("docker compose run --rm --no-deps accession accession-admin backup --keep pre-update --json")
+        backup = calls.index("docker compose run --rm --no-deps slipcase slipcase-admin backup --keep pre-update --json")
         self.assertLess(backup, calls.index("docker compose up -d"))
-        self.assertIn("Backed up first: ~/accession/backups/accession-backup-", out)
+        self.assertIn("Backed up first: ~/slipcase/backups/slipcase-backup-", out)
 
     def test_r8_use_existing_data_backs_up_a_volume_compose_did_not_make(self) -> None:
         """Found by install-e2e: a volume made by `docker volume create` has no Compose label; the
         one-off that backs it up before an install that adopts it is not "another install's"."""
         self.desktop()
-        self.sb.set("volumes", "accession_accession-data|\n")
+        self.sb.set("volumes", "slipcase_slipcase-data|\n")
         out = self.ok(self.sb.run("--yes", "--use-existing-data"))
-        self.assertIn("Backed up first: ~/accession/backups/accession-backup-", out)
+        self.assertIn("Backed up first: ~/slipcase/backups/slipcase-backup-", out)
 
     def test_r3_use_existing_data_refuses_a_catalog_from_a_newer_version(self) -> None:
         self.desktop()
-        self.sb.set("volumes", "accession_accession-data|accession\n")
+        self.sb.set("volumes", "slipcase_slipcase-data|slipcase\n")
         self.sb.set("schema_newer")
         err = self.fails(self.sb.run("--yes", "--use-existing-data"))
         t = self
-        t.assertIn("written by a newer Accession", err)
+        t.assertIn("written by a newer Slipcase", err)
         t.assertNotIn("docker compose up -d", self.sb.calls())
-        t.assertEqual(self.volumes(), ["accession_accession-data"])
+        t.assertEqual(self.volumes(), ["slipcase_slipcase-data"])
         t.assertIn("The unfinished install was removed again", err)
-        t.assertEqual(list((self.sb.tmp / "tmp").glob("accession-install.*")), [], "no copy left in TMPDIR")
+        t.assertEqual(list((self.sb.tmp / "tmp").glob("slipcase-install.*")), [], "no copy left in TMPDIR")
 
     def test_r3_use_existing_data_says_when_the_catalog_belongs_to_another_user(self) -> None:
         self.desktop()
-        self.sb.set("volumes", "accession_accession-data|accession\n")
+        self.sb.set("volumes", "slipcase_slipcase-data|slipcase\n")
         self.sb.set("backup_denied")
         err = self.fails(self.sb.run("--yes", "--use-existing-data"))
-        self.assertIn("the catalog in accession_accession-data belongs to another user than 1000:1000", err)
-        self.assertIn("docker run --rm --user 0 --entrypoint chown -v accession_accession-data:/w", err)
+        self.assertIn("the catalog in slipcase_slipcase-data belongs to another user than 1000:1000", err)
+        self.assertIn("docker run --rm --user 0 --entrypoint chown -v slipcase_slipcase-data:/w", err)
         self.assertNotIn("docker compose up -d", self.sb.calls())
         self.assertFalse([c for c in self.sb.calls() if "--entrypoint chown" in c])
 
     def test_r3_use_existing_data_stops_when_the_backup_fails(self) -> None:
         self.desktop()
-        self.sb.set("volumes", "accession_accession-data|accession\n")
+        self.sb.set("volumes", "slipcase_slipcase-data|slipcase\n")
         self.sb.set("backup_fails")
         self.fails(self.sb.run("--yes", "--use-existing-data"))
         self.assertNotIn("docker compose up -d", self.sb.calls())
-        self.assertEqual(self.volumes(), ["accession_accession-data"])
+        self.assertEqual(self.volumes(), ["slipcase_slipcase-data"])
 
     # P3 --------------------------------------------------------------------------------------
 
     def test_r3_a_second_run_at_the_same_time_is_refused(self) -> None:
         self.ok(self.sb.run("--yes"))
-        lock = self.sb.dir / ".accession.lock"
+        lock = self.sb.dir / ".slipcase.lock"
         lock.mkdir()
         (lock / "owner").write_text(f"pid={os.getpid()}\n")  # alive
         err = self.fails(self.sb.helper("update"))
@@ -2069,20 +2069,20 @@ class InstallerCases:
         self.assertIn("--name needs a name", err)
 
     def test_r3_printed_paths_with_spaces_are_quoted(self) -> None:
-        d = self.sb.tmp / "my accession"
+        d = self.sb.tmp / "my slipcase"
         self.ok(self.sb.run("--yes", "--dir", str(d)))
         self.sb.set("claimed")
         compose = d / "compose.yaml"
         compose.write_text(compose.read_text().replace(VERSION, "1.0.0-rc.0", 1))
-        self.ok(self.sb.run("update", script=d / "accession"))
-        out = self.ok(self.sb.run("rollback", tty="rollback\n", script=d / "accession"))
-        self.assertIn(f"then: '{d}/accession' restore accession-backup-", out)
+        self.ok(self.sb.run("update", script=d / "slipcase"))
+        out = self.ok(self.sb.run("rollback", tty="rollback\n", script=d / "slipcase"))
+        self.assertIn(f"then: '{d}/slipcase' restore slipcase-backup-", out)
 
     # ===================================================== round 4: the record and what it rules
 
     def record(self) -> dict[str, list[str]]:
         out: dict[str, list[str]] = {}
-        path = self.sb.dir / "accession.record"
+        path = self.sb.dir / "slipcase.record"
         for ln in path.read_text().splitlines() if path.exists() else []:
             if ln and not ln.startswith("#") and "=" in ln:
                 k, v = ln.split("=", 1)
@@ -2100,18 +2100,18 @@ class InstallerCases:
     def test_r4_record_lists_what_a_fresh_install_made(self) -> None:
         self.ok(self.sb.run("--yes"))
         r = self.record()
-        self.assertEqual(r["project"], ["accession"])
+        self.assertEqual(r["project"], ["slipcase"])
         self.assertEqual(r["state"], ["installed"])
         self.assertEqual(r["catalog"], ["bind:data"])
-        self.assertEqual(r["network"], ["accession_default"])
+        self.assertEqual(r["network"], ["slipcase_default"])
         self.assertEqual(r["container_id"], ["cid0001"])
         self.assertEqual(sorted(r["dir"]), ["backups", "data"])
-        self.assertEqual(sorted(r["file"]), [".env", ".env.example", "accession", "compose.yaml"])
-        text = (self.sb.dir / "accession.record").read_text()
+        self.assertEqual(sorted(r["file"]), [".env", ".env.example", "slipcase", "compose.yaml"])
+        text = (self.sb.dir / "slipcase.record").read_text()
         for word in ("TOKEN", "SECRET", "PASSWORD"):
             self.assertNotIn(word, text.upper().replace("# WRITTEN BY THE INSTALLER AND THE HELPER; NO SECRETS.", ""))
         env = (self.sb.dir / ".env").read_text()
-        for key in ("ACCESSION_MADE", "ACCESSION_KEEP", "ACCESSION_PREVIOUS", "ACCESSION_TAILSCALE"):
+        for key in ("SLIPCASE_MADE", "SLIPCASE_KEEP", "SLIPCASE_PREVIOUS", "SLIPCASE_TAILSCALE"):
             self.assertNotIn(key, env)
         self.assertFalse(list(self.sb.dir.glob("*.tmp.*")))
 
@@ -2125,7 +2125,7 @@ class InstallerCases:
         compose = [c for c in self.sb.raw_calls() if c.startswith("docker compose ") and " version" not in c]
         self.assertTrue(compose)
         for c in compose:
-            self.assertIn(f"-p accession --project-directory {d} -f {d}/compose.yaml", c, c)
+            self.assertIn(f"-p slipcase --project-directory {d} -f {d}/compose.yaml", c, c)
         self.assertFalse((self.sb.state / "compose_env_seen").read_text().strip())
 
     def test_r4_a_compose_override_is_given_explicitly(self) -> None:
@@ -2146,7 +2146,7 @@ class InstallerCases:
         err = self.fails(self.sb.run("--yes"))
         self.assertIn("container hand", err)
         self.assertIn("docker rm -f hand", err)
-        self.assertNotIn("--name accession-2", err)  # another name would not free the directory
+        self.assertNotIn("--name slipcase-2", err)  # another name would not free the directory
         self.assertIn("c-hand", self.container_ids())
         self.assertFalse([c for c in self.sb.calls() if c.startswith("docker compose up")])
         self.assertFalse((self.sb.dir / ".env").exists())
@@ -2154,18 +2154,18 @@ class InstallerCases:
     def test_r4_a_name_held_elsewhere_is_refused_with_choices_that_pass(self) -> None:
         other = self.sb.tmp / "other"
         other.mkdir()
-        # `docker run --name accession`: no Compose project, nothing of this directory; only the name.
-        self.add_container(f"accession|||nginx:1|running|c-accession|bind::{other};||0")
+        # `docker run --name slipcase`: no Compose project, nothing of this directory; only the name.
+        self.add_container(f"slipcase|||nginx:1|running|c-slipcase|bind::{other};||0")
         err = self.fails(self.sb.run("--yes"))
-        self.assertIn("--name accession-2", err)
-        self.assertIn("c-accession", self.container_ids())
+        self.assertIn("--name slipcase-2", err)
+        self.assertIn("c-slipcase", self.container_ids())
         # Found by install-e2e: with --name given, "another directory" kept the held name, which
         # the same check refuses. Only choices that pass are offered.
-        err = self.fails(self.sb.run("--yes", "--name", "accession"))
-        self.assertIn("--name accession-2", err)
-        self.assertNotRegex(err, r"(?m)--name accession$")
-        self.ok(self.sb.run("--yes", "--name", "accession-2"))
-        self.assertIn("c-accession", self.container_ids())
+        err = self.fails(self.sb.run("--yes", "--name", "slipcase"))
+        self.assertIn("--name slipcase-2", err)
+        self.assertNotRegex(err, r"(?m)--name slipcase$")
+        self.ok(self.sb.run("--yes", "--name", "slipcase-2"))
+        self.assertIn("c-slipcase", self.container_ids())
 
     def test_r4_helper_refuses_when_another_container_mounts_the_data(self) -> None:
         self.ok(self.sb.run("--yes"))
@@ -2181,7 +2181,7 @@ class InstallerCases:
 
     def test_r4_a_member_of_the_project_from_elsewhere_is_a_conflict(self) -> None:
         self.ok(self.sb.run("--yes"))
-        self.add_container(f"sidecar|accession|{self.sb.tmp}")
+        self.add_container(f"sidecar|slipcase|{self.sb.tmp}")
         err = self.fails(self.sb.helper("restart"))
         self.assertIn('container sidecar', err)
 
@@ -2196,7 +2196,7 @@ class InstallerCases:
         c = self.sb.state / "containers"
         c.write_text(c.read_text().replace("cid0001", "c-byhand"))
         out = self.ok(self.sb.helper("restart"))
-        self.assertIn("Recorded Accession's container again", out)
+        self.assertIn("Recorded Slipcase's container again", out)
         self.assertEqual(self.record()["container_id"], ["c-byhand"])
 
     def test_r4_hand_made_installs_are_refused(self) -> None:
@@ -2211,7 +2211,7 @@ class InstallerCases:
                 err = self.fails(self.sb.run("--yes"))
                 self.assertIn("made by hand", err)
                 self.assertIn("step 0a", err)
-                self.assertFalse((self.sb.dir / "accession.record").exists())
+                self.assertFalse((self.sb.dir / "slipcase.record").exists())
                 self.assertFalse((self.sb.dir / ".env").exists())
 
     def test_r4_a_directory_with_other_files_is_refused(self) -> None:
@@ -2230,31 +2230,31 @@ class InstallerCases:
 
     def test_r4_the_update_backup_is_kept_by_the_app_and_recorded(self) -> None:
         out = self.updated()
-        kept = "accession-backup-20260101T000000Z-0000abc1-kept-pre-update.zip"
-        self.assertIn("docker compose exec -T accession accession-admin backup --keep pre-update --json", self.sb.calls())
-        self.assertIn(f"Backed up first: ~/accession/backups/{kept}", out)
+        kept = "slipcase-backup-20260101T000000Z-0000abc1-kept-pre-update.zip"
+        self.assertIn("docker compose exec -T slipcase slipcase-admin backup --keep pre-update --json", self.sb.calls())
+        self.assertIn(f"Backed up first: ~/slipcase/backups/{kept}", out)
         r = self.record()
         self.assertEqual(r["previous_backup"], [kept])
         self.assertIn(f"{kept}|/backups/{kept}|pre-update|11", r["kept"])
         st = self.ok(self.sb.helper("status"))
-        self.assertIn(f"~/accession/backups/{kept} (11 bytes) (rollback restores it)", st)
-        self.assertIn(f"remove: rm ~/accession/backups/{kept}", st)
+        self.assertIn(f"~/slipcase/backups/{kept} (11 bytes) (rollback restores it)", st)
+        self.assertIn(f"remove: rm ~/slipcase/backups/{kept}", st)
 
     def test_r4_retention_never_reaches_a_kept_archive(self) -> None:
         self.updated(retention="2")
         for _ in range(5):
             self.ok(self.sb.helper("backup"))
         names = sorted(p.name for p in (self.sb.dir / "backups").iterdir())
-        self.assertIn("accession-backup-20260101T000000Z-0000abc1-kept-pre-update.zip", names)
+        self.assertIn("slipcase-backup-20260101T000000Z-0000abc1-kept-pre-update.zip", names)
         self.assertEqual(len([n for n in names if "-kept-" not in n]), 2)
 
     def test_r4_kept_archives_elsewhere_are_found_by_the_apps_answer(self) -> None:
         out = self.updated(backup_dest="/elsewhere")
-        kept = "accession-backup-20260101T000000Z-0000abc1-kept-pre-update.zip"
+        kept = "slipcase-backup-20260101T000000Z-0000abc1-kept-pre-update.zip"
         self.assertIn(f"/elsewhere/{kept} (in the app's container)", out)
         self.assertTrue((self.sb.state / "mnt" / "elsewhere" / kept).exists())
         st = self.ok(self.sb.helper("status"))
-        self.assertIn(f"docker compose -p accession --project-directory ~/accession -f ~/accession/compose.yaml --env-file ~/accession/.env exec accession rm -- /elsewhere/{kept}", st)
+        self.assertIn(f"docker compose -p slipcase --project-directory ~/slipcase -f ~/slipcase/compose.yaml --env-file ~/slipcase/.env exec slipcase rm -- /elsewhere/{kept}", st)
         self.ok(self.sb.helper("rollback", "--yes"))
         self.assertIn(f"/elsewhere/{kept}", (self.sb.state / "restored").read_text())
 
@@ -2265,8 +2265,8 @@ class InstallerCases:
         self.assertEqual(
             names,
             [
-                "accession-backup-20260101T000000Z-0000abc1-kept-pre-update.zip",
-                "accession-backup-20260102T000000Z-0000abc2-kept-pre-rollback.zip",
+                "slipcase-backup-20260101T000000Z-0000abc1-kept-pre-update.zip",
+                "slipcase-backup-20260102T000000Z-0000abc2-kept-pre-rollback.zip",
             ],
         )
         self.assertFalse([p for p in (self.sb.dir / "backups").iterdir() if p.is_dir()])
@@ -2289,7 +2289,7 @@ class InstallerCases:
         self.assertNotIn(f"{op} --finish", bk.stdout + bk.stderr)
         self.assertIn("nothing was changed", self.fails(self.sb.helper("update")))
         st = self.sb.helper("status").stdout
-        self.assertTrue(st.startswith("Accession in "), st)
+        self.assertTrue(st.startswith("Slipcase in "), st)
         self.assertIn("did not finish", st)
         self.assertIn("Unfinished operation", self.sb.helper("doctor").stdout)
 
@@ -2297,7 +2297,7 @@ class InstallerCases:
         self.claimed_install_at("1.0.0-rc.0")
         self.kill_at("up")
         self.fails(self.sb.helper("update"))
-        shutil.rmtree(self.sb.dir / ".accession.lock", ignore_errors=True)  # KILL: no trap ran
+        shutil.rmtree(self.sb.dir / ".slipcase.lock", ignore_errors=True)  # KILL: no trap ran
         self.assert_marker("update", "start")
         self.ok(self.sb.helper("update", "--finish"))
         self.assertNotIn("op", self.record())
@@ -2307,16 +2307,16 @@ class InstallerCases:
         self.claimed_install_at("1.0.0-rc.0")
         self.kill_at("up")
         self.fails(self.sb.helper("update"))
-        shutil.rmtree(self.sb.dir / ".accession.lock", ignore_errors=True)
+        shutil.rmtree(self.sb.dir / ".slipcase.lock", ignore_errors=True)
         out = self.ok(self.sb.helper("update", "--undo"))
-        self.assertIn("Accession 1.0.0-rc.0 is back", out)
+        self.assertIn("Slipcase 1.0.0-rc.0 is back", out)
         self.assertNotIn("op", self.record())
 
     def rollback_killed_at(self, when: str) -> None:
         self.updated()
         self.kill_at(when)
         self.fails(self.sb.helper("rollback", "--yes"))
-        shutil.rmtree(self.sb.dir / ".accession.lock", ignore_errors=True)
+        shutil.rmtree(self.sb.dir / ".slipcase.lock", ignore_errors=True)
 
     def test_r4_a_rollback_killed_at_each_step_reports_and_finishes(self) -> None:
         for when, step in (("stop", "stop"), ("restore", "restore"), ("up", "start")):
@@ -2326,7 +2326,7 @@ class InstallerCases:
                 self.rollback_killed_at(when)
                 self.assert_marker("rollback", step)
                 out = self.ok(self.sb.helper("rollback", "--finish"))
-                self.assertIn("Accession 1.0.0-rc.0 is back", out)
+                self.assertIn("Slipcase 1.0.0-rc.0 is back", out)
                 self.assertNotIn("op", self.record())
                 self.assertIn("1.0.0-rc.0", (self.sb.dir / "compose.yaml").read_text())
 
@@ -2339,7 +2339,7 @@ class InstallerCases:
                 self.tearDown()
                 self.setUp()
                 self.updated() if cmd[0] == "rollback" else self.claimed_install_at("1.0.0-rc.0")
-                rec = self.sb.dir / "accession.record"
+                rec = self.sb.dir / "slipcase.record"
                 snaps = self.sb.state / "snaps"
                 q = shlex.quote
                 (self.sb.bin / "mv").unlink()  # a link to the real mv: never written through
@@ -2359,7 +2359,7 @@ class InstallerCases:
                 self.setUp()
                 self.rollback_killed_at(when)
                 out = self.ok(self.sb.helper("rollback", "--undo"))
-                self.assertIn(f"Accession {VERSION} is running", out)
+                self.assertIn(f"Slipcase {VERSION} is running", out)
                 self.assertNotIn("op", self.record())
                 self.assertIn(VERSION, (self.sb.dir / "compose.yaml").read_text())
 
@@ -2388,7 +2388,7 @@ class InstallerCases:
         self.sb.fake_data_owner(0, 0)
         err = self.fails(self.sb.helper("update"))
         self.assertIn("belongs to UID 0", err)
-        self.assertRegex(err, r"sudo chown -R 1000:1000 \S*accession/data\n")  # ~/ or the real path
+        self.assertRegex(err, r"sudo chown -R 1000:1000 \S*slipcase/data\n")  # ~/ or the real path
         self.assertEqual((self.sb.dir / "compose.yaml").read_text(), before)
         self.assertFalse([c for c in self.sb.calls() if "--keep" in c])
         self.assertFalse([c for c in self.sb.calls() if c.startswith(("chown", "docker run"))])
@@ -2413,7 +2413,7 @@ class InstallerCases:
     # ------------------------------------------------------------------- the lock (D8)
 
     def lock_owner(self, pid: int, start: str) -> Path:
-        lk = self.sb.dir / ".accession.lock"
+        lk = self.sb.dir / ".slipcase.lock"
         lk.mkdir(parents=True)
         (lk / "owner").write_text(f"pid={pid}\nstart={start}\ncommand=update\nsince=then\n")
         return lk
@@ -2428,7 +2428,7 @@ class InstallerCases:
         # Found on real Docker: a KILL between a temp file's write and its `mv` left it behind,
         # and `uninstall --delete-data` (which deletes only recorded items) left it too.
         self.ok(self.sb.run("--yes"))
-        left = ["accession.record.tmp.4242", ".env.tmp.4242", "compose.yaml.new", "compose.yaml.before-1.0.0-rc.0.new"]
+        left = ["slipcase.record.tmp.4242", ".env.tmp.4242", "compose.yaml.new", "compose.yaml.before-1.0.0-rc.0.new"]
         for n in left:
             (self.sb.dir / n).write_text("half\n")
         (self.sb.dir / "notes.new").write_text("mine\n")
@@ -2442,17 +2442,17 @@ class InstallerCases:
         self.ok(self.sb.run("--yes"))
         self.lock_owner(os.getpid(), "Thu Jan  1 00:00:00 1970@not-this-one")
         self.ok(self.sb.helper("restart"))
-        self.assertFalse((self.sb.dir / ".accession.lock").exists())
+        self.assertFalse((self.sb.dir / ".slipcase.lock").exists())
 
     def test_r4_a_live_lock_refuses_and_prints_the_clearing_command(self) -> None:
         self.ok(self.sb.run("--yes"))
         self.lock_owner(os.getpid(), self.own_start())
         err = self.fails(self.sb.helper("restart"))
-        self.assertIn("rm -rf ~/accession/.accession.lock", err)
+        self.assertIn("rm -rf ~/slipcase/.slipcase.lock", err)
         # Reading commands take no lock.
         for cmd in (("status",), ("doctor",), ("logs",), ("agent", "list")):
             res = self.sb.helper(*cmd)
-            self.assertNotIn(".accession.lock", res.stderr, cmd)
+            self.assertNotIn(".slipcase.lock", res.stderr, cmd)
 
     def test_r4_a_read_only_install_directory_is_said_so(self) -> None:
         self.ok(self.sb.run("--yes"))
@@ -2483,7 +2483,7 @@ class InstallerCases:
         (self.sb.dir / "backups" / "a.zip").write_text("x")
         res = self.sb.helper(
             "uninstall", "--delete-data", tty=f"uninstall\n{self.sb.dir}\n",
-            extra_env={"ACCESSION_MOUNTINFO": str(self.sb.tmp / "none")},
+            extra_env={"SLIPCASE_MOUNTINFO": str(self.sb.tmp / "none")},
         )
         self.ok(res)
         self.assertTrue((self.sb.dir / "backups" / "a.zip").exists())
@@ -2498,7 +2498,7 @@ class InstallerCases:
         (self.sb.dir / "backups" / "a.zip").write_text("x")
         res = self.sb.helper(
             "uninstall", "--delete-data", tty=f"uninstall\n{self.sb.dir}\n",
-            extra_env={"ACCESSION_MOUNTINFO": str(self.sb.tmp / "none")},
+            extra_env={"SLIPCASE_MOUNTINFO": str(self.sb.tmp / "none")},
         )
         self.ok(res)
         self.assertFalse((self.sb.dir / "backups").exists(), res.stdout + res.stderr)
@@ -2528,11 +2528,11 @@ class InstallerCases:
         self.assertEqual(mine.read_text(), "mine")
         self.assertTrue((self.sb.dir / "compose.yaml.before-1.0.0-rc.0-2").exists())
 
-    def test_r4_only_accessions_repository_counts_as_accessions_image(self) -> None:
+    def test_r4_only_slipcases_repository_counts_as_slipcases_image(self) -> None:
         self.ok(self.sb.run("--yes"))
-        self.sb.set_release_image("ghcr.io/someone/accession-fork:9.9.9")
+        self.sb.set_release_image("ghcr.io/someone/slipcase-fork:9.9.9")
         err = self.fails(self.sb.helper("update"))
-        self.assertIn("not Accession's", err)
+        self.assertIn("not Slipcase's", err)
 
     def test_r4_names_that_the_installer_uses_or_docker_refuses_are_refused(self) -> None:
         for name in ("a", "x" * 41, "Lab"):
@@ -2554,19 +2554,19 @@ class InstallerCases:
         self.assertIn(f"could not remove its container ({cid}): docker rm -f {cid}", err)
         self.assertNotIn("nothing is left behind", err)
         self.assertFalse((self.sb.dir / "compose.yaml").exists())
-        self.assertFalse((self.sb.dir / ".accession.lock").exists())
+        self.assertFalse((self.sb.dir / ".slipcase.lock").exists())
 
     # ----------------------------------------------------- round 5: the one guarded restore (S1)
 
-    SAFETY2 = "accession-backup-20260102T000000Z-0000abc2-kept-pre-rollback.zip"
-    PRE1 = "accession-backup-20260101T000000Z-0000abc1-kept-pre-update.zip"
+    SAFETY2 = "slipcase-backup-20260102T000000Z-0000abc2-kept-pre-rollback.zip"
+    PRE1 = "slipcase-backup-20260101T000000Z-0000abc1-kept-pre-update.zip"
 
     def backups_made(self) -> int:
         p = self.sb.state / "backups"
         return int(p.read_text()) if p.exists() else 0
 
     def restore_runs(self) -> list[int]:
-        return [i for i, c in enumerate(self.sb.calls()) if c.startswith("docker compose run --rm --no-deps accession accession-admin restore /")
+        return [i for i, c in enumerate(self.sb.calls()) if c.startswith("docker compose run --rm --no-deps slipcase slipcase-admin restore /")
                 and "--verify-only" not in c]
 
     def test_r5_the_safety_copy_is_made_after_the_prompt_and_the_stop(self) -> None:
@@ -2575,21 +2575,21 @@ class InstallerCases:
         self.rolled_forward()
         out = self.ok(self.sb.helper("rollback", tty="rollback\n"))
         calls = self.sb.calls()
-        verify = calls.index(f"docker compose exec -T accession accession-admin restore /backups/{self.PRE1} --verify-only --json")
+        verify = calls.index(f"docker compose exec -T slipcase slipcase-admin restore /backups/{self.PRE1} --verify-only --json")
         stop = [i for i, c in enumerate(calls) if c.startswith("docker stop cid")][0]
-        safety = [i for i, c in enumerate(calls) if c.startswith("docker compose run --rm --no-deps accession accession-admin backup --keep pre-rollback --op ")][0]
+        safety = [i for i, c in enumerate(calls) if c.startswith("docker compose run --rm --no-deps slipcase slipcase-admin backup --keep pre-rollback --op ")][0]
         restore = self.restore_runs()[0]
         self.assertLess(verify, stop)
         self.assertLess(stop, safety)
         self.assertLess(safety, restore)
-        self.assertLess(out.index("This puts Accession 1.0.0-rc.0 back"), out.index(f"Safety copy: ~/accession/backups/{self.SAFETY2}"))
+        self.assertLess(out.index("This puts Slipcase 1.0.0-rc.0 back"), out.index(f"Safety copy: ~/slipcase/backups/{self.SAFETY2}"))
         self.assertEqual(self.record()["return_backup"], [self.SAFETY2])
 
     def test_r5_the_way_back_is_a_helper_command_through_the_same_restore(self) -> None:
-        """P2-6 / S1d: the way back is `accession restore NAME`, never a raw `docker compose run`."""
+        """P2-6 / S1d: the way back is `slipcase restore NAME`, never a raw `docker compose run`."""
         self.updated()
         out = self.ok(self.sb.helper("rollback", "--yes"))
-        self.assertIn(f"~/accession/accession restore {self.SAFETY2}", out)
+        self.assertIn(f"~/slipcase/slipcase restore {self.SAFETY2}", out)
         self.assertNotIn("docker compose run", out)
         self.ok(self.sb.helper("update"))
         n = self.backups_made()
@@ -2598,7 +2598,7 @@ class InstallerCases:
         self.assertEqual(self.backups_made(), n + 1)  # the catalog it replaces is kept first
         snap = [p.name for p in (self.sb.dir / "backups").iterdir() if p.name.endswith("-kept-pre-restore.zip")]
         self.assertEqual(len(snap), 1, snap)
-        self.assertIn(f"To go back to it: ~/accession/accession restore {snap[0]}", out)
+        self.assertIn(f"To go back to it: ~/slipcase/slipcase restore {snap[0]}", out)
         self.assertEqual((self.sb.state / "restored").read_text().splitlines()[-1], f"/backups/{self.SAFETY2}")
         run = self.sb.calls()[self.restore_runs()[-1]]
         self.assertIn(f"restore /backups/{self.SAFETY2} --force --op ", run)
@@ -2608,7 +2608,7 @@ class InstallerCases:
         self.updated()
         err = self.fails(self.sb.helper("restore", "notes.txt", "--yes"))
         self.assertIn("not a backup archive", err)
-        err = self.fails(self.sb.helper("restore", "accession-backup-20990101T000000Z-00000000.zip", "--yes"))
+        err = self.fails(self.sb.helper("restore", "slipcase-backup-20990101T000000Z-00000000.zip", "--yes"))
         self.assertIn("there is no backup", err)
         err = self.fails(self.sb.helper("restore", self.PRE1))
         self.assertIn("needs a terminal", err)
@@ -2623,12 +2623,12 @@ class InstallerCases:
         n = self.backups_made()
         out = self.ok(self.sb.helper("rollback", "--undo"))
         self.assertEqual(self.backups_made(), n + 1)
-        snap = f"accession-backup-202601{n + 1:02d}T000000Z-0000abc{n + 1:x}-kept-pre-restore.zip"
+        snap = f"slipcase-backup-202601{n + 1:02d}T000000Z-0000abc{n + 1:x}-kept-pre-restore.zip"
         self.assertTrue((self.sb.dir / "backups" / snap).exists())
-        self.assertIn(f"The catalog as it was just before (with 1.0.0-rc.0) is kept: ~/accession/backups/{snap}", out)
-        self.assertIn(f"The rollback was undone: Accession {VERSION} is running", out)
+        self.assertIn(f"The catalog as it was just before (with 1.0.0-rc.0) is kept: ~/slipcase/backups/{snap}", out)
+        self.assertIn(f"The rollback was undone: Slipcase {VERSION} is running", out)
         calls = self.sb.calls()
-        snap_at = [i for i, c in enumerate(calls) if c.startswith("docker compose run --rm --no-deps accession accession-admin backup --keep pre-restore --op ")][0]
+        snap_at = [i for i, c in enumerate(calls) if c.startswith("docker compose run --rm --no-deps slipcase slipcase-admin backup --keep pre-restore --op ")][0]
         self.assertLess(snap_at, self.restore_runs()[-1])
         self.assertEqual((self.sb.state / "restored").read_text().splitlines()[-1], f"/backups/{self.SAFETY2}")
         self.assertIn(VERSION, (self.sb.dir / "compose.yaml").read_text())
@@ -2638,10 +2638,10 @@ class InstallerCases:
         self.updated()
         self.sb.set("stop_ignored")
         err = self.fails(self.sb.helper("rollback", "--yes"))
-        self.assertIn("did not stop Accession", err)
+        self.assertIn("did not stop Slipcase", err)
         self.assertEqual(self.record()["op_step"], ["stop"])
         self.assertFalse(self.restore_runs())
-        self.assertFalse(self.sb.calls_of("docker compose run --rm --no-deps accession accession-admin backup"))
+        self.assertFalse(self.sb.calls_of("docker compose run --rm --no-deps slipcase slipcase-admin backup"))
 
     def test_r5_update_undo_never_clears_the_marker_before_the_rollback(self) -> None:
         """(g): update --undo at the start step became a rollback after clearing the marker; a
@@ -2649,13 +2649,13 @@ class InstallerCases:
         self.claimed_install_at("1.0.0-rc.0")
         self.kill_at("up")
         self.fails(self.sb.helper("update"))
-        shutil.rmtree(self.sb.dir / ".accession.lock", ignore_errors=True)
+        shutil.rmtree(self.sb.dir / ".slipcase.lock", ignore_errors=True)
         self.kill_at("backup")
         self.fails(self.sb.helper("update", "--undo"))
-        shutil.rmtree(self.sb.dir / ".accession.lock", ignore_errors=True)
+        shutil.rmtree(self.sb.dir / ".slipcase.lock", ignore_errors=True)
         self.assertEqual(self.record().get("op"), ["rollback"])
         out = self.ok(self.sb.helper("rollback", "--finish"))
-        self.assertIn("Accession 1.0.0-rc.0 is back", out)
+        self.assertIn("Slipcase 1.0.0-rc.0 is back", out)
 
     def test_r5_update_undo_whose_copy_cannot_be_written_changes_nothing(self) -> None:
         """R1 / S4: `cp X && mv` at statement level went on after a failed cp: the copy dropped,
@@ -2663,8 +2663,8 @@ class InstallerCases:
         self.claimed_install_at("1.0.0-rc.0")
         self.kill_at("up")
         self.fails(self.sb.helper("update"))
-        shutil.rmtree(self.sb.dir / ".accession.lock", ignore_errors=True)
-        rec = self.sb.dir / "accession.record"
+        shutil.rmtree(self.sb.dir / ".slipcase.lock", ignore_errors=True)
+        rec = self.sb.dir / "slipcase.record"
         rec.write_text(rec.read_text().replace("op_step=start", "op_step=swap"))
         copy = self.record()["op_copy"][0]
         (self.sb.bin / "cp").unlink()
@@ -2678,7 +2678,7 @@ class InstallerCases:
 
     def test_r5_backup_runs_while_an_operation_is_unfinished(self) -> None:
         self.claimed_install_at("1.0.0-rc.0")
-        rec = self.sb.dir / "accession.record"
+        rec = self.sb.dir / "slipcase.record"
         rec.write_text(rec.read_text() + "op=update\nop_step=start\nop_from=1.0.0-rc.0\nop_to=" + VERSION + "\n")
         out = self.ok(self.sb.helper("backup"))
         self.assertIn("Backup saved", out)
@@ -2687,8 +2687,8 @@ class InstallerCases:
         self.updated(backup_dest="/elsewhere")
         st = self.ok(self.sb.helper("status"))
         line = [ln for ln in st.splitlines() if "remove:" in ln][0]
-        self.assertIn("docker compose -p accession --project-directory ~/accession -f ~/accession/compose.yaml", line)
-        self.assertIn("--env-file ~/accession/.env exec accession rm -- /elsewhere/", line)
+        self.assertIn("docker compose -p slipcase --project-directory ~/slipcase -f ~/slipcase/compose.yaml", line)
+        self.assertIn("--env-file ~/slipcase/.env exec slipcase rm -- /elsewhere/", line)
         self.assertNotIn("cd ", line)
 
     def test_r5_compose_yaml_stays_readable_after_a_rollback_and_its_undo(self) -> None:
@@ -2705,7 +2705,7 @@ class InstallerCases:
     def test_r5_clearing_the_marker_leaves_no_blank_lines(self) -> None:
         self.updated()
         self.ok(self.sb.helper("rollback", "--yes"))
-        self.assertNotIn("\n\n", (self.sb.dir / "accession.record").read_text())
+        self.assertNotIn("\n\n", (self.sb.dir / "slipcase.record").read_text())
 
     # --------------------------------------------------------- round 5: one preamble (S3)
 
@@ -2714,7 +2714,7 @@ class InstallerCases:
         one-off backup container, said 'nothing was changed', and start then took it."""
         self.desktop()
         self.claimed_install_at("1.0.0-rc.0")
-        vol = "accession_accession-data"
+        vol = "slipcase_slipcase-data"
         self.ok(self.sb.helper("stop"))
         self.sb.set("containers", "")
         self.sb.set("volumes", "")
@@ -2760,17 +2760,17 @@ class InstallerCases:
 
     def test_r5_a_moved_install_says_so_and_is_recorded_once_its_container_is_gone(self) -> None:
         self.installed()
-        new = self.sb.dir.parent / "accession-moved"
+        new = self.sb.dir.parent / "slipcase-moved"
         self.sb.dir.rename(new)
         old = self.sb.dir
         self.sb.dir = new
         err = self.fails(self.sb.helper("start"))
-        self.assertIn("was moved here from ~/accession", err)
-        self.assertIn("docker rm -f accession && ~/accession-moved/accession start", err)
-        self.assertIn("mv ~/accession-moved ~/accession", err)
+        self.assertIn("was moved here from ~/slipcase", err)
+        self.assertIn("docker rm -f slipcase && ~/slipcase-moved/slipcase start", err)
+        self.assertIn("mv ~/slipcase-moved ~/slipcase", err)
         self.assertNotIn("other containers", err)
         st = self.sb.helper("status").stdout
-        self.assertIn("moved here from ~/accession", st)
+        self.assertIn("moved here from ~/slipcase", st)
         self.sb.set("containers", "")  # the person removed the old container
         out = self.ok(self.sb.helper("start"))
         self.assertIn("its new place is recorded", out)
@@ -2779,11 +2779,11 @@ class InstallerCases:
 
     def test_r5_a_copied_install_is_refused(self) -> None:
         self.installed()
-        copy = self.sb.dir.parent / "accession-copy"
+        copy = self.sb.dir.parent / "slipcase-copy"
         shutil.copytree(self.sb.dir, copy, symlinks=True)
         self.sb.dir = copy
         err = self.fails(self.sb.helper("start"))
-        self.assertIn("is a copy of the install in ~/accession", err)
+        self.assertIn("is a copy of the install in ~/slipcase", err)
         self.assertIn("--dir NEW_DIR --name NEW_NAME", err)
         self.assertIn("copy of the install", self.sb.helper("status").stdout)
 
@@ -2796,7 +2796,7 @@ class InstallerCases:
             self.skipTest("this file system tells case apart")
         self.installed()
         cf = self.sb.state / "containers"
-        spelt = str(self.sb.dir).replace("/accession", "/ACCESSION")
+        spelt = str(self.sb.dir).replace("/slipcase", "/SLIPCASE")
         cf.write_text(cf.read_text().replace(f"|{self.sb.dir}|", f"|{spelt}|"))
         out = self.ok(self.sb.helper("restart"))
         self.assertIn("restarted", out)
@@ -2808,11 +2808,11 @@ class InstallerCases:
         self.installed()
         cf = self.sb.state / "containers"
         cf.write_text(cf.read_text().replace("|cid0001|", "|cid0777|"))
-        before = (self.sb.dir / "accession.record").read_text()
+        before = (self.sb.dir / "slipcase.record").read_text()
         st = self.ok(self.sb.helper("status"))
         self.assertIn("Container:           running", st)
         self.ok(self.sb.helper("logs"))
-        self.assertEqual((self.sb.dir / "accession.record").read_text(), before)
+        self.assertEqual((self.sb.dir / "slipcase.record").read_text(), before)
 
     # ----------------------------------------------------- round 5: remaining findings
 
@@ -2835,7 +2835,7 @@ class InstallerCases:
     def test_r5_a_first_install_killed_part_way_is_installed_anew(self) -> None:
         self.kill_at("up")
         self.fails(self.sb.run("--yes"))
-        shutil.rmtree(self.sb.dir / ".accession.lock", ignore_errors=True)
+        shutil.rmtree(self.sb.dir / ".slipcase.lock", ignore_errors=True)
         self.assertEqual(self.record()["state"], ["installing"])
         err = self.fails(self.sb.helper("start"))
         self.assertIn("did not finish", err)
@@ -2854,12 +2854,12 @@ class InstallerCases:
         finally:
             unlock(binp)
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
-        self.assertIn("could not add ~/.local/bin/accession", r.stderr)
+        self.assertIn("could not add ~/.local/bin/slipcase", r.stderr)
         self.assertIn("ABCD-EFGH-0001", r.stdout)
 
     def test_r5_status_writes_nothing_to_the_app_without_the_lock(self) -> None:
         self.installed()
-        rec = self.sb.dir / "accession.record"
+        rec = self.sb.dir / "slipcase.record"
         rec.write_text(rec.read_text() + "tailscale=on\n")
         self.sb.set("ts_mode", "running")
         self.sb.set("ts_serve", "https://box.tail1.ts.net (tailnet only)\n|-- / proxy http://127.0.0.1:8080\n\n")
@@ -2879,12 +2879,12 @@ class InstallerCases:
 
     def test_r5_a_mount_under_a_directory_with_a_space_is_seen(self) -> None:
         """mountinfo writes a space in a mount point as \\040: compared in that form."""
-        d = self.sb.tmp / "my accession"
+        d = self.sb.tmp / "my slipcase"
         self.ok(self.sb.run("--yes", "--dir", str(d)))
         (d / "backups" / "nas").mkdir()
         enc = os.path.realpath(d).replace(" ", "\\040")
         (self.sb.state / "mountinfo").write_text(f"36 35 0:31 / {enc}/backups/nas rw - nfs nas:/x rw\n")
-        out = self.ok(self.sb.run("uninstall", "--delete-data", tty=f"uninstall\n{d}\n", script=d / "accession"))
+        out = self.ok(self.sb.run("uninstall", "--delete-data", tty=f"uninstall\n{d}\n", script=d / "slipcase"))
         self.assertIn("backups/ (a mount point, or a mount is below it)", out)
         self.assertTrue((d / "backups" / "nas").exists())
 
@@ -2929,26 +2929,26 @@ class InstallerCases:
     def test_r5_a_failed_adoption_keeps_the_compose_labelled_volume(self) -> None:
         """M3: the fixture as Compose leaves it (labelled with the project): kept by undo_fresh."""
         self.desktop()
-        self.sb.set("volumes", "accession_accession-data|accession\n")
+        self.sb.set("volumes", "slipcase_slipcase-data|slipcase\n")
         self.sb.set("up_fails")
         self.fails(self.sb.run("--yes", "--use-existing-data"))
-        self.assertEqual(self.volumes(), ["accession_accession-data"])
+        self.assertEqual(self.volumes(), ["slipcase_slipcase-data"])
 
     def test_r5_an_adopted_volume_is_never_chowned(self) -> None:
         """M19: init_volume acts only on a volume this install made."""
         self.desktop()
-        self.sb.set("volumes", "accession_accession-data|accession\n")
+        self.sb.set("volumes", "slipcase_slipcase-data|slipcase\n")
         self.ok(self.sb.run("--yes", "--use-existing-data"))
-        self.assertFalse([c for c in self.sb.calls() if c.startswith("docker run --rm --user 0 --entrypoint sh -v accession_accession-data:/data")])
+        self.assertFalse([c for c in self.sb.calls() if c.startswith("docker run --rm --user 0 --entrypoint sh -v slipcase_slipcase-data:/data")])
 
     def test_r5_uninstall_leaves_a_volume_labelled_for_another_project(self) -> None:
         """M4."""
         self.desktop()
         self.installed()
-        self.sb.set("volumes", "accession_accession-data|someone-else\n")
+        self.sb.set("volumes", "slipcase_slipcase-data|someone-else\n")
         out = self.ok(self.sb.helper("uninstall", "--delete-data", tty=f"uninstall\n{self.sb.dir}\n"))
-        self.assertIn("Left alone: the Docker volume accession_accession-data", out)
-        self.assertEqual(self.volumes(), ["accession_accession-data"])
+        self.assertIn("Left alone: the Docker volume slipcase_slipcase-data", out)
+        self.assertEqual(self.volumes(), ["slipcase_slipcase-data"])
 
     def test_r5_a_mount_that_appears_after_the_question_is_still_respected(self) -> None:
         """M23: deletable is asked again right before each delete."""
@@ -2966,7 +2966,7 @@ class InstallerCases:
         self.updated(restore_in_use="")
         err = self.fails(self.sb.helper("rollback", "--yes"))
         t = self
-        t.assertIn("another Accession server or a restore is using the catalog in /data", err)  # the app's own words
+        t.assertIn("another Slipcase server or a restore is using the catalog in /data", err)  # the app's own words
         t.assertIn("nothing was restored", err)
         t.assertNotIn("part-restored", err)
         t.assertIn("rollback --finish", err)
@@ -2976,7 +2976,7 @@ class InstallerCases:
         t.assertIsNone(r.get("op_restored"), "the refused restore touched nothing")
         (self.sb.state / "restore_in_use").unlink()
         out = self.ok(self.sb.helper("rollback", "--finish"))
-        t.assertIn("Accession 1.0.0-rc.0 is back", out)
+        t.assertIn("Slipcase 1.0.0-rc.0 is back", out)
         t.assertNotIn("op", self.record())
 
     def test_r5_a_restore_refused_by_the_catalog_lock_is_undone_without_a_second_restore(self) -> None:
@@ -2994,15 +2994,15 @@ class InstallerCases:
         self.claimed_install_at(VERSION)
         self.sb.set("app_in_use")
         err = self.fails(self.sb.helper("restart"))
-        self.assertIn("another Accession server or a restore is using this install's catalog", err)
-        self.assertIn("Accession did not start: another Accession server", err)  # the app's line
+        self.assertIn("another Slipcase server or a restore is using this install's catalog", err)
+        self.assertIn("Slipcase did not start: another Slipcase server", err)  # the app's line
         self.assertNotIn("did not become ready within", err)
 
     def test_r5_an_update_whose_new_version_finds_the_catalog_in_use_keeps_the_marker(self) -> None:
         self.claimed_install_at("1.0.0-rc.0")
         self.sb.set("app_in_use")
         err = self.fails(self.sb.helper("update"))
-        self.assertIn("another Accession server or a restore is using this install's catalog", err)
+        self.assertIn("another Slipcase server or a restore is using this install's catalog", err)
         self.assertIn("update --finish", err)
         self.assertEqual((self.record().get("op"), self.record().get("op_step")), (["update"], ["start"]))
 
@@ -3010,7 +3010,7 @@ class InstallerCases:
 
     def restores(self) -> list[str]:
         """The guarded restores run (one-off containers, in the foreground), as called."""
-        return [c for c in self.sb.calls() if c.startswith("docker compose run --rm --no-deps accession accession-admin restore /")
+        return [c for c in self.sb.calls() if c.startswith("docker compose run --rm --no-deps slipcase slipcase-admin restore /")
                 and "--verify-only" not in c]
 
     def safety_copies(self) -> list[str]:
@@ -3029,11 +3029,11 @@ class InstallerCases:
         tok = self.journal()[1]
         self.assertTrue(tok)
         self.assertTrue(runs[0].endswith(f"restore /backups/{self.PRE1} --no-migrate --force --op {tok} --json"), runs)
-        self.assertIn(f"docker compose run --rm --no-deps accession accession-admin backup --keep pre-rollback --op {tok} --json", self.sb.calls())
+        self.assertIn(f"docker compose run --rm --no-deps slipcase slipcase-admin backup --keep pre-rollback --op {tok} --json", self.sb.calls())
         self.assertEqual(self.journal()[0], "completed")
-        self.assertIn("Accession 1.0.0-rc.0 is back", out)
+        self.assertIn("Slipcase 1.0.0-rc.0 is back", out)
         self.assertEqual((self.sb.dir / "compose.yaml").read_text(), before)
-        self.assertFalse([c for c in self.sb.calls() if " run -d " in c or "io.accession.op" in c])
+        self.assertFalse([c for c in self.sb.calls() if " run -d " in c or "io.slipcase.op" in c])
 
     def test_r6_the_archives_own_warnings_are_said_and_are_not_a_failure(self) -> None:
         self.rolled_forward()
@@ -3052,7 +3052,7 @@ class InstallerCases:
         err = self.fails(res)
         self.assertIn("nothing was restored and nothing was changed", err)
         self.assertIn("never touched the catalog", err)
-        self.assertIn(f"Accession {VERSION} is running again", err)
+        self.assertIn(f"Slipcase {VERSION} is running again", err)
         self.assertIn("The safety copy made first was not needed", err)
         self.assertEqual((self.sb.state / "status").read_text().strip(), "running")
         self.assertNotIn("op", self.record())
@@ -3087,7 +3087,7 @@ class InstallerCases:
                 self.assertNotIn("Start it with", st)
                 (self.sb.state / flag).unlink(missing_ok=True)
                 out = self.ok(self.sb.helper("rollback", "--finish"))
-                self.assertIn("Accession 1.0.0-rc.0 is back", out)
+                self.assertIn("Slipcase 1.0.0-rc.0 is back", out)
                 self.assertEqual(len(self.safety_copies()), 1, self.safety_copies())
                 self.assertEqual(self.journal()[0], "completed")
 
@@ -3113,11 +3113,11 @@ class InstallerCases:
                 self.assertIn("rollback --finish", self.sb.helper("status").stdout)
                 self.assertIn("rollback --finish", self.fails(self.sb.helper("start")))
                 out = self.ok(self.sb.helper("rollback", "--finish"))
-                self.assertIn("Accession 1.0.0-rc.0 is back", out)
+                self.assertIn("Slipcase 1.0.0-rc.0 is back", out)
                 self.assertEqual(len(self.safety_copies()), 1, self.safety_copies())
                 self.assertEqual(self.record()["return_backup"], [self.SAFETY2])
                 self.assertEqual(len(set(self.sb.state.joinpath("restored").read_text().split())), 1)
-                tokens = {m.group(1) for c in self.sb.calls() if "accession-admin restore /" in c or "backup --keep" in c
+                tokens = {m.group(1) for c in self.sb.calls() if "slipcase-admin restore /" in c or "backup --keep" in c
                           for m in [re.search(r"--op (\S+)", c)] if m}
                 self.assertEqual(len(tokens), 1, tokens)  # every pass, one operation token
 
@@ -3130,7 +3130,7 @@ class InstallerCases:
                 current = (self.sb.dir / "compose.yaml").read_text()
                 self.kill_at(when)
                 self.fails(self.sb.helper("rollback", "--yes"))
-                shutil.rmtree(self.sb.dir / ".accession.lock", ignore_errors=True)
+                shutil.rmtree(self.sb.dir / ".slipcase.lock", ignore_errors=True)
                 out = self.ok(self.sb.helper("rollback", "--undo"))
                 self.assertIn("was undone", out)
                 self.assertNotIn("op", self.record())
@@ -3150,7 +3150,7 @@ class InstallerCases:
         self.rollback_killed_at("restore_done")
         self.sb.set("restore_refuses")  # whatever this pass's run says, the journal decides
         out = self.ok(self.sb.helper("rollback", "--finish"))
-        self.assertIn("Accession 1.0.0-rc.0 is back", out)
+        self.assertIn("Slipcase 1.0.0-rc.0 is back", out)
         self.assertNotIn("nothing was restored", out)
 
     def test_r6_a_restore_that_completed_and_died_before_saying_so_is_done(self) -> None:
@@ -3158,7 +3158,7 @@ class InstallerCases:
         self.rolled_forward()
         self.sb.set("restore_dies_after")
         out = self.ok(self.sb.helper("rollback", "--yes"))
-        self.assertIn("Accession 1.0.0-rc.0 is back", out)
+        self.assertIn("Slipcase 1.0.0-rc.0 is back", out)
         self.assertNotIn("nothing was restored", out)
         self.assertNotIn("op", self.record())
 
@@ -3187,11 +3187,11 @@ class InstallerCases:
         self.sb.set("restore_fails")
         self.fails(self.sb.helper("rollback", tty="rollback\n"))
         (self.sb.state / "restore_fails").unlink(missing_ok=True)
-        rec = (self.sb.dir / "accession.record").read_text()
+        rec = (self.sb.dir / "slipcase.record").read_text()
         self.sb.set("verify_fails")
         err = self.fails(self.sb.helper("rollback", "--undo"))
         self.assertIn("does not check out", err)
-        self.assertEqual((self.sb.dir / "accession.record").read_text(), rec)
+        self.assertEqual((self.sb.dir / "slipcase.record").read_text(), rec)
 
     def test_r6_undo_of_a_part_restore_restores_the_safety_copy_with_the_first_version(self) -> None:
         current = self.rolled_forward() and (self.sb.dir / "compose.yaml").read_text()
@@ -3220,7 +3220,7 @@ class InstallerCases:
         current = self.rolled_forward() and (self.sb.dir / "compose.yaml").read_text()
         self.kill_at("backup_done")
         self.fails(self.sb.helper("rollback", "--yes"))
-        shutil.rmtree(self.sb.dir / ".accession.lock", ignore_errors=True)
+        shutil.rmtree(self.sb.dir / ".slipcase.lock", ignore_errors=True)
         out = self.ok(self.sb.helper("rollback", "--undo"))
         self.assertIn("never touched it", out)
         self.assertEqual(self.restores(), [])
@@ -3230,26 +3230,26 @@ class InstallerCases:
         self.claimed_install_at("1.0.0-rc.0")
         self.kill_at("up")
         self.fails(self.sb.helper("update"))
-        shutil.rmtree(self.sb.dir / ".accession.lock", ignore_errors=True)
+        shutil.rmtree(self.sb.dir / ".slipcase.lock", ignore_errors=True)
         self.assertEqual(self.record()["op"], ["update"])
         out = self.ok(self.sb.helper("update", "--undo"))
-        self.assertIn("Accession 1.0.0-rc.0 is back", out)
+        self.assertIn("Slipcase 1.0.0-rc.0 is back", out)
         self.assertEqual(self.journal()[0], "completed")
 
     def test_r6_restore_by_name_on_the_contract(self) -> None:
         self.updated()
         self.ok(self.sb.helper("backup"))
-        name = "accession-backup-20260102T000000Z-0000abc2.zip"
+        name = "slipcase-backup-20260102T000000Z-0000abc2.zip"
         out = self.ok(self.sb.helper("restore", name, tty="restore\n"))
         self.assertIn(f"with the catalog from {name}", out)
         tok = self.journal()[1]
-        self.assertIn(f"docker compose run --rm --no-deps accession accession-admin backup --keep pre-restore --op {tok} --json", self.sb.calls())
+        self.assertIn(f"docker compose run --rm --no-deps slipcase slipcase-admin backup --keep pre-restore --op {tok} --json", self.sb.calls())
         self.assertNotIn("op", self.record())
 
     def test_r6_an_unfinished_install_with_data_left_is_refused(self) -> None:
         self.kill_at("up_start")
         self.fails(self.sb.run("--yes"))
-        shutil.rmtree(self.sb.dir / ".accession.lock", ignore_errors=True)
+        shutil.rmtree(self.sb.dir / ".slipcase.lock", ignore_errors=True)
         (self.sb.dir / "data" / "catalog.sqlite3").write_text("x")
         err = self.fails(self.sb.run("--yes"))
         self.assertIn("left files in", err)
@@ -3259,7 +3259,7 @@ class InstallerCases:
     def test_r6_need_volume_checks_the_label(self) -> None:
         self.desktop()
         self.installed()
-        self.sb.set("volumes", "accession_accession-data|someone-else\n")
+        self.sb.set("volumes", "slipcase_slipcase-data|someone-else\n")
         before = len(self.sb.calls())
         err = self.fails(self.sb.helper("restart"))
         self.assertIn("is not this install's", err)
@@ -3284,7 +3284,7 @@ class InstallerCases:
         self.installed()
         self.ok(self.sb.helper("backup"))
         self.sb.set("journal", "started|byhand|/backups/other.zip")
-        return "accession-backup-20260101T000000Z-0000abc1.zip"
+        return "slipcase-backup-20260101T000000Z-0000abc1.zip"
 
     def test_r7_restore_by_name_mends_a_catalog_a_restore_by_hand_left_part_restored(self) -> None:
         name = self.part_restored()
@@ -3321,11 +3321,11 @@ class InstallerCases:
         self.sb.set("restore_dies")
         self.fails(self.sb.helper("rollback", "--yes"))
         (self.sb.state / "restore_dies").unlink()
-        shutil.rmtree(self.sb.dir / ".accession.lock", ignore_errors=True)
+        shutil.rmtree(self.sb.dir / ".slipcase.lock", ignore_errors=True)
         self.assertEqual(self.journal()[0], "started")
         self.kill_at("stop")
         self.fails(self.sb.helper("rollback", "--undo"))
-        shutil.rmtree(self.sb.dir / ".accession.lock", ignore_errors=True)
+        shutil.rmtree(self.sb.dir / ".slipcase.lock", ignore_errors=True)
         self.assertEqual(self.record()["op"], ["restore"])
         err = self.fails(self.sb.helper("restore", "--undo"))
         self.assertIn("part-restored", err)
@@ -3342,12 +3342,12 @@ class InstallerCases:
                     self.ok(self.sb.helper("stop"))
                 out = self.sb.helper("status").stdout
                 self.assertIn("part-restored", out)
-                self.assertIn("accession restore NAME", out)
+                self.assertIn("slipcase restore NAME", out)
                 self.assertIn(name, out)
                 self.assertNotIn("Start it with", out)
                 doc = self.sb.helper("doctor").stdout
                 self.assertIn("part-restored", doc)
-                self.assertNotIn("accession start)", doc)
+                self.assertNotIn("slipcase start)", doc)
 
     def test_r7_a_start_that_finds_the_catalog_part_restored_stops_the_container(self) -> None:
         self.installed()
@@ -3357,7 +3357,7 @@ class InstallerCases:
             with self.subTest(cmd=cmd):
                 err = self.fails(self.sb.helper(cmd))
                 self.assertNotEqual((self.sb.state / "status").read_text().strip(), "running")
-                self.assertIn("accession restore NAME", err)
+                self.assertIn("slipcase restore NAME", err)
                 self.assertNotIn("--finish", err)
 
     def test_r7_a_check_while_the_app_cannot_start_never_says_it_keeps_running(self) -> None:
@@ -3381,13 +3381,13 @@ class InstallerCases:
 
     def test_r7_a_helper_whose_compose_file_is_gone_never_acts_on_another_install(self) -> None:
         self.ok(self.sb.run("--yes"))
-        lab = self.sb.tmp / "lab" / "accession"
-        self.ok(self.sb.run("--yes", "--dir", str(lab), "--name", "accession-lab", "--port", "18100", "--https-port", "18101"))
+        lab = self.sb.tmp / "lab" / "slipcase"
+        self.ok(self.sb.run("--yes", "--dir", str(lab), "--name", "slipcase-lab", "--port", "18100", "--https-port", "18101"))
         (lab / "compose.yaml").unlink()
         for args in (("stop",), ("start",), ("restart",), ("update",), ("rollback", "--yes"), ("backup",), ("status",)):
             with self.subTest(args=args):
                 before = len(self.sb.calls())
-                res = self.sb.run(*args, script=lab / "accession")
+                res = self.sb.run(*args, script=lab / "slipcase")
                 self.assertNotEqual(res.returncode, 0, res.stdout + res.stderr)
                 self.assertIn("compose.yaml is missing", res.stderr)
                 self.assertIn("compose.yaml", res.stderr.split("compose.yaml is missing", 1)[1])
@@ -3405,10 +3405,10 @@ class InstallerCases:
 
     def test_r7_an_unfinished_install_recorded_without_its_engine_is_cleared(self) -> None:
         """A record an earlier run left with state=installing and no engine (written before it)."""
-        d = self.sb.home / "accession"
+        d = self.sb.home / "slipcase"
         d.mkdir()
-        (d / "accession.record").write_text("# accession install record\nformat=1\nproject=accession\nstate=installing\n")
-        (d / "accession.record").chmod(0o600)
+        (d / "slipcase.record").write_text("# slipcase install record\nformat=1\nproject=slipcase\nstate=installing\n")
+        (d / "slipcase.record").chmod(0o600)
         self.ok(self.sb.run("--yes"))
         self.assertEqual(self.record()["state"], ["installed"])
 
@@ -3438,27 +3438,27 @@ class InstallerCases:
 
     def test_r7_a_copied_install_points_at_the_installer_and_status_agrees(self) -> None:
         self.installed()
-        copy = self.sb.dir.parent / "accession-copy"
+        copy = self.sb.dir.parent / "slipcase-copy"
         shutil.copytree(self.sb.dir, copy, symlinks=True)
         self.sb.dir = copy
         err = self.fails(self.sb.helper("start"))
         fix = err.split("For a second install", 1)[1]
         self.assertIn("install.sh | sh -s -- --dir NEW_DIR --name NEW_NAME", fix)
-        self.assertNotIn("accession update", fix)
+        self.assertNotIn("slipcase update", fix)
         st = self.sb.helper("status").stdout
         self.assertIn("copy of the install", st)
         self.assertNotIn("Start it with", st)
 
     def test_r7_a_moved_install_status_names_the_container_start_names(self) -> None:
         self.installed()
-        new = self.sb.dir.parent / "accession-moved"
+        new = self.sb.dir.parent / "slipcase-moved"
         self.sb.dir.rename(new)
         self.sb.dir = new
         err = self.fails(self.sb.helper("start"))
-        self.assertIn("its container accession (running) was made there", err)
+        self.assertIn("its container slipcase (running) was made there", err)
         st = self.sb.helper("status").stdout
         self.assertNotIn("Container:           missing", st)
-        self.assertIn("accession (running), made in ~/accession: ~/accession-moved/accession start says what to do", st)
+        self.assertIn("slipcase (running), made in ~/slipcase: ~/slipcase-moved/slipcase start says what to do", st)
         self.assertNotIn("Start it with", st)
 
     def test_r7_composes_leftover_of_an_interrupted_recreate_is_removed_not_a_conflict(self) -> None:
@@ -3490,15 +3490,15 @@ class InstallerCases:
         err = self.fails(self.sb.helper("start"))
         self.assertIn("backups/ is missing", err)
         self.assertIn("mount it", err)
-        self.assertIn("mkdir ~/accession/backups", err)
+        self.assertIn("mkdir ~/slipcase/backups", err)
         self.assertIn("kept backups", err)
         err = self.fails(self.sb.helper("backup"))
         self.assertIn("backups/ is missing", err)
         self.assertNotIn("Errno", err)
         st = self.sb.helper("status").stdout
-        kept = "accession-backup-20260101T000000Z-0000abc1-kept-pre-update.zip"
+        kept = "slipcase-backup-20260101T000000Z-0000abc1-kept-pre-update.zip"
         self.assertIn(f"{kept} (not in backups/ any more)", st)
-        self.assertNotIn(f"remove: rm ~/accession/backups/{kept}", st)
+        self.assertNotIn(f"remove: rm ~/slipcase/backups/{kept}", st)
         res = self.sb.helper("doctor")
         self.assertNotEqual(res.returncode, 0)
         self.assertIn("backups/ is missing", res.stdout)
@@ -3511,7 +3511,7 @@ class InstallerCases:
         self.assertIn("catalog", err)
         self.assertIn("move it back", err)
         self.assertIn("restore", err)
-        self.assertIn("mkdir -m 700 ~/accession/data", err)
+        self.assertIn("mkdir -m 700 ~/slipcase/data", err)
         res = self.sb.helper("doctor")
         self.assertNotEqual(res.returncode, 0)
         self.assertIn("data/ is missing", res.stdout)
@@ -3551,7 +3551,7 @@ class InstallerCases:
         (self.sb.dir / "backups" / "a.zip").write_text("x")
         res = self.sb.helper(
             "uninstall", "--delete-data", tty=f"uninstall\n{self.sb.dir}\n",
-            extra_env={"ACCESSION_MOUNTINFO": str(self.sb.tmp / "none")},
+            extra_env={"SLIPCASE_MOUNTINFO": str(self.sb.tmp / "none")},
         )
         self.ok(res)
         self.assertTrue((self.sb.dir / "backups" / "a.zip").exists(), res.stdout + res.stderr)
@@ -3562,15 +3562,15 @@ class InstallerCases:
             with self.subTest(cmd=cmd[0]):
                 self.sb.set("inspect_silent")
                 err = self.fails(self.sb.helper(*cmd))
-                self.assertIn("Docker did not answer about Accession's container", err)
+                self.assertIn("Docker did not answer about Slipcase's container", err)
                 self.assertNotIn("other containers", err)
                 (self.sb.state / "inspect_silent").unlink()
                 self.assertIn("|running|", (self.sb.state / "containers").read_text())
-                self.assertTrue((self.sb.dir / "accession.record").exists())
+                self.assertTrue((self.sb.dir / "slipcase.record").exists())
 
     def test_r7_accept_engine_in_a_moved_install_records_no_engine(self) -> None:
         self.installed()
-        new = self.sb.dir.parent / "accession-moved"
+        new = self.sb.dir.parent / "slipcase-moved"
         self.sb.dir.rename(new)
         self.sb.dir = new
         self.sb.set("engine_id", "ENGINE-0002")
@@ -3617,7 +3617,7 @@ class InstallerCases:
         self.sb.set("restore_dies_after")
         self.sb.set("restore_warnings", "images/2024/ab.jpg is missing from the archive\n")
         out = self.ok(self.sb.helper("rollback", "--yes"))
-        self.assertIn("Accession 1.0.0-rc.0 is back", out)
+        self.assertIn("Slipcase 1.0.0-rc.0 is back", out)
         self.assertIn("images/2024/ab.jpg is missing from the archive", out)
 
     def test_r7_journal_strings_are_unescaped(self) -> None:
@@ -3629,22 +3629,22 @@ class InstallerCases:
 
     def test_r7_a_lock_without_an_owner_is_never_taken_over(self) -> None:
         self.installed()
-        lock = self.sb.dir / ".accession.lock"
+        lock = self.sb.dir / ".slipcase.lock"
         lock.mkdir()
         err = self.fails(self.sb.helper("restart"))
         self.assertIn("names no owner", err)
-        self.assertIn("rm -rf ~/accession/.accession.lock", err)
+        self.assertIn("rm -rf ~/slipcase/.slipcase.lock", err)
         self.assertTrue(lock.is_dir())
 
     def test_r7_uninstall_removes_a_link_whose_path_has_a_space(self) -> None:
         self.installed()
         d = self.sb.home / "my bin"
         d.mkdir()
-        (d / "accession").symlink_to(self.sb.dir / "accession")
-        with (self.sb.dir / "accession.record").open("a") as f:
-            f.write(f"link={d}/accession\n")
+        (d / "slipcase").symlink_to(self.sb.dir / "slipcase")
+        with (self.sb.dir / "slipcase.record").open("a") as f:
+            f.write(f"link={d}/slipcase\n")
         self.ok(self.sb.helper("uninstall", "--yes"))
-        self.assertFalse((d / "accession").is_symlink())
+        self.assertFalse((d / "slipcase").is_symlink())
 
     def test_r7_delete_data_keeps_rm_on_one_file_system_where_rm_can(self) -> None:
         self.ok(self.sb.run("--yes"))
@@ -3666,12 +3666,12 @@ class InstallerCases:
         text = env.read_text()
         import re
         text = re.sub(r"^PUID=.*$", "export PUID=1234", text, flags=re.M)
-        text = re.sub(r"^ACCESSION_HTTP_PORT=.*$", "  ACCESSION_HTTP_PORT=8095", text, flags=re.M)
+        text = re.sub(r"^SLIPCASE_HTTP_PORT=.*$", "  SLIPCASE_HTTP_PORT=8095", text, flags=re.M)
         env.write_text(text)
         self.ok(self.sb.run("--yes"))
         lines = env.read_text().splitlines()
         self.assertEqual([ln for ln in lines if "PUID=" in ln and "PGID" not in ln], ["PUID=1234"])
-        self.assertEqual([ln for ln in lines if "ACCESSION_HTTP_PORT=" in ln], ["ACCESSION_HTTP_PORT=8095"])
+        self.assertEqual([ln for ln in lines if "SLIPCASE_HTTP_PORT=" in ln], ["SLIPCASE_HTTP_PORT=8095"])
 
     def test_r7_the_fix_for_a_directory_with_other_files_keeps_the_name(self) -> None:
         self.sb.dir.mkdir(parents=True)
@@ -3700,7 +3700,7 @@ class InstallerCases:
         """The conflict check comes before the clean-up of an unfinished install."""
         self.kill_at("up")
         self.fails(self.sb.run("--yes"))
-        shutil.rmtree(self.sb.dir / ".accession.lock", ignore_errors=True)
+        shutil.rmtree(self.sb.dir / ".slipcase.lock", ignore_errors=True)
         self.other_install(str(self.sb.dir), name="squatter", project="squatter", status="running")
         err = self.fails(self.sb.run("--yes"))
         self.assertIn("other containers", err)
@@ -3779,7 +3779,7 @@ class InstallerCases:
     def test_r8_a_journal_the_app_cannot_read_is_never_taken_for_part_restored(self) -> None:
         self.installed()
         self.ok(self.sb.helper("backup"))
-        name = "accession-backup-20260101T000000Z-0000abc1.zip"
+        name = "slipcase-backup-20260101T000000Z-0000abc1.zip"
         self.unreadable_journal()
         st = self.sb.helper("status").stdout
         self.assertIn("cannot read its restore journal (Permission denied)", st)
@@ -3837,7 +3837,7 @@ class InstallerCases:
         app's reason, and restores nothing (no copy is never taken for "part-restored")."""
         self.installed()
         self.ok(self.sb.helper("backup"))
-        name = "accession-backup-20260101T000000Z-0000abc1.zip"
+        name = "slipcase-backup-20260101T000000Z-0000abc1.zip"
         self.sb.set("backup_refuses")
         err = self.fails(self.sb.helper("restore", name, "--yes"))
         self.assertFalse(self.restores())
@@ -3854,7 +3854,7 @@ class InstallerCases:
         # The app's line for the folder it kept, its delete command pinned to this install.
         self.assertIn("/data/.restore-kept-byhand holds the catalog as it was before the restore of /backups/", out)
         self.assertIn("delete it from the compose directory: docker compose -p ", out)
-        self.assertIn("--entrypoint sh accession -c 'cd /data && rm -rf .restore-kept-byhand'", out)
+        self.assertIn("--entrypoint sh slipcase -c 'cd /data && rm -rf .restore-kept-byhand'", out)
         # status lists it too, until it is deleted.
         st = self.ok(self.sb.helper("status"))
         self.assertIn("Kept aside:", st)
@@ -3883,17 +3883,17 @@ class InstallerCases:
         self.assertIn("not a sign that a restore was cut off", err)
         # The app's own words (contract 6), its compose command pinned to this install; the
         # helper's own chown for this install (then its status) is read first.
-        self.assertIn("check again with `docker compose -p accession --project-directory ", err)
-        self.assertIn("run --rm --no-deps accession accession-admin restore --status`", err)
+        self.assertIn("check again with `docker compose -p slipcase --project-directory ", err)
+        self.assertIn("run --rm --no-deps slipcase slipcase-admin restore --status`", err)
         self.assertNotIn("`docker compose run", err)
-        self.assertLess(err.index("sudo chown -R 1000:1000 ~/accession/data, then: ~/accession/accession status"), err.index("The app says:"))
+        self.assertLess(err.index("sudo chown -R 1000:1000 ~/slipcase/data, then: ~/slipcase/slipcase status"), err.index("The app says:"))
 
     def test_r8_a_server_that_finds_its_journal_unreadable_is_never_called_part_restored(self) -> None:
         self.installed()
         self.ok(self.sb.helper("stop"))
         self.sb.set("unreadable_on_up")
         err = self.fails(self.sb.helper("start"))
-        self.assertIn("Accession did not start: the app cannot read its restore journal (Permission denied)", err)
+        self.assertIn("Slipcase did not start: the app cannot read its restore journal (Permission denied)", err)
         self.assertNotIn("part-restored", err)
         self.assertNotIn("restore NAME", err)
 
@@ -3902,9 +3902,9 @@ class InstallerCases:
         the journal now readable and none: the catalog is whole, so --finish makes the copy
         before the restore runs."""
         self.rollback_killed_at("restore")
-        rec = (self.sb.dir / "accession.record").read_text()
+        rec = (self.sb.dir / "slipcase.record").read_text()
         rec = "\n".join(l for l in rec.splitlines() if not l.startswith("op_safety=")) + "\nop_safety=-\n"
-        (self.sb.dir / "accession.record").write_text(rec)
+        (self.sb.dir / "slipcase.record").write_text(rec)
         self.sb.set("journal", "none||")
         before = len(self.sb.calls())
         out = self.ok(self.sb.helper("rollback", "--finish"))
@@ -3918,9 +3918,9 @@ class InstallerCases:
 
     def test_r8_no_safety_copy_stays_when_the_journal_still_says_started(self) -> None:
         self.rollback_killed_at("restore")
-        rec = (self.sb.dir / "accession.record").read_text()
+        rec = (self.sb.dir / "slipcase.record").read_text()
         rec = "\n".join(l for l in rec.splitlines() if not l.startswith("op_safety=")) + "\nop_safety=-\n"
-        (self.sb.dir / "accession.record").write_text(rec)
+        (self.sb.dir / "slipcase.record").write_text(rec)
         self.sb.set("journal", "started|byhand|/backups/other.zip")
         before = len(self.sb.calls())
         self.sb.helper("rollback", "--finish")
@@ -3942,7 +3942,7 @@ class InstallerCases:
                 self.assertNotIn("op", self.record())
                 self.assertFalse([c for c in self.sb.calls()[before:] if "backup --keep" in c])
         # The way out it names works.
-        self.ok(self.sb.helper("restore", "accession-backup-20260101T000000Z-0000abc1.zip", "--yes"))
+        self.ok(self.sb.helper("restore", "slipcase-backup-20260101T000000Z-0000abc1.zip", "--yes"))
         self.ok(self.sb.helper("update"))
 
     def test_r8_a_refused_backup_shows_the_apps_reason_not_its_json(self) -> None:
@@ -3974,9 +3974,9 @@ class InstallerCases:
                 self.assertEqual(self.volumes(), [])
                 self.assertEqual((self.sb.state / "networks").read_text(), nets)
                 self.assertNotIn("part-restored", res.stdout + res.stderr)
-        self.assertIn("accession_accession-data is missing", self.sb.helper("status").stdout)
-        self.assertIn("accession_accession-data is missing", self.fails(self.sb.helper("backup")))
-        self.assertIn("accession_accession-data is missing", self.fails(self.sb.helper("start")))
+        self.assertIn("slipcase_slipcase-data is missing", self.sb.helper("status").stdout)
+        self.assertIn("slipcase_slipcase-data is missing", self.fails(self.sb.helper("backup")))
+        self.assertIn("slipcase_slipcase-data is missing", self.fails(self.sb.helper("start")))
         self.assertEqual(self.volumes(), [])
 
     def test_r8_asking_never_downloads_an_image_or_makes_a_network(self) -> None:
@@ -3996,7 +3996,7 @@ class InstallerCases:
     def leftover(self, prefix: str, state: str = "created", cid: str = "cleft") -> None:
         path = self.sb.state / "containers"
         have = path.read_text() if path.exists() else ""
-        self.sb.set("containers", have + f"{prefix}_accession|accession|{self.sb.dir}|{IMAGE}|{state}|{cid}\n")
+        self.sb.set("containers", have + f"{prefix}_slipcase|slipcase|{self.sb.dir}|{IMAGE}|{state}|{cid}\n")
 
     def test_r8_a_leftover_is_proven_by_the_recorded_containers_id(self) -> None:
         self.installed()
@@ -4054,7 +4054,7 @@ class InstallerCases:
         self.rollback_killed_at("stop")
         doc = self.sb.helper("doctor").stdout
         self.assertIn("App checks", doc)
-        self.assertNotIn("accession start)", doc)
+        self.assertNotIn("slipcase start)", doc)
         self.sb.set("journal", "started|someone-else|/backups/x.zip")
         st = self.sb.helper("status").stdout
         self.assertIn("rollback --finish", st)
@@ -4064,13 +4064,13 @@ class InstallerCases:
         self.installed()
         shutil.rmtree(self.sb.dir / "backups")
         err = self.fails(self.sb.helper("backup"))
-        self.assertIn("accession restart", err)
+        self.assertIn("slipcase restart", err)
         (self.sb.dir / "backups").mkdir()
         self.sb.set("backups_replaced")
         err = self.fails(self.sb.helper("backup"))
-        self.assertIn("not ~/accession/backups/ any more", err)
+        self.assertIn("not ~/slipcase/backups/ any more", err)
         self.assertEqual(self.backups_made(), 0)
-        self.assertIn("/backups is not ~/accession/backups/ any more", self.sb.helper("doctor").stdout)
+        self.assertIn("/backups is not ~/slipcase/backups/ any more", self.sb.helper("doctor").stdout)
         self.assertEqual(list((self.sb.dir / "backups").iterdir()), [])
         (self.sb.state / "backups_replaced").unlink()
         self.ok(self.sb.helper("backup"))
@@ -4081,7 +4081,7 @@ class InstallerCases:
         other.mkdir()
         (other / "notes.txt").write_text("mine\n")
         err = self.fails(self.sb.run("--yes", "--dir", str(other)))
-        self.assertNotIn("--dir ~/accession", err)
+        self.assertNotIn("--dir ~/slipcase", err)
         self.assertIn("--dir ~/other-2", err)
 
     def test_r8_a_directory_left_with_only_its_backups_takes_an_install_and_keeps_them(self) -> None:
@@ -4090,10 +4090,10 @@ class InstallerCases:
         self.ok(self.sb.helper("uninstall", "--delete-data", tty=f"uninstall\n{self.sb.dir}\n"))
         self.sb.dir.mkdir(exist_ok=True)
         (self.sb.dir / "backups").mkdir(exist_ok=True)
-        kept = self.sb.dir / "backups" / "accession-backup-20260101T000000Z-0000abc1.zip"
+        kept = self.sb.dir / "backups" / "slipcase-backup-20260101T000000Z-0000abc1.zip"
         kept.write_text("zip")
         out = self.ok(self.sb.run("--yes"))
-        self.assertIn("Keeping ~/accession/backups/", out)
+        self.assertIn("Keeping ~/slipcase/backups/", out)
         self.assertNotIn("backups", self.record().get("dir", []))
         self.ok(self.sb.helper("uninstall", "--delete-data", tty=f"uninstall\n{self.sb.dir}\n"))
         self.assertTrue(kept.exists())
@@ -4103,7 +4103,7 @@ class InstallerCases:
         err = self.fails(self.sb.helper("uninstall", "--delete-data"))
         self.assertIn("uninstall --delete-data", err)
         err = self.fails(self.sb.helper("uninstall", "--delete-data", tty="no\n"))
-        self.assertIn("To uninstall after all: ~/accession/accession uninstall --delete-data", err)
+        self.assertIn("To uninstall after all: ~/slipcase/slipcase uninstall --delete-data", err)
         self.assertNotIn("To fix it", err)
 
     def test_r8_the_installer_file_does_not_run_the_helpers_commands(self) -> None:
@@ -4116,23 +4116,23 @@ class InstallerCases:
     def test_r8_env_values_quoted_as_compose_reads_them(self) -> None:
         self.installed()
         env = self.sb.dir / ".env"
-        text = env.read_text().replace("ACCESSION_HTTP_PORT=8080", 'ACCESSION_HTTP_PORT="8080"')
+        text = env.read_text().replace("SLIPCASE_HTTP_PORT=8080", 'SLIPCASE_HTTP_PORT="8080"')
         env.write_text(text.replace("\n", "\r\n"))
         st = self.ok(self.sb.helper("status"))
         self.assertIn("Ready:               yes", st)
         self.assertNotIn('"8080"', st)
-        env.write_text(env.read_text().replace("COMPOSE_PROJECT_NAME=accession", "export COMPOSE_PROJECT_NAME=other"))
+        env.write_text(env.read_text().replace("COMPOSE_PROJECT_NAME=slipcase", "export COMPOSE_PROJECT_NAME=other"))
         err = self.fails(self.sb.helper("restart"))
         fix = [ln.split("To fix it, run:  ")[1] for ln in err.splitlines() if "To fix it, run:" in ln][0]
         subprocess.run(["sh", "-c", fix.replace("~/", str(self.sb.home) + "/")], check=True)
-        self.assertIn("export COMPOSE_PROJECT_NAME=accession", env.read_text())
+        self.assertIn("export COMPOSE_PROJECT_NAME=slipcase", env.read_text())
 
     def test_r8_a_line_break_in_the_apps_answer_never_reaches_the_record(self) -> None:
         self.claimed_install_at("1.0.0-rc.0")
         self.sb.set("backup_dest", "/srv/b\\nop_step=swap")
         self.ok(self.sb.helper("update"))
         kept = self.record()["kept"]
-        self.assertTrue([k for k in kept if "|/srv/b op_step=swap/accession-backup-" in k], kept)
+        self.assertTrue([k for k in kept if "|/srv/b op_step=swap/slipcase-backup-" in k], kept)
         self.assertNotIn("op_step", self.record())
 
     def test_r8_a_kept_name_with_a_bar_is_never_recorded(self) -> None:
@@ -4148,14 +4148,14 @@ class InstallerCases:
         self.sb.set("backup_dest", "/srv/my backups")
         self.ok(self.sb.helper("update"))
         st = self.sb.helper("status").stdout
-        self.assertIn("exec accession rm -- '/srv/my backups/accession-backup-", st)
+        self.assertIn("exec slipcase rm -- '/srv/my backups/slipcase-backup-", st)
 
     def test_r8_a_safety_copy_whose_answer_cannot_be_read_is_found_by_its_token(self) -> None:
         self.updated()
         self.sb.set("backup_answer_garbled")
         self.ok(self.sb.helper("rollback", "--yes"))
         r = self.record()
-        self.assertEqual(r["return_backup"], ["accession-backup-20260102T000000Z-0000abc2-kept-pre-rollback.zip"])
+        self.assertEqual(r["return_backup"], ["slipcase-backup-20260102T000000Z-0000abc2-kept-pre-rollback.zip"])
 
     def test_r8_delete_data_keeps_bsd_rm_on_one_file_system(self) -> None:
         self.ok(self.sb.run("--yes"))
@@ -4194,10 +4194,10 @@ class InstallerCases:
         nas = self.sb.dir.parent / "nas"
         nas.mkdir()
         (self.sb.dir / "compose.override.yaml").write_text(
-            f"services:\n  accession:\n    volumes:\n      - {nas}:/backups\n")
+            f"services:\n  slipcase:\n    volumes:\n      - {nas}:/backups\n")
         self.sb.set("backups_replaced")  # a probe of backups/ would not be seen
         out = self.ok(self.sb.helper("backup"))
-        self.assertIn("Backup saved: ~/nas/accession-backup-", out)
+        self.assertIn("Backup saved: ~/nas/slipcase-backup-", out)
         self.assertIn("Copy ~/nas to another disk", out)
         self.assertFalse((self.sb.state / "probes").exists())
         doc = self.sb.helper("doctor").stdout
@@ -4223,12 +4223,12 @@ class InstallerCases:
         """A volume made with `docker volume create` (no Compose label), installed with
         --use-existing-data."""
         self.desktop()
-        self.sb.set("volumes", "accession_accession-data|\n")
+        self.sb.set("volumes", "slipcase_slipcase-data|\n")
         self.ok(self.sb.run("--yes", "--use-existing-data"))
 
     def test_r9_an_adopted_volume_without_a_label_is_this_installs(self) -> None:
         self.adopted()
-        self.assertEqual(self.record()["catalog_adopted"], ["accession_accession-data"])
+        self.assertEqual(self.record()["catalog_adopted"], ["slipcase_slipcase-data"])
         for cmd in (("status",), ("doctor",), ("backup",), ("hosts", "list"), ("agent", "list"), ("setup-link",),
                     ("restart",), ("stop",), ("start",), ("update",)):
             with self.subTest(cmd=" ".join(cmd)):
@@ -4245,7 +4245,7 @@ class InstallerCases:
         self.ok(self.sb.helper("stop"))
         # The same name, no label, not adopted (and the record names none).
         vols = (self.sb.state / "volumes").read_text().splitlines()
-        self.sb.set("volumes", "\n".join(l.split("|")[0] + "|" if l.startswith("accession_accession-data") else l for l in vols) + "\n")
+        self.sb.set("volumes", "\n".join(l.split("|")[0] + "|" if l.startswith("slipcase_slipcase-data") else l for l in vols) + "\n")
         err = self.fails(self.sb.helper("start"))
         self.assertIn("not this install's", err)
         self.assertIn("not this install's", self.sb.helper("status").stdout)
@@ -4263,14 +4263,14 @@ class InstallerCases:
         calls = self.sb.calls()
         self.sb.set("containers", "")
         nets = self.sb.state / "networks"
-        nets.write_text("".join(l + "\n" for l in nets.read_text().splitlines() if not l.startswith("accession_default")))
+        nets.write_text("".join(l + "\n" for l in nets.read_text().splitlines() if not l.startswith("slipcase_default")))
         del calls
 
     def test_r9_after_compose_down_the_reading_commands_say_so_plainly(self) -> None:
         self.installed()
         self.compose_down()
         st = self.sb.helper("status").stdout
-        self.assertIn("Restore journal:     not asked: the network accession_default is missing", st)
+        self.assertIn("Restore journal:     not asked: the network slipcase_default is missing", st)
         self.assertIn("Start it with:", st)
         self.assertNotIn("cannot tell", st)
         doc = self.sb.helper("doctor").stdout
@@ -4308,12 +4308,12 @@ class InstallerCases:
         self.sb.set("journal", "started||")
         self.sb.set("journal_damaged_previous")
         st = self.sb.helper("status").stdout
-        self.assertIn("restore a backup: `docker compose -p accession --project-directory", st)
-        self.assertIn("run --rm accession accession-admin restore /backups/NAME --force`", st)
+        self.assertIn("restore a backup: `docker compose -p slipcase --project-directory", st)
+        self.assertIn("run --rm slipcase slipcase-admin restore /backups/NAME --force`", st)
         err = self.fails(self.sb.helper("start"))
         self.assertIn("the way on is the app's own advice", err)
         self.assertNotIn("nothing that changes the install goes on", err)
-        self.assertIn("accession-admin restore /backups/NAME --force", err)
+        self.assertIn("slipcase-admin restore /backups/NAME --force", err)
 
     def test_r9_a_resumed_restore_always_passes_its_own_archive(self) -> None:
         """Contract 5 refuses the same --op with another archive (op_mismatch) while started:
@@ -4325,12 +4325,12 @@ class InstallerCases:
     def test_r9_a_directory_of_backups_a_container_writes_into_is_refused(self) -> None:
         self.sb.dir.mkdir(parents=True)
         (self.sb.dir / "backups").mkdir()
-        (self.sb.dir / "backups" / "accession-backup-20260101T000000Z-0000abc1.zip").write_bytes(b"x")
+        (self.sb.dir / "backups" / "slipcase-backup-20260101T000000Z-0000abc1.zip").write_bytes(b"x")
         self.sb.set("containers", f"other-app|other|/elsewhere|{IMAGE}|running|oid|bind::/elsewhere/data;bind::{self.sb.dir}/backups;|\n")
         err = self.fails(self.sb.run("--yes"))
         self.assertIn("is where the container other-app writes", err)
         self.assertNotIn("docker rm", err)
-        self.assertFalse((self.sb.dir / "accession.record").exists())
+        self.assertFalse((self.sb.dir / "slipcase.record").exists())
         # Stopped: removing it is enough.
         self.sb.set("containers", f"other-app|other|/elsewhere|{IMAGE}|exited|oid|bind::/elsewhere/data;bind::{self.sb.dir}/backups;|\n")
         self.assertIn("docker rm other-app is enough", self.fails(self.sb.run("--yes")))
@@ -4370,12 +4370,12 @@ class InstallerCases:
     def test_r9_a_line_break_never_reaches_a_file_and_says_so(self) -> None:
         self.installed()
         name = self.r9_backup_name()
-        rec = (self.sb.dir / "accession.record").read_text()
+        rec = (self.sb.dir / "slipcase.record").read_text()
         self.sb.set("kept_name_extra", "\r")
         err = self.fails(self.sb.helper("restore", name, "--yes"))
         self.assertIn("holds a line break", err)
         self.assertNotIn("a full disk", err)
-        self.assertEqual("\r" in (self.sb.dir / "accession.record").read_text(), False)
+        self.assertEqual("\r" in (self.sb.dir / "slipcase.record").read_text(), False)
         del rec
 
     def test_r9_the_suggested_sed_renames_only_the_project_line(self) -> None:
@@ -4388,16 +4388,16 @@ class InstallerCases:
         text = env.read_text()
         self.assertIn("X_COMPOSE_PROJECT_NAME=keep", text)
         self.assertIn("# COMPOSE_PROJECT_NAME=comment", text)
-        self.assertIn("export COMPOSE_PROJECT_NAME=accession", text)
+        self.assertIn("export COMPOSE_PROJECT_NAME=slipcase", text)
 
     def test_r9_no_safety_copy_after_this_operations_own_restore(self) -> None:
         """op_safety=- and the journal says this operation's own restore completed: the catalog
         is the restored one, so no copy is made of it."""
         self.rollback_killed_at("restore")
-        rec = (self.sb.dir / "accession.record").read_text()
+        rec = (self.sb.dir / "slipcase.record").read_text()
         tok = [l.split("=", 1)[1] for l in rec.splitlines() if l.startswith("op_token=")][0]
         rec = "\n".join(l for l in rec.splitlines() if not l.startswith("op_safety=")) + "\nop_safety=-\n"
-        (self.sb.dir / "accession.record").write_text(rec)
+        (self.sb.dir / "slipcase.record").write_text(rec)
         self.sb.set("journal", f"completed|{tok}|/backups/x.zip")
         before = len(self.sb.calls())
         self.sb.helper("rollback", "--finish")
@@ -4415,7 +4415,7 @@ class InstallerCases:
                 self.ok(self.sb.helper("stop"))
                 if case == "label":
                     vols = (self.sb.state / "volumes").read_text().splitlines()
-                    self.sb.set("volumes", "\n".join(l.split("|")[0] + "|someone" if l.startswith("accession_accession-data") else l for l in vols) + "\n")
+                    self.sb.set("volumes", "\n".join(l.split("|")[0] + "|someone" if l.startswith("slipcase_slipcase-data") else l for l in vols) + "\n")
                 elif case == "backups":
                     (self.sb.dir / "backups").rename(self.sb.dir.parent / "b-moved")
                 elif case == "data":
@@ -4473,10 +4473,10 @@ class InstallerCases:
         self.assertIn("ok    data/ and what is in it are owned by 1000:1000", self.sb.helper("doctor").stdout)
         self.sb.set("locks_owner", "4242 4242")
         doc = self.sb.helper("doctor").stdout
-        self.assertIn("data/locks is owned by 4242:4242 but the app runs as 1000:1000: sudo chown -R 1000:1000 ~/accession/data", doc)
+        self.assertIn("data/locks is owned by 4242:4242 but the app runs as 1000:1000: sudo chown -R 1000:1000 ~/slipcase/data", doc)
         self.assertNotIn("ok    data/", doc)
         self.unreadable_journal()
-        fix = "sudo chown -R 1000:1000 ~/accession/data, then: ~/accession/accession status"
+        fix = "sudo chown -R 1000:1000 ~/slipcase/data, then: ~/slipcase/slipcase status"
         err = self.fails(self.sb.helper("start"))
         self.assertIn(fix, err)
         self.assertLess(err.index(fix), err.index("The app says:"))
@@ -4490,8 +4490,8 @@ class InstallerCases:
         self.ok(self.sb.run("--yes"))
         img = (self.sb.dir / "compose.yaml").read_text().split("image:")[1].split()[0]
         self.unreadable_journal()
-        fix = (f"docker run --rm --user 0 --entrypoint chown -v accession_accession-data:/w {img} -R 1000:1000 /w, "
-               "then: ~/accession/accession status")
+        fix = (f"docker run --rm --user 0 --entrypoint chown -v slipcase_slipcase-data:/w {img} -R 1000:1000 /w, "
+               "then: ~/slipcase/slipcase status")
         self.assertIn(fix, self.fails(self.sb.helper("start")))
         self.assertNotIn("doctor says more", self.fails(self.sb.helper("start")))
         # Kind "damaged": no chown is offered.
@@ -4513,13 +4513,13 @@ class InstallerCases:
                     name = [k.split("|")[0] for k in self.record()["kept"] if "pre-rollback" in k][0]
                     self.kill_at("up")
                     self.fails(self.sb.helper("restore", name, "--yes"))
-                    shutil.rmtree(self.sb.dir / ".accession.lock", ignore_errors=True)
+                    shutil.rmtree(self.sb.dir / ".slipcase.lock", ignore_errors=True)
                     self.assertIn(name, self.record()["op_archive"][0])
                 else:
                     self.claimed_install_at("1.0.0-rc.0")
                     self.kill_at("up")
                     self.fails(self.sb.helper("update"))
-                    shutil.rmtree(self.sb.dir / ".accession.lock", ignore_errors=True)
+                    shutil.rmtree(self.sb.dir / ".slipcase.lock", ignore_errors=True)
                 r = self.record()
                 kept = {k.split("|")[0] for k in r.get("kept", [])}
                 needed = {r.get(k, [""])[0] for k in ("op_archive", "op_safety", "op_backup")} & kept
@@ -4553,7 +4553,7 @@ class InstallerCases:
         self.claimed_install_at("1.0.0-rc.0")
         self.sb.set("up_interrupted")
         err = self.fails(self.sb.helper("update"))
-        self.assertNotIn("could not start Accession", err)
+        self.assertNotIn("could not start Slipcase", err)
         self.assertIn("the update was interrupted", err)
         self.assertIn("update --finish continues it", err)
 
@@ -4566,12 +4566,12 @@ class InstallerCases:
         img = (self.sb.dir / "compose.yaml").read_text().split("image:")[1].split()[0]
         self.sb.set("image_missing", img + "\n")
         self.sb.set("no_registry")
-        newer = self.sb.tmp / "accession-1.0.1-amd64"
+        newer = self.sb.tmp / "slipcase-1.0.1-amd64"
         shutil.copytree(bundle, newer)
         (newer / "compose.yaml").write_text((newer / "compose.yaml").read_text().replace(VERSION, "1.0.1"))
         names = ["image.tar.gz", "compose.yaml", ".env.example", "install.sh"]
         (newer / "SHA256SUMS").write_text("".join(f"{sha256(newer / n)}  {n}\n" for n in names))
-        rec = (self.sb.dir / "accession.record").read_text()
+        rec = (self.sb.dir / "slipcase.record").read_text()
         before = len(self.sb.calls())
         err = self.fails(self.sb.helper("update", "--bundle", str(newer)))
         self.assertIn(f"needs the image of {VERSION}", err)
@@ -4580,7 +4580,7 @@ class InstallerCases:
         self.assertNotIn("pull", err)
         after = self.sb.calls()[before:]
         self.assertFalse([c for c in after if " up" in c or " run " in c or "pull" in c or c.startswith("docker load")], after)
-        self.assertEqual((self.sb.dir / "accession.record").read_text(), rec)
+        self.assertEqual((self.sb.dir / "slipcase.record").read_text(), rec)
         self.assertIn(VERSION, (self.sb.dir / "compose.yaml").read_text())
         self.ok(self.sb.helper("update", "--bundle", str(newer), "--no-backup"))
         self.assertIn("1.0.1", (self.sb.dir / "compose.yaml").read_text())
@@ -4594,7 +4594,7 @@ class InstallerCases:
         img = (self.sb.dir / "compose.yaml").read_text().split("image:")[1].split()[0]
         self.sb.set("image_missing", img + "\n")
         self.sb.set("no_registry")
-        newer = self.sb.tmp / "accession-1.0.1-amd64"
+        newer = self.sb.tmp / "slipcase-1.0.1-amd64"
         shutil.copytree(bundle, newer)
         (newer / "compose.yaml").write_text((newer / "compose.yaml").read_text().replace(VERSION, "1.0.1"))
         names = ["image.tar.gz", "compose.yaml", ".env.example", "install.sh"]
@@ -4607,16 +4607,16 @@ class InstallerCases:
         """`--verify-only --json` says schema_known false: refused while the app still runs."""
         self.updated()
         self.ok(self.sb.helper("backup"))
-        name = "accession-backup-20260102T000000Z-0000abc2.zip"
+        name = "slipcase-backup-20260102T000000Z-0000abc2.zip"
         self.sb.set("schema_newer")
         err = self.fails(self.sb.helper("restore", name, "--yes"))
-        self.assertIn("written by a newer Accession", err)
+        self.assertIn("written by a newer Slipcase", err)
         self.assertFalse([c for c in self.sb.calls() if c.startswith("docker stop")])
         self.assertNotIn("op", self.record())
 
     def test_r6_the_record_pins_the_engine_at_install(self) -> None:
         self.installed()
-        rec = self.sb.dir / "accession.record"
+        rec = self.sb.dir / "slipcase.record"
         self.assertIn("engine=ENGINE-0001\n", rec.read_text())
         rec.write_text("".join(ln for ln in rec.read_text().splitlines(True) if not ln.startswith("engine=")))
         err = self.fails(self.sb.helper("restart"))
@@ -4634,28 +4634,28 @@ class InstallerCases:
 
     def test_r6_a_moved_install_waits_for_docker_to_answer(self) -> None:
         self.installed()
-        new = self.sb.dir.parent / "accession-moved"
+        new = self.sb.dir.parent / "slipcase-moved"
         self.sb.dir.rename(new)
         self.sb.dir = new
-        rec = (new / "accession.record").read_text()
+        rec = (new / "slipcase.record").read_text()
         self.sb.set("ps_fails")
         err = self.fails(self.sb.helper("restart"))
         self.assertIn("could not list Docker's containers", err)
-        self.assertEqual((new / "accession.record").read_text(), rec)
+        self.assertEqual((new / "slipcase.record").read_text(), rec)
 
     def test_r6_a_pre_release_install_is_refused_with_the_move(self) -> None:
         d = self.sb.dir
         d.mkdir(parents=True)
-        shutil.copy(ROOT / "install.sh", d / "accession")
+        shutil.copy(ROOT / "install.sh", d / "slipcase")
         shutil.copy(ROOT / "compose.yaml", d / "compose.yaml")
-        (d / ".env").write_text("COMPOSE_PROJECT_NAME=accession\nPUID=1000\nPGID=1000\nACCESSION_HTTP_PORT=8080\n")
+        (d / ".env").write_text("COMPOSE_PROJECT_NAME=slipcase\nPUID=1000\nPGID=1000\nSLIPCASE_HTTP_PORT=8080\n")
         calls = len(self.sb.calls())
         for res in (self.sb.run("--yes"), self.sb.helper("status"), self.sb.helper("start")):
             err = self.fails(res)
             self.assertIn("pre-release installer", err)
             self.assertIn("or this install's record is missing", err)
             self.assertIn("step 0a", err)
-        self.assertFalse((d / "accession.record").exists())
+        self.assertFalse((d / "slipcase.record").exists())
         self.assertFalse([c for c in self.sb.calls()[calls:] if c.startswith(("docker ps", "docker inspect", "docker volume", "docker compose -p"))])
 
     # ======================================================= round 6: point fixes (P1-P3)
@@ -4665,44 +4665,44 @@ class InstallerCases:
         record said catalog_made=1, and the clean-up of the failed install deleted a catalog
         that was there before. Asked again, Docker says it is there: the usual refusal."""
         self.desktop()
-        self.sb.set("volumes", "accession_accession-data|accession\n")
+        self.sb.set("volumes", "slipcase_slipcase-data|slipcase\n")
         self.sb.set("volume_hiccups", "1")
         self.sb.set("up_fails")
         err = self.fails(self.sb.run("--yes"))
-        self.assertEqual(self.volumes(), ["accession_accession-data"])
-        self.assertIn("a Docker volume named accession_accession-data already exists", err)
+        self.assertEqual(self.volumes(), ["slipcase_slipcase-data"])
+        self.assertIn("a Docker volume named slipcase_slipcase-data already exists", err)
         self.assertFalse(self.sb.calls_of("docker compose up"))
 
     def test_r6_docker_that_never_answers_about_the_volume_stops_the_install(self) -> None:
         self.desktop()
-        self.sb.set("volumes", "accession_accession-data|accession\n")
+        self.sb.set("volumes", "slipcase_slipcase-data|slipcase\n")
         self.sb.set("volume_hiccups", "50")
         self.sb.set("up_fails")
         err = self.fails(self.sb.run("--yes"))
-        self.assertEqual(self.volumes(), ["accession_accession-data"])
+        self.assertEqual(self.volumes(), ["slipcase_slipcase-data"])
         self.assertIn("Docker did not answer", err)
         self.assertFalse(self.sb.calls_of("docker compose up"))
 
     def test_r6_a_network_docker_was_silent_about_is_never_removed(self) -> None:
-        self.sb.set("networks", "accession_default|accession\n")  # left by an earlier install
+        self.sb.set("networks", "slipcase_default|slipcase\n")  # left by an earlier install
         self.sb.set("network_hiccups", "1")
         self.sb.set("up_fails")
         self.fails(self.sb.run("--yes"))
-        self.assertIn("accession_default|accession", (self.sb.state / "networks").read_text())
+        self.assertIn("slipcase_default|slipcase", (self.sb.state / "networks").read_text())
 
     def test_r6_only_what_was_made_after_the_run_began_is_removed(self) -> None:
         """P1: removal needs both answers: Docker said "absent" before, and what is there now was
         created after the run began (an absent answer that was wrong leaves it)."""
         self.desktop()
-        self.sb.set("volumes", "accession_accession-data|accession\n")
-        self.sb.set("networks", "accession_default|accession\n")
+        self.sb.set("volumes", "slipcase_slipcase-data|slipcase\n")
+        self.sb.set("networks", "slipcase_default|slipcase\n")
         self.sb.set("volume_lies", "1")
         self.sb.set("network_lies", "1")
         self.sb.set("up_fails")
         err = self.fails(self.sb.run("--yes"))
-        self.assertEqual(self.volumes(), ["accession_accession-data"])
-        self.assertIn("accession_default|accession", (self.sb.state / "networks").read_text())
-        self.assertIn("kept the Docker volume accession_accession-data", err)
+        self.assertEqual(self.volumes(), ["slipcase_slipcase-data"])
+        self.assertIn("slipcase_default|slipcase", (self.sb.state / "networks").read_text())
+        self.assertIn("kept the Docker volume slipcase_slipcase-data", err)
 
     def failing_writes(self) -> None:
         """grep that cannot read (status 2, nothing out) and awk whose output comes out short."""
@@ -4710,7 +4710,7 @@ class InstallerCases:
         for tool in ("grep", "awk"):
             (self.sb.bin / tool).unlink()
         self.sb._stub("grep", "#!/bin/sh\n"
-                      'if [ -f "$STUB_STATE/write_fails" ]; then for a in "$@"; do case "$a" in */accession.record | */.env) [ "$1" = -v ] || [ "$1" = -vxF ] && { echo "grep: read error" >&2; exit 2; } ;; esac; done; fi\n'
+                      'if [ -f "$STUB_STATE/write_fails" ]; then for a in "$@"; do case "$a" in */slipcase.record | */.env) [ "$1" = -v ] || [ "$1" = -vxF ] && { echo "grep: read error" >&2; exit 2; } ;; esac; done; fi\n'
                       f'exec {q(shutil.which("grep", path=REAL_PATH) or "/usr/bin/grep")} "$@"\n')
         self.sb._stub("awk", "#!/bin/sh\n"
                       f'{q(shutil.which("awk", path=REAL_PATH) or "/usr/bin/awk")} "$@" || exit $?\n'
@@ -4719,19 +4719,19 @@ class InstallerCases:
     def test_r6_a_write_that_fails_leaves_the_record_and_env_as_they_were(self) -> None:
         """P2-a: `grep -v ... || true` took a failed read for an empty file, and the record or
         .env was replaced by what little followed."""
-        for target in (".env", "accession.record"):
+        for target in (".env", "slipcase.record"):
             with self.subTest(target=target):
                 self.tearDown()
                 self.setUp()
                 self.installed()
-                rec = (self.sb.dir / "accession.record").read_text()
+                rec = (self.sb.dir / "slipcase.record").read_text()
                 env = (self.sb.dir / ".env").read_text()
                 self.failing_writes()
                 self.sb.set("write_fails")
                 # `https off` writes the record; the installer run again writes .env first.
-                err = self.fails(self.sb.helper("https", "off") if target == "accession.record" else self.sb.run("--yes"))
+                err = self.fails(self.sb.helper("https", "off") if target == "slipcase.record" else self.sb.run("--yes"))
                 self.assertIn("could not write", err)
-                self.assertEqual((self.sb.dir / "accession.record").read_text(), rec)
+                self.assertEqual((self.sb.dir / "slipcase.record").read_text(), rec)
                 self.assertEqual((self.sb.dir / ".env").read_text(), env)
                 self.assertFalse(list(self.sb.dir.glob("*.tmp.*")) + list(self.sb.dir.glob(".env.tmp.*")))
 
@@ -4739,7 +4739,7 @@ class InstallerCases:
         """P2-b: the clean-up of state=installing ran before the engine, place and conflict checks."""
         self.kill_at("up")
         self.fails(self.sb.run("--yes"))
-        shutil.rmtree(self.sb.dir / ".accession.lock", ignore_errors=True)
+        shutil.rmtree(self.sb.dir / ".slipcase.lock", ignore_errors=True)
         self.sb.set("engine_id", "ENGINE-0002")
         err = self.fails(self.sb.run("--yes"))
         self.assertIn("another Docker engine", err)
@@ -4750,10 +4750,10 @@ class InstallerCases:
         """P2-b: a kept archive no longer stops the fresh start (the advice was to delete the only
         backup); a kept= line whose file is gone is dropped."""
         self.desktop()
-        self.sb.set("volumes", "accession_accession-data|accession\n")
+        self.sb.set("volumes", "slipcase_slipcase-data|slipcase\n")
         self.kill_at("up_start")  # after the backup, at `up -d`
         self.fails(self.sb.run("--yes", "--use-existing-data"))
-        shutil.rmtree(self.sb.dir / ".accession.lock", ignore_errors=True)
+        shutil.rmtree(self.sb.dir / ".slipcase.lock", ignore_errors=True)
         first = self.PRE1
         self.assertTrue((self.sb.dir / "backups" / first).exists())
         res = self.sb.run("--yes", "--use-existing-data")
@@ -4766,10 +4766,10 @@ class InstallerCases:
         self.tearDown()
         self.setUp()
         self.desktop()
-        self.sb.set("volumes", "accession_accession-data|accession\n")
+        self.sb.set("volumes", "slipcase_slipcase-data|slipcase\n")
         self.kill_at("up_start")
         self.fails(self.sb.run("--yes", "--use-existing-data"))
-        shutil.rmtree(self.sb.dir / ".accession.lock", ignore_errors=True)
+        shutil.rmtree(self.sb.dir / ".slipcase.lock", ignore_errors=True)
         (self.sb.dir / "backups" / first).unlink()
         self.ok(self.sb.run("--yes", "--use-existing-data"))
         self.assertNotIn(first, " ".join(self.record()["kept"]))
@@ -4778,7 +4778,7 @@ class InstallerCases:
         """P2-c: accept-engine recorded the place (check_home write) before the typed acceptance."""
         self.installed()
         self.sb.set("engine_id", "ENGINE-0002")
-        rec = self.sb.dir / "accession.record"
+        rec = self.sb.dir / "slipcase.record"
         rec.write_text("".join(ln for ln in rec.read_text().splitlines(True) if not ln.startswith("home=")))
         before = rec.read_text()
         self.assertIn("did not match", self.fails(self.sb.helper("accept-engine", tty="no\n")))
@@ -4813,15 +4813,15 @@ class InstallerCases:
         self.sb.set("busy_ports", "8080")
         err = self.fails(self.sb.helper("update"))
         self.assertIn("port 8080 is in use by another program", err)
-        self.assertEqual(self.sb.dotenv()["ACCESSION_HTTP_PORT"], "8080")
+        self.assertEqual(self.sb.dotenv()["SLIPCASE_HTTP_PORT"], "8080")
         self.assertEqual((self.sb.dir / "compose.yaml").read_text(), before)
         self.assertNotIn("op", self.record())
 
     def test_r6_restore_writes_nothing_before_the_confirmation(self) -> None:
         self.updated()
-        loose = "accession-backup-20260105T000000Z-0000abc5.zip"
+        loose = "slipcase-backup-20260105T000000Z-0000abc5.zip"
         (self.sb.dir / "backups" / loose).write_text("x")
-        rec = self.sb.dir / "accession.record"
+        rec = self.sb.dir / "slipcase.record"
         before = rec.read_text()
         self.assertIn("did not match", self.fails(self.sb.helper("restore", loose, tty="no\n")))
         self.assertEqual(rec.read_text(), before)
@@ -4834,7 +4834,7 @@ class InstallerCases:
 
     def test_r6_finish_and_undo_act_only_on_their_own_kind_of_operation(self) -> None:
         self.rollback_killed_at("up")
-        rec = self.sb.dir / "accession.record"
+        rec = self.sb.dir / "slipcase.record"
         before = (rec.read_text(), (self.sb.dir / "compose.yaml").read_text())
         for cmd in (("update", "--finish"), ("update", "--undo"), ("restore", "--finish"), ("restore", "--undo")):
             with self.subTest(cmd=cmd):
@@ -4853,10 +4853,10 @@ class InstallerCases:
         install's admin command and says wait, never `docker rm -f`."""
         self.installed()
         d = self.sb.dir
-        self.add_container(f"accession-accession-run-0a1b|accession|{d}|{IMAGE}|running|c-run|bind::{d}/data;bind::{d}/backups;|oneoff|0")
+        self.add_container(f"slipcase-slipcase-run-0a1b|slipcase|{d}|{IMAGE}|running|c-run|bind::{d}/data;bind::{d}/backups;|oneoff|0")
         err = self.fails(self.sb.helper("restart"))
         self.assertIn("still running", err)
-        self.assertIn("accession-accession-run-0a1b", err)
+        self.assertIn("slipcase-slipcase-run-0a1b", err)
         self.assertIn("wait", err)
         self.assertNotIn("docker rm", err)
         self.assertNotIn("other containers", err)
@@ -4869,26 +4869,26 @@ class InstallerCases:
         self.installed()
         self.sb.set("containers", "")
         err = self.fails(self.sb.helper("logs"))
-        self.assertIn("accession start", err)
-        self.assertNotIn("accession status", err)
+        self.assertIn("slipcase start", err)
+        self.assertNotIn("slipcase status", err)
 
     def test_r6_backup_says_where_the_app_wrote_it(self) -> None:
         self.installed()
         self.sb.set("backup_dest", "/data/backups")
         out = self.ok(self.sb.helper("backup"))
-        self.assertIn("/data/backups/accession-backup-", out)
-        self.assertNotIn("~/accession/backups", out)
+        self.assertIn("/data/backups/slipcase-backup-", out)
+        self.assertNotIn("~/slipcase/backups", out)
 
     def test_r6_status_says_which_version_runs(self) -> None:
         self.installed()
         self.sb.set_installed_image(IMAGE.replace(VERSION, "1.0.0-rc.9"))
         st = self.ok(self.sb.helper("status"))
-        self.assertIn(f"Accession {VERSION} in ~/accession", st)
+        self.assertIn(f"Slipcase {VERSION} in ~/slipcase", st)
         self.assertIn("compose.yaml names 1.0.0-rc.9", st)
 
     def test_r6_setup_link_writes_only_after_the_full_preamble(self) -> None:
         self.installed()
-        rec = self.sb.dir / "accession.record"
+        rec = self.sb.dir / "slipcase.record"
         rec.write_text(rec.read_text() + "tailscale=on\n")
         self.sb.set("ts_mode", "running")
         self.sb.set("ts_serve", "https://box.tail1.ts.net (tailnet only)\n|-- / proxy http://127.0.0.1:8080\n\n")
@@ -4899,14 +4899,14 @@ class InstallerCases:
         self.assertFalse((self.sb.state / "hosts").exists())
 
     def test_r6_delete_data_as_root_works_with_a_colon_in_the_path(self) -> None:
-        d = self.sb.tmp / "a:b" / "accession"
+        d = self.sb.tmp / "a:b" / "slipcase"
         self.ok(self.sb.run("--yes", "--dir", str(d)))
         locked = d / "data" / "db" / "sub"
         locked.mkdir(parents=True)
         (locked / "f").write_text("x")
         locked.chmod(0o555)
         try:
-            out = self.ok(self.sb.run("uninstall", "--delete-data", tty=f"uninstall\n{d}\n", script=d / "accession"))
+            out = self.ok(self.sb.run("uninstall", "--delete-data", tty=f"uninstall\n{d}\n", script=d / "slipcase"))
         finally:
             unlock(locked)
         self.assertIn("Deleted: ", out)
@@ -4952,8 +4952,8 @@ class TestScriptShape(unittest.TestCase):
 
     def test_body_is_one_function_called_on_the_last_line(self) -> None:
         lines = [ln for ln in self.text.splitlines() if ln.strip()]
-        self.assertEqual(lines[-1], 'accession_main "$@"')
-        self.assertIn("accession_main() {", self.text)
+        self.assertEqual(lines[-1], 'slipcase_main "$@"')
+        self.assertIn("slipcase_main() {", self.text)
 
     def test_no_eval_and_https_only_downloads(self) -> None:
         code = [ln for ln in self.text.splitlines() if not ln.lstrip().startswith("#")]

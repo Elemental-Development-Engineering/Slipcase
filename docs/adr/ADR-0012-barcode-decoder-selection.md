@@ -2,7 +2,7 @@
 
 - **Status:** Accepted (provisional pending physical-device checklist V-01/V-02), 2026-11-07
 - **Decision brief:** D31
-- **Evidence:** `spikes/scanner/RESULTS.md`, `spikes/scanner/results.json`, fixtures in `tests/fixtures/media/barcodes/`
+- **Evidence:** benchmark results below, with fixtures in `tests/fixtures/media/barcodes/`
 
 ## Context
 

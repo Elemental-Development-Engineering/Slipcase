@@ -10,9 +10,9 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import text
 
-from accession.db.session import Database
-from accession.domain.clock import new_id
-from accession.security.actor import Actor, Role
+from slipcase.db.session import Database
+from slipcase.domain.clock import new_id
+from slipcase.security.actor import Actor, Role
 from tests.auth_helpers import SETTINGS
 from tests.catalog_support import HOLDINGS, fixture_agent, fixture_user
 from tests.conftest import SetActor

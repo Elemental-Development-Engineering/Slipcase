@@ -1,7 +1,7 @@
 """A restore killed with SIGKILL, with real processes (the restore journal, the contract's 77).
 
-A real ``accession-admin restore`` process is stopped at a named point
-(:func:`accession.services.portability.restore._pause_point`, replaced in the child only) and
+A real ``slipcase-admin restore`` process is stopped at a named point
+(:func:`slipcase.services.portability.restore._pause_point`, replaced in the child only) and
 killed there with SIGKILL. Before the journal says ``started`` nothing has changed and a server
 starts; after it, ``restore --status`` says ``started``, a server refuses with 77 (after the
 catalog lock: while the restore still runs it is 75), ``backup`` refuses with 76, and the same
@@ -21,9 +21,9 @@ from pathlib import Path
 
 import pytest
 
-from accession.catalog_lock import CONTENDED_PAUSE_SECONDS, EXIT_CATALOG_IN_USE
-from accession.config import Settings
-from accession.services.portability.journal import (
+from slipcase.catalog_lock import CONTENDED_PAUSE_SECONDS, EXIT_CATALOG_IN_USE
+from slipcase.config import Settings
+from slipcase.services.portability.journal import (
     EXIT_RESTORE_INCOMPLETE,
     EXIT_RESTORE_REFUSED,
     unfinished_message,
@@ -39,13 +39,13 @@ from tests.integration.test_catalog_lock_processes import archive as archive
 
 pytestmark = pytest.mark.skipif(sys.platform == "win32", reason="POSIX signals")
 
-#: Runs accession-admin with restore._pause_point replaced: at each point in RC_PAUSE_AT (comma
+#: Runs slipcase-admin with restore._pause_point replaced: at each point in RC_PAUSE_AT (comma
 #: separated) it touches RC_MARKER-<point> and waits until it is killed, or until a new signal
 #: arrives (a handled one either raises out of the wait, or, deferred or second, is seen in the
 #: restore's count of them, and the restore goes on).
 _RUNNER = """
 import os, sys, time
-from accession.services.portability import restore
+from slipcase.services.portability import restore
 def _pause(name):
     if name in os.environ["RC_PAUSE_AT"].split(","):
         seen = restore._SIGNALS.count
@@ -55,7 +55,7 @@ def _pause(name):
                 return
             time.sleep(0.05)
 restore._pause_point = _pause
-from accession.admin.cli import main
+from slipcase.admin.cli import main
 sys.exit(main(sys.argv[1:]))
 """
 
@@ -156,9 +156,9 @@ def test_a_restore_killed_after_started_is_refused_until_it_is_run_again(
     assert server.wait() == EXIT_RESTORE_INCOMPLETE
     took = time.monotonic() - began
     err = server.stderr()
-    assert err.count("\n") == 1 and err.startswith("Accession did not start: ")
+    assert err.count("\n") == 1 and err.startswith("Slipcase did not start: ")
     assert unfinished_message(target.data_dir).split(" (")[0] in err
-    for named in ("rollback --finish", "--undo", "restore NAME", "accession-admin restore"):
+    for named in ("rollback --finish", "--undo", "restore NAME", "slipcase-admin restore"):
         assert named in err
     assert "Traceback" not in server.output()
     assert took >= CONTENDED_PAUSE_SECONDS - 0.5
@@ -311,7 +311,7 @@ def test_a_second_signal_during_the_clean_up_does_not_cut_it_short(
 #: that follow them) until it is signalled.
 _EARLY = """
 import os, sys, time
-from accession.admin import entry
+from slipcase.admin import entry
 entry.install_early_handlers(sys.argv[1:])
 open(os.environ["RC_MARKER"] + "-early", "w").close()
 time.sleep(60)
@@ -371,7 +371,7 @@ def test_a_signal_before_another_command_has_loaded_exits_with_the_signals_statu
 #: The CLI stopped while it reads its settings: after the entry point, before the restore runs.
 _LOADING = """
 import os, sys, time
-from accession.admin import cli
+from slipcase.admin import cli
 real = cli.load_settings
 def slow():
     open(os.environ["RC_MARKER"] + "-early", "w").close()
@@ -417,7 +417,7 @@ def test_the_real_entry_point_signalled_while_it_starts_is_76_without_a_tracebac
     target = make_settings(tmp_path / "target")
     target.data_dir.mkdir(parents=True)
     proc = subprocess.Popen(
-        [sys.executable, "-m", "accession.admin.entry", "restore", str(archive), "--json"],
+        [sys.executable, "-m", "slipcase.admin.entry", "restore", str(archive), "--json"],
         env=_env(target),
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
@@ -441,7 +441,7 @@ def test_a_reader_that_went_away_does_not_turn_a_completed_restore_into_a_failur
     target.data_dir.mkdir(parents=True)
     argv = ["restore", str(archive), "--op", "op-pipe", *(["--json"] if json_flag else [])]
     proc = subprocess.Popen(
-        [sys.executable, "-m", "accession.admin.entry", *argv],
+        [sys.executable, "-m", "slipcase.admin.entry", *argv],
         env=_env(target),
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
@@ -478,12 +478,12 @@ def test_a_restore_killed_at_aside_gets_only_the_journals_way_out_and_no_catalog
     leftover = checks["restore_leftover"]["message"]
     for banned in ("rm -rf", "mv ", "now sees", "Keep the restored", "migrate"):
         assert banned not in doctor.stdout, banned
-    commands = doctor.stdout.split("--entrypoint sh accession -c ")[1:]  # only the copy out
+    commands = doctor.stdout.split("--entrypoint sh slipcase -c ")[1:]  # only the copy out
     commands = [c for c in commands if not c.startswith("'ls /backups'")]  # and the listing
     assert commands and all(c.startswith("'mkdir -m 700 /backups/") for c in commands)
     assert all(f" && cp -a /data/{aside.name}/. /backups/" in c for c in commands)
     assert aside.name in leftover and "Do not delete" in leftover
-    assert "accession-admin restore" in checks["restore_journal"]["message"]  # said once
+    assert "slipcase-admin restore" in checks["restore_journal"]["message"]  # said once
     assert checks["restore_journal"]["status"] == "fail"
     for command in (["migrate"], ["restore-snapshot", str(tmp_path / "x.sqlite3")]):
         refused = _admin(target, *command)

@@ -13,10 +13,10 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
-import accession.__main__ as entry
-from accession.config import Settings
-from accession.main import create_app
-from accession.storage import DataDirError, preflight_data_dir
+import slipcase.__main__ as entry
+from slipcase.config import Settings
+from slipcase.main import create_app
+from slipcase.storage import DataDirError, preflight_data_dir
 from tests.factory import make_settings
 
 not_root = pytest.mark.skipif(os.geteuid() == 0, reason="root ignores permissions")
@@ -196,10 +196,10 @@ def test_readyz_reports_storage_when_data_dir_disappears(tmp_path: Path) -> None
 def test_startup_warns_once_about_shared_filesystems(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:
-    import accession.main as main_module
+    import slipcase.main as main_module
 
     monkeypatch.setattr(main_module, "filesystem_type", lambda _path: "fakeowner")
-    caplog.set_level(logging.WARNING, logger="accession.main")
+    caplog.set_level(logging.WARNING, logger="slipcase.main")
     app = create_app(make_settings(tmp_path), web_dir=tmp_path / "web")
     with TestClient(app, base_url="http://localhost") as c:
         c.get("/readyz")
@@ -218,8 +218,8 @@ def test_doctor_warns_about_docker_desktop_bind_mounts(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    from accession.admin import cli
-    from accession.admin.commands import doctor
+    from slipcase.admin import cli
+    from slipcase.admin.commands import doctor
 
     _env(monkeypatch, settings)
     monkeypatch.setattr(doctor, "filesystem_type", lambda _path: "virtiofs")

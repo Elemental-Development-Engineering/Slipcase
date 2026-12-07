@@ -18,20 +18,20 @@ from fastapi.testclient import TestClient
 from PIL import ExifTags, Image
 from sqlalchemy import text
 
-from accession.config import Settings
-from accession.db.session import Database
-from accession.domain.clock import new_id, utc_now_iso
-from accession.images.store import ImageStore, UnsafeStorageKey
-from accession.jobs import JobState
-from accession.main import create_app
-from accession.providers import ProviderRegistry, ProviderService, install_provider_service
-from accession.providers.http import OutboundClient
-from accession.providers.mock import MOCK_COVERS_HOST, MockProvider, MockRecord, MockServer
-from accession.schemas.images import IMAGE_MAX_BYTES, IMAGE_MAX_PER_OWNER, ImageUploadFields
-from accession.security.actor import Role, StaticActorResolver, set_actor_resolver
-from accession.security.throttle import SlidingWindowLimiter
-from accession.services import images as image_service
-from accession.services.pipeline import MutationOptions
+from slipcase.config import Settings
+from slipcase.db.session import Database
+from slipcase.domain.clock import new_id, utc_now_iso
+from slipcase.images.store import ImageStore, UnsafeStorageKey
+from slipcase.jobs import JobState
+from slipcase.main import create_app
+from slipcase.providers import ProviderRegistry, ProviderService, install_provider_service
+from slipcase.providers.http import OutboundClient
+from slipcase.providers.mock import MOCK_COVERS_HOST, MockProvider, MockRecord, MockServer
+from slipcase.schemas.images import IMAGE_MAX_BYTES, IMAGE_MAX_PER_OWNER, ImageUploadFields
+from slipcase.security.actor import Role, StaticActorResolver, set_actor_resolver
+from slipcase.security.throttle import SlidingWindowLimiter
+from slipcase.services import images as image_service
+from slipcase.services.pipeline import MutationOptions
 from tests import image_fixtures as fx
 from tests.catalog_support import new_entry
 from tests.conftest import SeededUser, SetActor
@@ -221,7 +221,7 @@ def test_ingestion_logs_the_sniffed_source_format_only(
     make: Any,
     kind: str,
 ) -> None:
-    with caplog.at_level("INFO", logger="accession.services.images"):
+    with caplog.at_level("INFO", logger="slipcase.services.images"):
         _ok(_upload(client, make(), name="secret-name.bin", work_id=entry["work"]["id"]))
     lines = [r.getMessage() for r in caplog.records if r.getMessage().startswith("image.ingested")]
     assert lines == [f"image.ingested kind={kind}"]
@@ -236,7 +236,7 @@ def test_ingestion_is_logged_once_per_committed_upload_and_not_otherwise(
 ) -> None:
     work_id = entry["work"]["id"]
     key = {"Idempotency-Key": "ingest-log-1"}
-    with caplog.at_level("INFO", logger="accession.services.images"):
+    with caplog.at_level("INFO", logger="slipcase.services.images"):
         # A dry run decodes the file but commits nothing.
         _ok(_upload(client, fx.png(), work_id=work_id, params={"dry_run": "true"}), 200)
         # An owner that does not exist is rejected after the file was decoded.
@@ -915,7 +915,7 @@ def test_provider_cover_goes_through_the_same_checks(
     entry: dict[str, Any],
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    caplog.set_level("INFO", logger="accession.services.images")
+    caplog.set_level("INFO", logger="slipcase.services.images")
     service = _provider_service(app, db)
     fields = ImageUploadFields(release_id=entry["release"]["id"], is_primary=True)
 

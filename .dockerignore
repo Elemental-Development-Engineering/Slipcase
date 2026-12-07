@@ -17,7 +17,6 @@ backups/
 frontend/dist
 frontend/coverage
 frontend/playwright-report
-spikes/
 docs/
 tests/
 clients/
@@ -27,10 +26,10 @@ scripts/
 !THIRD_PARTY_NOTICES.md
 !docs/agent-guide.md
 # The agent client pieces the image ships (Dockerfile stage "clients"); the rest of clients/ stays out.
-!clients/accessionctl/pyproject.toml
-!clients/accessionctl/uv.lock
-!clients/accessionctl/build-constraints.txt
-!clients/accessionctl/README.md
-!clients/accessionctl/accessionctl/
-!clients/agent-skill/accession/
-!clients/agent-skill/accession/SKILL.md
+!clients/slipcasectl/pyproject.toml
+!clients/slipcasectl/uv.lock
+!clients/slipcasectl/build-constraints.txt
+!clients/slipcasectl/README.md
+!clients/slipcasectl/slipcasectl/
+!clients/agent-skill/slipcase/
+!clients/agent-skill/slipcase/SKILL.md

@@ -7,12 +7,12 @@
 # (project and working_dir: Compose's labels; mounts: "type:volume:source;" each; oneoff:
 # non-empty for a `docker compose run` container (its com.docker.compose.oneoff label is True);
 # exit: the exit code once exited). A test may write only the first fields: image defaults to an
-# Accession image, status to running, id to c-NAME, mounts to the working_dir's data/ and
+# Slipcase image, status to running, id to c-NAME, mounts to the working_dir's data/ and
 # backups/ (none without one).
 # $STUB_STATE/volumes and networks: "name|project-label|created" lines (a bare name has no label;
 # created is Docker's clock when it was made, empty: long ago).
 #
-# The app's restore contract (accession-admin restore ARCHIVE --force --op TOKEN --json):
+# The app's restore contract (slipcase-admin restore ARCHIVE --force --op TOKEN --json):
 # $STUB_STATE/journal is the app's restore journal, "state|op|archive" (state started or
 # completed; no file: none). Exit 0 completed, 75 the catalog is in use (restore_in_use), 76
 # refused with nothing touched (the archive is missing, or restore_refuses), 77 started and not
@@ -29,7 +29,7 @@ st() { if [ -f "$S/$1" ]; then cat "$S/$1"; else printf '%s\n' "$2"; fi; }
 envv() { sed -n "s/^$1=//p" "${ENVF:-.env}" 2>/dev/null | tail -n 1; }
 C="$S/containers"
 touch "$C" "$S/volumes" "$S/networks"
-IMG_DEFAULT="ghcr.io/elemental-development-engineering/accession:1.0.0"
+IMG_DEFAULT="ghcr.io/elemental-development-engineering/slipcase:1.0.0"
 # Fill in the defaults, so every line below has all nine fields.
 awk -F'|' -v img="$IMG_DEFAULT" 'BEGIN { OFS = "|" } NF {
     if ($4 == "") $4 = img; if ($5 == "") $5 = "running"; if ($6 == "") $6 = "c-" $1
@@ -57,7 +57,7 @@ interrupt() {
     top=""
     while [ -n "$p" ] && [ "$p" -gt 1 ]; do
         cmd="$(/bin/ps -o args= -p "$p" 2>/dev/null)"
-        case "$cmd" in *install.sh* | */accession | */accession\ *) top="$p" ;; *) [ -n "$top" ] && break ;; esac
+        case "$cmd" in *install.sh* | */slipcase | */slipcase\ *) top="$p" ;; *) [ -n "$top" ] && break ;; esac
         p="$(/bin/ps -o ppid= -p "$p" 2>/dev/null | tr -d ' ')"
     done
     sig="$(cat "$S/interrupt_$1.sig" 2>/dev/null || echo INT)"
@@ -108,12 +108,12 @@ emit_restore() {  # RESULT TOUCHED ARCHIVE TOKEN [already]
         printf '  "warnings": []\n}\n'
     fi
 }
-# accession-admin restore ARCHIVE [--force] [--no-migrate] --op TOKEN --json, as a one-off.
+# slipcase-admin restore ARCHIVE [--force] [--no-migrate] --op TOKEN --json, as a one-off.
 do_restore() {
     a="$1"; shift; tok=""
     while [ $# -gt 0 ]; do case "$1" in --op) tok="$2"; shift ;; esac; shift; done
     if [ -f "$S/restore_in_use" ]; then
-        echo "error: another Accession server or a restore is using the catalog in /data. Stop the other one first." >&2
+        echo "error: another Slipcase server or a restore is using the catalog in /data. Stop the other one first." >&2
         emit_restore refused false "$a" "$tok" "" catalog_in_use; exit 75
     fi
     if [ "$(jfield 1)" = completed ] && [ "$(jfield 2)" = "$tok" ] && [ "$(jfield 3)" = "$a" ]; then
@@ -130,7 +130,7 @@ do_restore() {
     aside=""
     if [ "$(jfield 1)" = started ] && [ "$(jfield 2)" != "$tok" ]; then
         aside="/data/.restore-kept-$(jfield 2)"
-        echo "$aside holds the catalog as it was before the restore of $(jfield 3) (a restore run by hand) set it aside at 2026-01-01T00:00:00.000Z (database and images, schema db006_proposals). Nothing uses it, and no restore deletes it. Once you no longer want it, delete it from the compose directory: docker compose run --rm --no-deps --entrypoint sh accession -c 'cd /data && rm -rf ${aside#/data/}'" >>"$S/kept_aside"
+        echo "$aside holds the catalog as it was before the restore of $(jfield 3) (a restore run by hand) set it aside at 2026-01-01T00:00:00.000Z (database and images, schema db006_proposals). Nothing uses it, and no restore deletes it. Once you no longer want it, delete it from the compose directory: docker compose run --rm --no-deps --entrypoint sh slipcase -c 'cd /data && rm -rf ${aside#/data/}'" >>"$S/kept_aside"
     fi
     echo "started|$tok|$a" >"$S/journal"
     echo "$a" >>"$S/restored"
@@ -161,10 +161,10 @@ do_status() {
     case "$*" in *--json*) ;; *)
         if [ -f "$S/journal_damaged_previous" ]; then
             echo "restore journal: cannot be read (damaged): not JSON"
-            echo "cannot read the restore journal /data/locks/restore-journal.json: not JSON. The data directory holds .restore-previous-0123456789ab, so a restore may have been cut off: leave the journal and those folders. To go on, keep a copy of each (\`docker compose run --rm --no-deps accession accession-admin doctor\` gives the command), then, with the app stopped, restore a backup: \`docker compose run --rm accession accession-admin restore /backups/NAME --force\` (NAME: one of the archives \`docker compose run --rm --no-deps --entrypoint sh accession -c 'ls /backups'\` lists). That restore keeps them (renamed .restore-kept-<id>) and the catalog in place too; it deletes neither."
+            echo "cannot read the restore journal /data/locks/restore-journal.json: not JSON. The data directory holds .restore-previous-0123456789ab, so a restore may have been cut off: leave the journal and those folders. To go on, keep a copy of each (\`docker compose run --rm --no-deps slipcase slipcase-admin doctor\` gives the command), then, with the app stopped, restore a backup: \`docker compose run --rm slipcase slipcase-admin restore /backups/NAME --force\` (NAME: one of the archives \`docker compose run --rm --no-deps --entrypoint sh slipcase -c 'ls /backups'\` lists). That restore keeps them (renamed .restore-kept-<id>) and the catalog in place too; it deletes neither."
         elif [ -f "$S/journal_unreadable" ]; then
             echo "restore journal: cannot be read (permission): $(cat "$S/journal_unreadable")"
-            echo "cannot read the restore journal /data/locks/restore-journal.json: $(cat "$S/journal_unreadable"). This is a permission problem in the data directory, not a sign that a restore was cut off: give uid 1000 / gid 1000 the host directory mounted at /data, e.g. \`sudo chown -R 1000:1000 <host dir>\`; for a named volume, run the one-time chown in docs/deployment.md §2 step 1a. Then check again with \`docker compose run --rm --no-deps accession accession-admin restore --status\`. Until the journal can be read, the app does not start and no backup is made, because neither can tell whether a restore was cut off."
+            echo "cannot read the restore journal /data/locks/restore-journal.json: $(cat "$S/journal_unreadable"). This is a permission problem in the data directory, not a sign that a restore was cut off: give uid 1000 / gid 1000 the host directory mounted at /data, e.g. \`sudo chown -R 1000:1000 <host dir>\`; for a named volume, run the one-time chown in docs/deployment.md §2 step 1a. Then check again with \`docker compose run --rm --no-deps slipcase slipcase-admin restore --status\`. Until the journal can be read, the app does not start and no backup is made, because neither can tell whether a restore was cut off."
         else
             echo "restore journal: $(jfield 1)"
         fi
@@ -209,7 +209,7 @@ json_kept() {
     [ -n "${4:-}" ] && printf '  "previous_name": "%s",\n' "$4"
     printf '  "size_bytes": %s\n}\n' "$(wc -c <"$(host "$1/$3")" | tr -d ' ')"
 }
-# accession-admin backup [--keep KIND [--op TOKEN]] [--json]
+# slipcase-admin backup [--keep KIND [--op TOKEN]] [--json]
 do_backup() {
     keep=""; json=0; bop=""; dry=0; listk=0
     while [ $# -gt 0 ]; do
@@ -255,7 +255,7 @@ do_backup() {
     n=$(($(st backups 0) + 1))
     echo "$n" >"$S/backups"
     # Day n of January 2026 and an id ending in n (hex): 20260101T000000Z-0000abc1, ...
-    b="accession-backup-202601$(printf '%02d' "$n")T000000Z-0000abc$(printf '%x' "$n")"
+    b="slipcase-backup-202601$(printf '%02d' "$n")T000000Z-0000abc$(printf '%x' "$n")"
     if [ -n "$keep" ]; then b="$b-kept-$keep$(st kept_name_extra ''| tr -d '\n').zip"; else b="$b.zip"; fi
     printf 'zipdata%04d' "$n" >"$(host "$d/$b")"
     [ -n "$bop" ] && echo "$keep|$bop|$d|$b" >>"$S/kept_ops"
@@ -273,12 +273,12 @@ do_backup() {
     # Retention, as the app does it: the newest BACKUP_RETENTION plain archives; kept ones never.
     hd="$(dirname "$(host "$d/x")")"
     # shellcheck disable=SC2010  # the stub's own archive names
-    for old in $(ls "$hd" | grep '^accession-backup-[0-9TZ]*-[0-9a-f]*\.zip$' | sort -r | tail -n +$(($(st retention 7) + 1))); do
+    for old in $(ls "$hd" | grep '^slipcase-backup-[0-9TZ]*-[0-9a-f]*\.zip$' | sort -r | tail -n +$(($(st retention 7) + 1))); do
         rm -f "$hd/$old"
         [ "$json" = 1 ] || echo "pruned: $old"
     done
 }
-# accession-admin restore ARCHIVE --verify-only [--json]: 0 verified (schema_known false for a
+# slipcase-admin restore ARCHIVE --verify-only [--json]: 0 verified (schema_known false for a
 # newer schema: schema_newer), 76 not (verify_fails, or no such file).
 do_verify() {
     json=0
@@ -297,7 +297,7 @@ do_verify() {
         else printf '{\n  "archive": "%s",\n  "files": 40,\n  "schema_known": %s,\n  "verified": true\n}\n' "$1" "$known"; fi
     else
         echo "archive ok: $1 (40 files, checksums match)"
-        [ "$known" = true ] || echo "note: schema 0099_future is unknown to this version (head 0042_head): it was written by a newer Accession, which this version cannot open or restore"
+        [ "$known" = true ] || echo "note: schema 0099_future is unknown to this version (head 0042_head): it was written by a newer Slipcase, which this version cannot open or restore"
     fi
 }
 
@@ -354,8 +354,8 @@ case "$1" in
         [ -n "$P" ] || { P="$(envv COMPOSE_PROJECT_NAME)"; [ -n "$P" ] || P="$(basename "$HERE")"; }
         F="${F:-$HERE/compose.yaml}"
         IMG="$(sed -n 's/^[[:space:]]*image:[[:space:]]*\([^[:space:]#]*\).*/\1/p' "$F" | head -n 1)"
-        if grep -q 'accession-data:' "$HERE/compose.override.yaml" 2>/dev/null; then
-            MOUNTS="volume:${P}_accession-data:/var/lib/docker/volumes/${P}_accession-data/_data;bind::$HERE/backups;"
+        if grep -q 'slipcase-data:' "$HERE/compose.override.yaml" 2>/dev/null; then
+            MOUNTS="volume:${P}_slipcase-data:/var/lib/docker/volumes/${P}_slipcase-data/_data;bind::$HERE/backups;"
         else
             MOUNTS="bind::$HERE/data;bind::$HERE/backups;"
         fi
@@ -394,7 +394,7 @@ case "$1" in
                 fi
                 grep -q "^${P}_default|" "$S/networks" || echo "${P}_default|$P|$(tick)" >>"$S/networks"
                 case "$MOUNTS" in volume:*)
-                    grep -q "^${P}_accession-data\(|\|\$\)" "$S/volumes" || echo "${P}_accession-data|$P|$(tick)" >>"$S/volumes" ;;
+                    grep -q "^${P}_slipcase-data\(|\|\$\)" "$S/volumes" || echo "${P}_slipcase-data|$P|$(tick)" >>"$S/volumes" ;;
                 esac
                 case "$*" in *--no-start*) exit 0 ;; esac
                 interrupt up_start
@@ -402,13 +402,13 @@ case "$1" in
                 if [ -f "$S/unreadable_on_up" ]; then
                     rm -f "$S/unreadable_on_up"; echo "started||" >"$S/journal"; echo "Permission denied" >"$S/journal_unreadable"
                 fi
-                p="$(envv ACCESSION_HTTP_PORT)"; p="${p:-8080}"
-                hp="$(envv ACCESSION_HTTPS_PORT)"; hp="${hp:-8443}"
+                p="$(envv SLIPCASE_HTTP_PORT)"; p="${p:-8080}"
+                hp="$(envv SLIPCASE_HTTPS_PORT)"; hp="${hp:-8443}"
                 for b in $(st busy_ports ""); do
                     if [ "$b" = "$p" ] || [ "$b" = "$hp" ]; then
                         case "$(st busy_format allocated)" in
-                            allocated) echo "Error response from daemon: driver failed programming external connectivity on endpoint accession: Bind for 0.0.0.0:$b failed: port is already allocated" >&2 ;;
-                            inuse) echo "Error response from daemon: failed to set up container networking: driver failed programming external connectivity on endpoint accession (0a1b): failed to bind host port for 0.0.0.0:$b:172.18.0.2:8080/tcp: address already in use" >&2 ;;
+                            allocated) echo "Error response from daemon: driver failed programming external connectivity on endpoint slipcase: Bind for 0.0.0.0:$b failed: port is already allocated" >&2 ;;
+                            inuse) echo "Error response from daemon: failed to set up container networking: driver failed programming external connectivity on endpoint slipcase (0a1b): failed to bind host port for 0.0.0.0:$b:172.18.0.2:8080/tcp: address already in use" >&2 ;;
                             desktop) echo "Error response from daemon: ports are not available: exposing port TCP 0.0.0.0:$b -> 127.0.0.1:0: listen tcp 0.0.0.0:$b: bind: address already in use" >&2 ;;
                         esac
                         exit 1
@@ -425,35 +425,35 @@ case "$1" in
                 exit 0 ;;
             ps) awk -F'|' -v p="$P" '$2 == p && $8 == "" { print $6 }' "$C"; exit 0 ;;
             logs)
-                [ "$(jfield 1)" = started ] && echo "Accession did not start: a restore into /data did not finish (op $(jfield 2)); finish or undo it first"
+                [ "$(jfield 1)" = started ] && echo "Slipcase did not start: a restore into /data did not finish (op $(jfield 2)); finish or undo it first"
                 n="$(st starts 0)"
                 case "$*" in *--since*) i="$n" ;; *) i=1 ;; esac
                 if [ ! -f "$S/claimed" ] && [ ! -f "$S/no_code" ]; then
                     while [ "$i" -le "$n" ] && [ "$i" -ge 1 ]; do
-                        echo "{\"ts\": \"x\", \"level\": \"warning\", \"msg\": \"==== ACCESSION SETUP CODE: ABCD-EFGH-000$i ==== Open the app in a browser\"}"
+                        echo "{\"ts\": \"x\", \"level\": \"warning\", \"msg\": \"==== SLIPCASE SETUP CODE: ABCD-EFGH-000$i ==== Open the app in a browser\"}"
                         i=$((i + 1))
                     done
                 fi
                 echo '{"msg": "request", "route": "/readyz", "status": 200, "client_ip": "192.168.65.1"}'
-                [ -f "$S/app_in_use" ] && echo "Accession did not start: another Accession server or a restore is using the catalog in /data. Stop the other one, then start this one again."
-                [ "$(jfield 1)" = started ] && echo "Accession did not start: a restore of the catalog in /data did not finish (op $(jfield 2)). Finish or undo it first."
+                [ -f "$S/app_in_use" ] && echo "Slipcase did not start: another Slipcase server or a restore is using the catalog in /data. Stop the other one, then start this one again."
+                [ "$(jfield 1)" = started ] && echo "Slipcase did not start: a restore of the catalog in /data did not finish (op $(jfield 2)). Finish or undo it first."
                 exit 0 ;;
             exec)
                 shift
                 [ "$1" = -T ] && shift
                 shift # service
                 a="$(app)"
-                if [ -z "$a" ] || [ "$(line "$a" | cut -d'|' -f5)" != running ]; then echo "service \"accession\" is not running" >&2; exit 1; fi
+                if [ -z "$a" ] || [ "$(line "$a" | cut -d'|' -f5)" != running ]; then echo "service \"slipcase\" is not running" >&2; exit 1; fi
                 if [ "$1" = test ]; then
                     echo "$*" >>"$S/probes"
                     [ -f "$S/backups_replaced" ] && exit 1
                     [ -e "$(host "$3")" ]; exit
                 fi
-                shift # accession-admin
+                shift # slipcase-admin
                 refuses_unfinished "$@" && exit 76
                 case "$1" in
                     qr)
-                        [ -f "$S/no_qr" ] && { echo "accession-admin: error: argument COMMAND: invalid choice: 'qr'" >&2; exit 2; }
+                        [ -f "$S/no_qr" ] && { echo "slipcase-admin: error: argument COMMAND: invalid choice: 'qr'" >&2; exit 2; }
                         shift
                         args=""
                         text=""
@@ -466,7 +466,7 @@ case "$1" in
                     doctor) app_doctor ;;
                     hosts)
                         interrupt hosts
-                        lacks hosts && { echo "accession-admin: error: argument COMMAND: invalid choice: 'hosts'" >&2; exit 2; }
+                        lacks hosts && { echo "slipcase-admin: error: argument COMMAND: invalid choice: 'hosts'" >&2; exit 2; }
                         echo "$P ${2:-} ${3:-}" >>"$S/hosts" ;;  # which install's allowlist
                     tokens) shift; exec sh "$STUB_BIN/_admin_tokens" "$@" ;;
                     mcp)
@@ -485,13 +485,13 @@ case "$1" in
                     clients)
                         [ -d "$S/clients" ] || { echo "error: this image has no agent client bundle" >&2; exit 1; }
                         case "$2" in
-                            info) printf 'wheel=accessionctl-1.0.0rc1-py3-none-any.whl\nversion=1.0.0rc1\n' ;;
+                            info) printf 'wheel=slipcasectl-1.0.0rc1-py3-none-any.whl\nversion=1.0.0rc1\n' ;;
                             export) tar -C "$S/clients" -cf - . ;;
                         esac ;;
                 esac
                 exit 0 ;;
             run)
-                # `run [--rm] [--no-deps] [-T] accession accession-admin ...`, in the foreground:
+                # `run [--rm] [--no-deps] [-T] slipcase slipcase-admin ...`, in the foreground:
                 # its container (a one-off, labelled so) is there while it runs, and removed after.
                 shift
                 while [ $# -gt 0 ]; do
@@ -508,26 +508,26 @@ case "$1" in
                 fi
                 # Like Compose: a missing named volume and the network are made, with its labels.
                 case "$MOUNTS" in volume:*)
-                    grep -q "^${P}_accession-data\(|\|\$\)" "$S/volumes" || echo "${P}_accession-data|$P|$(tick)" >>"$S/volumes" ;;
+                    grep -q "^${P}_slipcase-data\(|\|\$\)" "$S/volumes" || echo "${P}_slipcase-data|$P|$(tick)" >>"$S/volumes" ;;
                 esac
                 grep -q "^${P}_default|" "$S/networks" || echo "${P}_default|$P|$(tick)" >>"$S/networks"
                 echo "$IMG $*" >>"$S/runs_by"
-                # old_app_images: images whose accession-admin predates the restore contract.
+                # old_app_images: images whose slipcase-admin predates the restore contract.
                 if grep -qxF "$IMG" "$S/old_app_images" 2>/dev/null; then
                     case "$*" in *--status* | *--op* | *--json*)
-                        echo "accession-admin: error: unrecognized arguments: $*" >&2; exit 2 ;;
+                        echo "slipcase-admin: error: unrecognized arguments: $*" >&2; exit 2 ;;
                     esac
                 fi
                 RUN_ID="$(newid)"
-                echo "${P}-accession-run-$RUN_ID|$P|$HERE|$IMG|running|$RUN_ID|$MOUNTS|oneoff|0" >>"$C"
+                echo "${P}-slipcase-run-$RUN_ID|$P|$HERE|$IMG|running|$RUN_ID|$MOUNTS|oneoff|0" >>"$C"
                 # live.RUN_ID: this one-off runs (a test waits for those a killed helper leaves).
                 echo $$ >"$S/live.$RUN_ID"
                 # A container outlives its client: with the helper gone, writes fail, it goes on.
                 trap '' PIPE
                 trap 'awk -F"|" -v x="$RUN_ID" "\$6 != x" "$C" >"$C.r" && mv "$C.r" "$C"; rm -f "$S/live.$RUN_ID"' EXIT
-                [ "${1:-}" = accession-admin ] && shift
+                [ "${1:-}" = slipcase-admin ] && shift
                 case "${1:-}" in
-                    doctor) [ -f "$S/run_progress" ] && printf ' Container %s-accession-run-%s Creating \n Container %s-accession-run-%s Created \n' "$P" "$RUN_ID" "$P" "$RUN_ID" >&2
+                    doctor) [ -f "$S/run_progress" ] && printf ' Container %s-slipcase-run-%s Creating \n Container %s-slipcase-run-%s Created \n' "$P" "$RUN_ID" "$P" "$RUN_ID" >&2
                             app_doctor ;;
                     backup) shift; do_backup "$@" ;;
                     restore)
@@ -588,7 +588,7 @@ case "$1" in
                     # Its state with Compose's service label.
                     # starts_before_inspect ID: it starts between the scan and this look.
                     *'compose.service'*) [ "$(cat "$S/starts_before_inspect" 2>/dev/null)" = "$id" ] && s=running
-                                         echo "$s|accession" ;;
+                                         echo "$s|slipcase" ;;
                     *StartedAt*) echo "2026-01-01T00:00:0$(st starts 0).000000000Z" ;;
                     *State.Status*) echo "$s" ;;
                     "") echo "[{\"Id\": \"$id\"}]" ;;

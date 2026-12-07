@@ -10,7 +10,7 @@ test; P3 nit.
 |---|---|---|
 | I-01 | Waves 2A and 2B both shipped `GET /works` and overlapping list/search helpers in `services/catalog/views.py` | Merge dfd7037: 2B owns `GET /works` and `GET /search` (`api/v1/search.py`); dead M1 helpers deleted from `views.py`; `PENDING_M2_KEYS` emptied |
 | I-02 | The MCP branch (M2-12) predated 2A: it called detail views from their old module and relaxed output schemas for keys 2A now emits | f47d5a2: MCP uses `services/catalog/detail.py`; `PENDING_FIELDS` relaxation removed (schemas strict) |
-| I-03 | `accessionctl` edits auto-fetched the revision when `--if-match` was omitted (last-writer-wins, violates M2-09) | 722e8c2: `--if-match` required; `--latest` is the explicit opt-in; exit 2 with a hint otherwise |
+| I-03 | `slipcasectl` edits auto-fetched the revision when `--if-match` was omitted (last-writer-wins, violates M2-09) | 722e8c2: `--if-match` required; `--latest` is the explicit opt-in; exit 2 with a hint otherwise |
 | I-04 | Frontend used hand-written M2 types | 12f6df8: types derived from `openapi.json`; editor-visible Places page (`catalog:write`); add-flow series |
 | I-05 | Search validation message left `{item!r}` literal (Pydantic only substitutes `{key}`) | 1f4c900 + regression test |
 | I-06 | M1 gate demo added a VERIFIED release with no format (now rejected by INV-08) | ffecce4: demo release carries a PAPERBACK format |
@@ -51,7 +51,7 @@ ISBN-10 and grouped inputs.
 | ID | Sev | Finding | Disposition |
 |---|---|---|---|
 | R2-01 | P3 | `addon_conflict` missing from api-contract field codes and the `addon` rule | Fixed (merge-prep commit): both rows updated |
-| R2-02 | P3 | After `make seed-demo` nobody can sign in (fixture users have no password; setup wizard gone) | Fixed: seed-demo prints the `accession-admin create-admin` next step |
+| R2-02 | P3 | After `make seed-demo` nobody can sign in (fixture users have no password; setup wizard gone) | Fixed: seed-demo prints the `slipcase-admin create-admin` next step |
 | R2-03 | P3 | Empty-library "Add your first title" link shown to viewers | Fixed: gated on `canWriteCatalog` |
 | R2-04 | P3 | No tests for "Move to another release", the Places hint link and the truncation note; stale "Retire or move" text in a mocked message | Mock text fixed; the three UI tests carried to M3 (added with the M3-05 intake UI tests) |
 

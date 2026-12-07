@@ -23,9 +23,9 @@ fail, and each call must get exactly the documented ``401``/``403`` and change n
 The route list is **generated from the app's route registry** (``fastapi.routing``), and the MCP
 tool list from the server's ``tools/list``. A route or tool with no entry in :data:`ROUTES` or
 :data:`TOOLS` generates a failing case, so a new route cannot ship without a decision here. The
-matrix is also checked against the contract index (:data:`accession.schemas.registry.ROUTES`).
+matrix is also checked against the contract index (:data:`slipcase.schemas.registry.ROUTES`).
 
-CLI parity: the same refusals through ``accessionctl`` (exit ``3``, the REST error code) for one
+CLI parity: the same refusals through ``slipcasectl`` (exit ``3``, the REST error code) for one
 command per scope family.
 """
 
@@ -47,23 +47,23 @@ from fastapi.testclient import TestClient
 from sqlalchemy import text
 from starlette.routing import Mount, WebSocketRoute
 
-from accession.config import ENV_NAMES
-from accession.db.session import Database
-from accession.domain.clock import format_timestamp, new_id, utc_now, utc_now_iso
-from accession.jobs import queue
-from accession.jobs.model import JobType
-from accession.main import create_app
-from accession.mcp import TOOL_NAMES, TOOL_SCOPES
-from accession.providers import http as provider_http
-from accession.schemas.registry import ROUTES as CONTRACT_ROUTES
-from accession.security.actor import ALL_SCOPES, NOT_GRANTABLE_SCOPES, Actor, StaticActorResolver
-from accession.security.throttle import SlidingWindowLimiter
-from accession.security.tokens import generate_token
-from accession.services.app_settings import store_setting
+from slipcase.config import ENV_NAMES
+from slipcase.db.session import Database
+from slipcase.domain.clock import format_timestamp, new_id, utc_now, utc_now_iso
+from slipcase.jobs import queue
+from slipcase.jobs.model import JobType
+from slipcase.main import create_app
+from slipcase.mcp import TOOL_NAMES, TOOL_SCOPES
+from slipcase.providers import http as provider_http
+from slipcase.schemas.registry import ROUTES as CONTRACT_ROUTES
+from slipcase.security.actor import ALL_SCOPES, NOT_GRANTABLE_SCOPES, Actor, StaticActorResolver
+from slipcase.security.throttle import SlidingWindowLimiter
+from slipcase.security.tokens import generate_token
+from slipcase.services.app_settings import store_setting
 from tests.factory import create_test_database, load_catalog_fixture, make_settings
 from tests.image_fixtures import png
 
-CLI_DIR = Path(__file__).resolve().parents[3] / "clients" / "accessionctl"
+CLI_DIR = Path(__file__).resolve().parents[3] / "clients" / "slipcasectl"
 if CLI_DIR.is_dir() and str(CLI_DIR) not in sys.path:
     sys.path.insert(0, str(CLI_DIR))
 
@@ -557,7 +557,7 @@ def _collection_app() -> FastAPI:
     """An app built only to read its route table at collection time (create_app is lazy)."""
     import tempfile
 
-    return create_app(make_settings(Path(tempfile.mkdtemp(prefix="accession-routes-"))))
+    return create_app(make_settings(Path(tempfile.mkdtemp(prefix="slipcase-routes-"))))
 
 
 SERVED, ROUTE_PROBLEMS = _route_table(_collection_app())
@@ -802,7 +802,7 @@ def test_the_matrix_names_only_served_routes() -> None:
 
 
 def test_the_matrix_agrees_with_the_contract_index() -> None:
-    """``accession.schemas.registry`` (the api-contract §7 index) and this matrix name the same
+    """``slipcase.schemas.registry`` (the api-contract §7 index) and this matrix name the same
     capability for every indexed route."""
     for entry in CONTRACT_ROUTES:
         rule = ROUTES[(entry.method, entry.path)]
@@ -904,8 +904,8 @@ def test_every_listed_tool_has_a_matrix_entry(world: World) -> None:
 
 #: Every MCP resource → the scope reading it needs (``None``: any authenticated agent).
 RESOURCES: dict[str, str | None] = {
-    "accession://agent-guide": None,
-    "accession://reference-data": "catalog:read",
+    "slipcase://agent-guide": None,
+    "slipcase://reference-data": "catalog:read",
 }
 
 
@@ -1027,7 +1027,7 @@ CONTROL_OK_ERRORS = {"NOT_FOUND", "REVIEW_REQUIRED", "ACTIVE_SESSION_EXISTS", "R
 
 # --------------------------------------------------------------------------- CLI parity
 
-#: One ``accessionctl`` command per scope family → the scope its route needs.
+#: One ``slipcasectl`` command per scope family → the scope its route needs.
 CLI_COMMANDS: list[tuple[list[str], str]] = [
     (["search", "lantern"], "catalog:read"),
     (["work", "show", WORK], "catalog:read"),
@@ -1066,7 +1066,7 @@ class _AppTransport(httpx.BaseTransport):
 def test_cli_refuses_the_credential(
     world: World, capsys: pytest.CaptureFixture[str], argv: list[str], scope: str, case: str
 ) -> None:
-    from accessionctl import cli
+    from slipcasectl import cli
 
     token = world.token(case, scope if case == "missing_scope" else None)
     world.app.state.auth.bearer_limiter = SlidingWindowLimiter(30, 60)
@@ -1074,7 +1074,7 @@ def test_cli_refuses_the_credential(
     capsys.readouterr()
     code = cli.main(
         [*argv, "--json"],
-        env={"ACCESSION_URL": LOCAL, "ACCESSION_TOKEN": token},
+        env={"SLIPCASE_URL": LOCAL, "SLIPCASE_TOKEN": token},
         transport=_AppTransport(world.client),
     )
     out = capsys.readouterr()
@@ -1089,12 +1089,12 @@ def test_cli_refuses_the_credential(
 def test_cli_without_a_token_exits_3_without_calling(
     world: World, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    from accessionctl import cli
+    from slipcasectl import cli
 
     capsys.readouterr()
     code = cli.main(
         ["search", "lantern", "--json"],
-        env={"ACCESSION_URL": LOCAL},
+        env={"SLIPCASE_URL": LOCAL},
         transport=_AppTransport(world.client),
     )
     assert code == 3, capsys.readouterr()

@@ -11,17 +11,17 @@ from __future__ import annotations
 import re
 from typing import Any, get_args
 
-from accession.domain.formats import BUILT_IN_CODES
-from accession.errors import ErrorCode
-from accession.main import create_app
-from accession.schemas.ai import (
+from slipcase.domain.formats import BUILT_IN_CODES
+from slipcase.errors import ErrorCode
+from slipcase.main import create_app
+from slipcase.schemas.ai import (
     AI_FORMAT_CODES,
     EXTRACTION_SCHEMA_VERSION,
     AiErrorCode,
     AiExtraction,
     EvidenceLocation,
 )
-from accession.schemas.registry import M7_ROUTES, ROUTES, SERVED_ROUTES, route
+from slipcase.schemas.registry import M7_ROUTES, ROUTES, SERVED_ROUTES, route
 from tests.contract.test_m2_contract import _examples_of, _route_table, _text
 from tests.contract.test_m6_contract import _section
 from tests.factory import make_settings

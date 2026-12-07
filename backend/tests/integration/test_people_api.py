@@ -7,7 +7,7 @@ from collections.abc import Iterator
 import pytest
 from fastapi import FastAPI
 
-from accession.db.session import Database
+from slipcase.db.session import Database
 from tests.auth_helpers import login
 from tests.catalog_support import audit_rows
 from tests.conftest import SeededUser

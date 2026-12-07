@@ -18,11 +18,11 @@ from fastapi.testclient import TestClient
 from sqlalchemy import text
 from sqlalchemy.exc import OperationalError
 
-from accession.config import Settings
-from accession.db.session import Database
-from accession.domain.clock import format_timestamp, new_id, parse_timestamp
-from accession.errors import AppError, ErrorCode
-from accession.jobs import (
+from slipcase.config import Settings
+from slipcase.db.session import Database
+from slipcase.domain.clock import format_timestamp, new_id, parse_timestamp
+from slipcase.errors import AppError, ErrorCode
+from slipcase.jobs import (
     JobContext,
     JobRegistry,
     JobRunner,
@@ -34,8 +34,8 @@ from accession.jobs import (
     RetryableJobError,
     queue,
 )
-from accession.main import create_app
-from accession.security.actor import Actor, Role
+from slipcase.main import create_app
+from slipcase.security.actor import Actor, Role
 from tests.conftest import SeededUser, SetActor
 from tests.factory import insert_user, insert_work, make_settings, user_actor
 
@@ -554,7 +554,7 @@ def _cache_keys(db: Database) -> list[str]:
 
 
 def test_runner_purges_expired_provider_cache_rows(db: Database, settings: Settings) -> None:
-    from accession.providers.cache import ProviderCacheStore
+    from slipcase.providers.cache import ProviderCacheStore
 
     clock = Clock()
     store = ProviderCacheStore(db, clock=clock)
@@ -567,8 +567,8 @@ def test_runner_purges_expired_provider_cache_rows(db: Database, settings: Setti
 
 
 def _stage(db: Database, item: str, at: datetime) -> str:
-    from accession.providers.base import Provenance, ProviderCandidate, SuggestedField
-    from accession.services.catalog.candidates import stage_candidates
+    from slipcase.providers.base import Provenance, ProviderCandidate, SuggestedField
+    from slipcase.services.catalog.candidates import stage_candidates
 
     candidate = ProviderCandidate(
         provider="mock",
@@ -641,7 +641,7 @@ def test_runner_expires_and_purges_metadata_candidates(db: Database, settings: S
 def test_worker_loop_purges_the_cache_on_start_and_on_its_interval(
     db: Database, settings: Settings
 ) -> None:
-    from accession.providers.cache import ProviderCacheStore
+    from slipcase.providers.cache import ProviderCacheStore
 
     store = ProviderCacheStore(db, clock=lambda: datetime(2020, 1, 1, tzinfo=UTC))  # long expired
     store.put("mock", "gone", outcome="NOT_FOUND", ttl_seconds=60, http_status=404)

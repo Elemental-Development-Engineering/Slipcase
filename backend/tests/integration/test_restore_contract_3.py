@@ -13,9 +13,9 @@ from typing import Any
 
 import pytest
 
-from accession.config import Settings
-from accession.services.portability import journal
-from accession.services.portability.journal import (
+from slipcase.config import Settings
+from slipcase.services.portability import journal
+from slipcase.services.portability.journal import (
     EXIT_RESTORE_INCOMPLETE,
     EXIT_RESTORE_REFUSED,
     journal_path,

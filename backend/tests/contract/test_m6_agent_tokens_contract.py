@@ -6,11 +6,11 @@ from __future__ import annotations
 import json
 from typing import Any
 
-from accession.main import create_app
-from accession.mcp import tools_for_scopes
-from accession.schemas.agent_tokens import AgentTokenAuditQuery
-from accession.schemas.registry import M6_AGENT_TOKEN_ROUTES, SERVED_ROUTES, route
-from accession.services.agent_snippets import build_snippets
+from slipcase.main import create_app
+from slipcase.mcp import tools_for_scopes
+from slipcase.schemas.agent_tokens import AgentTokenAuditQuery
+from slipcase.schemas.registry import M6_AGENT_TOKEN_ROUTES, SERVED_ROUTES, route
+from slipcase.services.agent_snippets import build_snippets
 from tests.contract.test_m2_contract import _examples_of, _route_table
 from tests.factory import make_settings
 
@@ -52,7 +52,7 @@ def test_snippet_example_is_what_the_code_builds() -> None:
     assert example["tools"] == tools_for_scopes(["catalog:read", "proposals:write"])
     built = build_snippets(example["base_url"], example["tools"])
     assert [example["snippets"][0]] == built[:1]
-    assert "acc_" not in json.dumps(built)
+    assert "slp_" not in json.dumps(built)
 
 
 def test_m6_agent_token_routes_are_served_and_in_openapi(tmp_path: Any) -> None:

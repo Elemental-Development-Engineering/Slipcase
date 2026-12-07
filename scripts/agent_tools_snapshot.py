@@ -24,9 +24,9 @@ DEFAULT_PATH = Path(__file__).resolve().parent.parent / "docs" / "agent-tools.js
 
 
 def build_tools() -> list[dict[str, Any]]:
-    from accession.config import Settings
-    from accession.main import create_app
-    from accession.mcp.server import build_server
+    from slipcase.config import Settings
+    from slipcase.main import create_app
+    from slipcase.mcp.server import build_server
 
     with tempfile.TemporaryDirectory() as tmp:
         app = create_app(Settings(data_dir=Path(tmp) / "data", backup_dir=Path(tmp) / "backups"))

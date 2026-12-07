@@ -1,4 +1,4 @@
-# Accession — Release verification (M8-10)
+# Slipcase — Release verification (M8-10)
 
 Status: 2026-11-09, branch `m8-acceptance` (base `m8-hardening` at `ac72406`). This is the evidence
 record for the plan's M8-10 ticket: the eighteen acceptance scenarios of `docs/spec.md` §12, the
@@ -31,7 +31,7 @@ How to read a section:
 
 The tests named `test_scenario_NN_*` and `scenario-NN.spec.ts` were written for M8-10. They close
 the parts of a scenario that earlier milestone gates covered only in pieces. They run through the
-real interfaces: REST, the official MCP SDK client over Streamable HTTP, and `accessionctl`
+real interfaces: REST, the official MCP SDK client over Streamable HTTP, and `slipcasectl`
 against a live uvicorn server, or a browser against the built SPA.
 
 ## Summary
@@ -300,7 +300,7 @@ showing nothing is sent while AI is off (V-15).
 
 - `integration/test_acceptance_scenarios.py::test_scenario_10_agent_answers_dvd_only_and_finished_this_year`:
   - an agent token scoped to read the catalog and one person's activity asks both questions over
-    the official MCP SDK client, REST and `accessionctl`, and gets the same answer on each;
+    the official MCP SDK client, REST and `slipcasectl`, and gets the same answer on each;
   - the film owned on DVD and 4K is excluded;
   - last year's completed read is excluded by `completed_year`.
 - `integration/test_m6_gate.py::test_m6_09_reference_agent_story`: the reference agent's story
@@ -369,7 +369,7 @@ TLS-terminating proxy and with its own TLS files.
   - `integration/test_host_origin.py::test_configured_rejects_foreign_host`;
   - `integration/test_setup_api.py::test_setup_through_a_tls_terminating_proxy`.
 - Built-in TLS files are checked at runtime: `unit/test_config.py::test_tls_files_checked_at_runtime`.
-- Built-in TLS on a phone was proven locally in the M0 spike (`spikes/RESULTS-infra.md`).
+- Built-in TLS startup is covered by `backend/tests/integration/test_auto_https_server.py`.
 
 **Human / device / host:**
 - the scanner checklist on iPhone Safari and Android Chrome and Firefox over trusted HTTPS (V-01);
@@ -463,7 +463,7 @@ and upgrade-rollback drill (V-16).
   and `::test_read_only_token_cannot_write`;
   `integration/test_intake_commit.py::test_concurrent_retries_produce_one_holding`.
 - `frontend/e2e/scan-retry.spec.ts::"a commit whose response is lost is retried with the same key and saves exactly one copy"`.
-- `clients/accessionctl/tests/test_live_server.py::test_bad_token_is_exit_3` and
+- `clients/slipcasectl/tests/test_live_server.py::test_bad_token_is_exit_3` and
   `::test_read_only_token_cannot_add`. These are opt-in and need a live server. They were run
   against a disposable instance on 2026-11-09 and passed.
 
@@ -487,8 +487,8 @@ and upgrade-rollback drill (V-16).
   - the setup code read from the log;
   - `POST /setup` and `/readyz`;
   - a restart;
-  - **a backup written by the real image under that UID**: `accession-admin backup`, then
-    `ls /backups` lists an `accession-backup-*.zip` owned by the container UID, and
+  - **a backup written by the real image under that UID**: `slipcase-admin backup`, then
+    `ls /backups` lists an `slipcase-backup-*.zip` owned by the container UID, and
     `restore --verify-only` accepts it.
 - `scripts/m1_gate_demo.sh` goes on from setup to a first manual item.
 - The release workflow smokes and scans each pushed per-platform digest, amd64 and arm64:
@@ -554,7 +554,7 @@ the degraded mode by the maintainer (security.md T15).
   1. An admin issues a token through the Settings API and fetches its snippets. The secret
      appears in none of them.
   2. The generic MCP JSON is pasted into the official MCP SDK client with only
-     `${ACCESSION_TOKEN}` filled in.
+     `${SLIPCASE_TOKEN}` filled in.
   3. Every tool in the Hermes allowlist has a description, and the agent guide resource is read.
   4. A search by identifier, a dry-run add that writes nothing, and a proposal that lands
      `PENDING` in the review queue.
@@ -589,7 +589,7 @@ tested, in a new "Host isolation (T6, T7)" section of the matrix:
 - `integration/test_data_dir.py::test_preflight_creates_private_dirs`: `/data` is `0700`;
 - `integration/test_admin_cli.py::test_doctor_warns_when_the_data_dir_is_readable_by_others`
   (new): `doctor` flags a readable `/data`;
-- `clients/accessionctl/tests/test_mcp_bridge.py::test_no_cli_module_can_reach_the_database_docker_or_the_host`
+- `clients/slipcasectl/tests/test_mcp_bridge.py::test_no_cli_module_can_reach_the_database_docker_or_the_host`
   (new): no CLI module imports the server package, SQLite, an ORM, Docker or a process launcher.
 
 Severity P3: a gap in the evidence, not in the product. It is fixed.
@@ -598,7 +598,7 @@ Severity P3: a gap in the evidence, not in the product. It is fixed.
 
 | Promise | How it was checked | Result |
 |---|---|---|
-| No telemetry or phone-home | Grepped `backend/accession`, `frontend/src`, `index.html` and both `pyproject.toml`/`package.json` for outbound HTTP clients (`httpx`, `requests`, `urllib`, `aiohttp`, `http.client`, `socket`, `fetch`, `XMLHttpRequest`, `sendBeacon`, `WebSocket`, `EventSource`) and analytics SDKs (`sentry`, `posthog`, `segment`, `mixpanel`, `plausible`, `gtag`, `datadog`, `newrelic`, `opentelemetry`, update checks) | Pass. The only outbound client is `providers/http.py` `OutboundClient`, used by the provider service and the AI client. `healthcheck.py`'s `http.client` calls `127.0.0.1` only. The SPA's `fetch`/`XMLHttpRequest` calls are same-origin, and CSP is `connect-src 'self'`. No analytics dependency. `unit/test_frontend_html_sinks.py` and `make check-assets` keep third-party URLs out of the SPA. |
+| No telemetry or phone-home | Grepped `backend/slipcase`, `frontend/src`, `index.html` and both `pyproject.toml`/`package.json` for outbound HTTP clients (`httpx`, `requests`, `urllib`, `aiohttp`, `http.client`, `socket`, `fetch`, `XMLHttpRequest`, `sendBeacon`, `WebSocket`, `EventSource`) and analytics SDKs (`sentry`, `posthog`, `segment`, `mixpanel`, `plausible`, `gtag`, `datadog`, `newrelic`, `opentelemetry`, update checks) | Pass. The only outbound client is `providers/http.py` `OutboundClient`, used by the provider service and the AI client. `healthcheck.py`'s `http.client` calls `127.0.0.1` only. The SPA's `fetch`/`XMLHttpRequest` calls are same-origin, and CSP is `connect-src 'self'`. No analytics dependency. `unit/test_frontend_html_sinks.py` and `make check-assets` keep third-party URLs out of the SPA. |
 | Outbound requests only to enabled providers | `ProviderService.enabled()` filters by `PROVIDERS_ENABLED` or the stored per-provider setting, which is off when unset. Every request goes through `OutboundClient`'s per-provider host allowlist (T11). The AI client is built only when `AI_ENABLED` is true. | Pass: `integration/test_providers.py::test_providers_are_off_by_default`, `::test_redirects_are_followed_only_within_the_allowlist`, `::test_hosts_resolving_to_non_public_addresses_are_refused`; `integration/test_m4_gate.py::test_a_scanned_book_shows_open_library_metadata` (books never reach TMDB); `integration/test_acceptance_scenarios.py::test_scenario_14_no_providers_or_ai_manual_search_and_history_work`. The conftest makes any real DNS or transport use fail every backend test. |
 | Secrets never logged | The log scrubber (security.md §7), route-template access logs, and the AI path logging only ids, sizes and hashes | Pass: `unit/test_log.py::test_scrubber_masks_corpus`; `integration/test_auth_api.py::test_logs_contain_no_credentials`; `integration/test_runtime_api.py::test_access_log_uses_route_template_and_no_query`; `integration/test_ai.py::test_logs_carry_no_key_bytes_prompt_or_model_text`, `::test_settings_show_ai_without_the_key`. |
 | EXIF stripped | Every upload is re-encoded to a sanitised master; variants are WebP without EXIF | Pass: `integration/test_images.py::test_upload_strips_exif_gps_and_applies_orientation`; `integration/test_m4_gate.py::test_a_phone_photo_persists_with_sensitive_exif_stripped`. A real phone is V-10. |
@@ -626,8 +626,8 @@ checklist).
 | Sev | Finding | Disposition |
 |---|---|---|
 | P2 | `make test-backend` failed on the base branch (`m8-hardening` at `ac72406`). `unit/test_doc_links.py::test_the_docs_index_lists_every_document` failed because the merge of wave 1-C added `docs/performance.md` after wave 2 had added the docs-index check, and the index never gained the new file. | Fixed: `docs/README.md` lists `performance.md` and `acceptance.md`. |
-| P3 | security.md T6/T7 (host-trust threats) had no row in `docs/security-test-matrix.md`, and the app's part of the control had only partial tests | Fixed: "Host isolation (T6, T7)" matrix section; new `integration/test_admin_cli.py::test_doctor_warns_when_the_data_dir_is_readable_by_others` and `clients/accessionctl/tests/test_mcp_bridge.py::test_no_cli_module_can_reach_the_database_docker_or_the_host` |
-| P3 | Three opt-in CLI live-server tests have been stale since the M6 review policy: `clients/accessionctl/tests/test_live_server.py::test_m1_gate_agent_flow`, `::test_m2_catalog_scenario` and `::test_m3_scan_scenario`. They have an agent token create unverified Works and Releases directly, which now correctly answers `REVIEW_REQUIRED` (SC-05, ADR-0006). `make test-cli` skips them without a live server, so nothing caught the drift. | Marked `xfail(strict=True)` at M8-10. **Fixed in M8 review round 1B (R1B-12):** the mark is gone and the three flows were rewritten for the review policy. A person (REST) creates the VERIFIED Release and approves the proposals; the agent adds copies with `EXACT_IDENTIFIER` evidence and files the rest with `--review-fallback proposal`; `REVIEW_REQUIRED` (exit 7) is asserted only at the steps where it is expected. They are still opt-in and ran against a live server (see "Commands run"). |
+| P3 | security.md T6/T7 (host-trust threats) had no row in `docs/security-test-matrix.md`, and the app's part of the control had only partial tests | Fixed: "Host isolation (T6, T7)" matrix section; new `integration/test_admin_cli.py::test_doctor_warns_when_the_data_dir_is_readable_by_others` and `clients/slipcasectl/tests/test_mcp_bridge.py::test_no_cli_module_can_reach_the_database_docker_or_the_host` |
+| P3 | Three opt-in CLI live-server tests have been stale since the M6 review policy: `clients/slipcasectl/tests/test_live_server.py::test_m1_gate_agent_flow`, `::test_m2_catalog_scenario` and `::test_m3_scan_scenario`. They have an agent token create unverified Works and Releases directly, which now correctly answers `REVIEW_REQUIRED` (SC-05, ADR-0006). `make test-cli` skips them without a live server, so nothing caught the drift. | Marked `xfail(strict=True)` at M8-10. **Fixed in M8 review round 1B (R1B-12):** the mark is gone and the three flows were rewritten for the review policy. A person (REST) creates the VERIFIED Release and approves the proposals; the agent adds copies with `EXACT_IDENTIFIER` evidence and files the rest with `--review-fallback proposal`; `REVIEW_REQUIRED` (exit 7) is asserted only at the steps where it is expected. They are still opt-in and ran against a live server (see "Commands run"). |
 
 ## M8 gate status
 
@@ -650,14 +650,14 @@ in `docs/verification-pending.md`. Everything that can be checked from a checkou
 | Command | Result |
 |---|---|
 | `make lint` (ruff, ruff format, mypy, ESLint, tsc, for the backend, frontend and CLI) | pass |
-| `make test-backend` | 2997 passed, 0 skipped (after M8 review round 3). Measured with `cd backend && uv run pytest --collect-only -q \| tail -1` (2997 collected) and the `make test-backend` run itself; the number is the same with or without `clients/accessionctl/.venv` (the doc-link test skips `.venv` and `node_modules`, which earlier changed the count by one case per Markdown file a venv holds) |
+| `make test-backend` | 2997 passed, 0 skipped (after M8 review round 3). Measured with `cd backend && uv run pytest --collect-only -q \| tail -1` (2997 collected) and the `make test-backend` run itself; the number is the same with or without `clients/slipcasectl/.venv` (the doc-link test skips `.venv` and `node_modules`, which earlier changed the count by one case per Markdown file a venv holds) |
 | `make test-cli` | 368 passed, 6 skipped (the opt-in live-server tests) |
-| The CLI live-server tests against a disposable instance (`ACCESSIONCTL_LIVE_URL`/`_TOKEN`/`_READONLY_TOKEN`, plus `_ADMIN_USER`/`_ADMIN_PASSWORD` for the sponsor flows; server on a temporary `DATA_DIR`, admin and tokens from `accession-admin`) | 6 passed, 0 xfailed (round 1B rewrote the three flows) |
+| The CLI live-server tests against a disposable instance (`SLIPCASECTL_LIVE_URL`/`_TOKEN`/`_READONLY_TOKEN`, plus `_ADMIN_USER`/`_ADMIN_PASSWORD` for the sponsor flows; server on a temporary `DATA_DIR`, admin and tokens from `slipcase-admin`) | 6 passed, 0 xfailed (round 1B rewrote the three flows) |
 | `cd frontend && pnpm test` (Vitest) | 26 files, 339 tests passed |
 | `make test-e2e` (Playwright, 17 projects incl. `scenario-17.spec.ts`) | 71 passed |
 | `make seed-demo backup restore-test` (disposable `DEV_DATA`) | backup verified (12 Works, 14 Holdings, 9 activity sessions); restore drill OK: schema current, search index rebuilt, 4 tokens to rotate. The demo seed has no photos; restores with photos are covered by `integration/test_restore.py` and the scenario-13 test. |
 | `make smoke` (image built from this tree, arm64, UID 4321, read-only root, cap-drop ALL) | install smoke PASS, including a backup written to `/backups` by the container UID and `restore --verify-only` on it |
-| `GATE_IMAGE=accession:smoke scripts/m1_gate_demo.sh` | M1 GATE DEMO PASS, including the restart without loss |
+| `GATE_IMAGE=slipcase:smoke scripts/m1_gate_demo.sh` | M1 GATE DEMO PASS, including the restart without loss |
 
 Not re-run, because they need the network: `make audit` and `make image-scan`. They were clean on
 2026-11-08 (security.md §11). Re-run both before tagging.

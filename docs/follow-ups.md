@@ -42,7 +42,7 @@ blocks a release; each is small unless it says otherwise. Checks that need a rea
   finished (no catalog, so no backup is needed); `--no-backup` is the way on.
 - An interrupted `compose up` is told apart by Compose's exit status (129, 130, 143); the
   shell's own trap normally answers first.
-- The blocked-address page does not point at `accession hosts add`.
+- The blocked-address page does not point at `slipcase hosts add`.
 
 ## Guards without a test of their own
 

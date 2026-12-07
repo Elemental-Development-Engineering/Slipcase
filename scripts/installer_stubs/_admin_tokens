@@ -1,5 +1,5 @@
 #!/bin/sh
-# Stub of `accession-admin tokens ...` for scripts/test_install_sh.py (run by the docker stub).
+# Stub of `slipcase-admin tokens ...` for scripts/test_install_sh.py (run by the docker stub).
 # Tokens live in $STUB_STATE/tokens as name|status|scopes|secret|last_used|sponsor lines.
 S="$STUB_STATE"
 T="$S/tokens"
@@ -8,7 +8,7 @@ st() { if [ -f "$S/$1" ]; then cat "$S/$1"; else printf '%s\n' "$2"; fi; }
 new_secret() {
     n=$(($(st token_seq 0) + 1))
     echo "$n" >"$S/token_seq"
-    printf 'acc_stubtoken%04d_SECRETSECRET%04d\n' "$n" "$n"
+    printf 'slp_stubtoken%04d_SECRETSECRET%04d\n' "$n" "$n"
 }
 active() { awk -F'|' -v n="$1" '$1 == n && $2 == "ACTIVE"' "$T"; }
 act="$1"
@@ -79,7 +79,7 @@ case "$act" in
         tools="catalog_search"
         case ",$sc," in *,proposals:write,*) tools="$tools, catalog_propose_change" ;; esac
         case ",$sc," in *,catalog:write,*) tools="$tools, catalog_update_work" ;; esac
-        # shellcheck disable=SC2016  # ${ACCESSION_TOKEN} is literal text in the snippet
-        printf 'mcp_servers:\n  accession:\n    url: "%s/mcp"\n    headers: { Authorization: "Bearer ${ACCESSION_TOKEN}" }\n    tools:\n      include: [%s]\n' "$url" "$tools" ;;
+        # shellcheck disable=SC2016  # ${SLIPCASE_TOKEN} is literal text in the snippet
+        printf 'mcp_servers:\n  slipcase:\n    url: "%s/mcp"\n    headers: { Authorization: "Bearer ${SLIPCASE_TOKEN}" }\n    tools:\n      include: [%s]\n' "$url" "$tools" ;;
 esac
 exit 0

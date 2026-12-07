@@ -274,7 +274,7 @@ for (const scheme of ["light", "dark"] as const) {
       await check(page, "Login, wrong password", failures);
       // First-run setup is only reachable while no admin exists; its status call is answered locally.
       await page.route("**/api/v1/setup", (route) => (route.request().method() === "GET" ? route.fulfill({ json: { setup_required: true } }) : route.continue()));
-      await screen(page, "Setup", "/setup", () => expect(page.getByRole("heading", { name: "Welcome to Accession" })).toBeVisible(), failures);
+      await screen(page, "Setup", "/setup", () => expect(page.getByRole("heading", { name: "Welcome to Slipcase" })).toBeVisible(), failures);
       await page.getByRole("button", { name: "Create account" }).click();
       await check(page, "Setup, validation errors", failures);
       await page.getByText("Advanced", { exact: true }).click();

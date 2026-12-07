@@ -20,7 +20,7 @@ import httpx
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from accession.db.session import Database
+from slipcase.db.session import Database
 from tests.auth_helpers import LOCAL, TOKENS, bearer, csrf_headers, login
 from tests.catalog_support import new_entry
 

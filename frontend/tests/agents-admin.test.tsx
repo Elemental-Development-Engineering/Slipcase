@@ -5,7 +5,7 @@ import { loggedIn, mockApi, renderApp } from "./helpers";
 import { page } from "./fixtures";
 import { personView, userView } from "./fixtures-m5";
 
-const SECRET = "acc_abcdefghij12_SECRETSECRETSECRETSECRETSECRETSECRETSECRETS";
+const SECRET = "slp_abcdefghij12_SECRETSECRETSECRETSECRETSECRETSECRETSECRETS";
 
 const people = page([
   personView({ id: "p1", display_name: "Ada", linked_user: { id: "u1", username: "ada" } }),
@@ -34,7 +34,7 @@ const tokenView = (over: Record<string, unknown> = {}) => ({
   ...over,
 });
 
-const HERMES = 'mcp_servers:\n  accession:\n    url: "https://catalog.example.lan/mcp"\n    headers: { Authorization: "Bearer ${ACCESSION_TOKEN}" }\n';
+const HERMES = 'mcp_servers:\n  slipcase:\n    url: "https://catalog.example.lan/mcp"\n    headers: { Authorization: "Bearer ${SLIPCASE_TOKEN}" }\n';
 const snippets = {
   token_id: "t1",
   name: "malcador",
@@ -42,12 +42,12 @@ const snippets = {
   base_url_configured: true,
   mcp_url: "https://catalog.example.lan/mcp",
   mcp_enabled: true,
-  token_env_var: "ACCESSION_TOKEN",
-  url_env_var: "ACCESSION_URL",
+  token_env_var: "SLIPCASE_TOKEN",
+  url_env_var: "SLIPCASE_URL",
   tools: ["catalog_search"],
   snippets: [
     { kind: "hermes_http", title: "Hermes (HTTP, recommended)", language: "yaml", target: "~/.hermes/config.yaml", text: HERMES },
-    { kind: "accessionctl_env", title: "Env file (accessionctl and Hermes)", language: "dotenv", target: "~/.hermes/.env", text: "ACCESSION_URL=https://catalog.example.lan\nACCESSION_TOKEN=paste-the-token-shown-once\n" },
+    { kind: "slipcasectl_env", title: "Env file (slipcasectl and Hermes)", language: "dotenv", target: "~/.hermes/.env", text: "SLIPCASE_URL=https://catalog.example.lan\nSLIPCASE_TOKEN=paste-the-token-shown-once\n" },
   ],
 };
 
@@ -112,13 +112,13 @@ describe("Settings -> Agents", () => {
     const snippet = await screen.findByTestId("snippet-text");
     expect(snippet.textContent).toBe(HERMES);
     expect(screen.getByTestId("one-step-hint").textContent).toBe(
-      "On the server, ./accession agent add <name> --user <account> does all of this in one step (for this agent: ./accession agent rotate malcador --user <account>).",
+      "On the server, ./slipcase agent add <name> --user <account> does all of this in one step (for this agent: ./slipcase agent rotate malcador --user <account>).",
     );
-    expect(snippet.textContent).toContain("${ACCESSION_TOKEN}");
+    expect(snippet.textContent).toContain("${SLIPCASE_TOKEN}");
     expect(document.body.textContent).not.toContain(SECRET.slice(17)); // only the input's value holds it
     expect(document.querySelectorAll(`[value="${SECRET}"]`)).toHaveLength(1);
-    await user.click(screen.getByRole("button", { name: "Env file (accessionctl and Hermes)" }));
-    expect(screen.getByTestId("snippet-text").textContent).toContain("ACCESSION_TOKEN=paste-the-token-shown-once");
+    await user.click(screen.getByRole("button", { name: "Env file (slipcasectl and Hermes)" }));
+    expect(screen.getByTestId("snippet-text").textContent).toContain("SLIPCASE_TOKEN=paste-the-token-shown-once");
     expect(screen.getByTestId("snippet-text").textContent).not.toContain(SECRET);
 
     await user.click(screen.getByRole("button", { name: "Done, I have stored it" }));

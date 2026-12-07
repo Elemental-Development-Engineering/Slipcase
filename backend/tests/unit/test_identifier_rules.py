@@ -6,7 +6,7 @@ from typing import Any
 
 import pytest
 
-from accession.domain.identifier_rules import (
+from slipcase.domain.identifier_rules import (
     BARCODE_SCHEMES,
     INPUT_SCHEMES,
     STORED_SCHEMES,

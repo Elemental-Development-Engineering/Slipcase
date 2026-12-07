@@ -12,10 +12,10 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import text
 
-from accession.db.session import Database
-from accession.domain.clock import new_id
-from accession.domain.identifiers import classify
-from accession.schemas.catalog import WorkPage
+from slipcase.db.session import Database
+from slipcase.domain.clock import new_id
+from slipcase.domain.identifiers import classify
+from slipcase.schemas.catalog import WorkPage
 from tests.catalog_support import HOLDINGS, SEARCH, WORKS
 from tests.conftest import SeededUser, SetActor
 from tests.factory import load_catalog_json

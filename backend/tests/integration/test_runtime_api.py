@@ -13,8 +13,8 @@ from fastapi import APIRouter, FastAPI
 from fastapi.testclient import TestClient
 from pydantic import BaseModel
 
-from accession.config import Settings
-from accession.main import create_app
+from slipcase.config import Settings
+from slipcase.main import create_app
 from tests.conftest import SeededUser, SetActor
 from tests.factory import make_settings
 
@@ -72,9 +72,9 @@ def test_version_and_readyz_do_not_build_alembic_contexts(
 
 
 def test_configure_logging_holds_alembic_at_warning_outside_migrations(tmp_path: Path) -> None:
-    from accession.db.engine import create_db_engine
-    from accession.db.migrations import upgrade_to_head
-    from accession.log import configure_logging
+    from slipcase.db.engine import create_db_engine
+    from slipcase.db.migrations import upgrade_to_head
+    from slipcase.log import configure_logging
 
     root = logging.getLogger()
     saved_handlers, saved_level = list(root.handlers), root.level
@@ -164,7 +164,7 @@ def _app_with_test_routes(settings: Settings, tmp_path: Path) -> FastAPI:
 
     @router.get("/api/v1/test-crash")
     def crash() -> None:
-        raise RuntimeError("Bearer acc_secret should be scrubbed")
+        raise RuntimeError("Bearer slp_secret should be scrubbed")
 
     app.router.routes.insert(0, router.routes[0])
     app.router.routes.insert(0, router.routes[1])
@@ -193,7 +193,7 @@ def test_unhandled_error_is_500_envelope(
         r = c.get("/api/v1/test-crash")
     assert r.status_code == 500
     assert r.json()["error"]["code"] == "INTERNAL_ERROR"
-    assert "acc_secret" not in r.text
+    assert "slp_secret" not in r.text
     assert r.headers["x-request-id"]
 
 
@@ -224,9 +224,9 @@ def test_body_limit(settings: Settings, db: object, tmp_path: Path) -> None:
 def test_access_log_uses_route_template_and_no_query(
     client: TestClient, caplog: pytest.LogCaptureFixture
 ) -> None:
-    caplog.set_level(logging.INFO, logger="accession.access")
+    caplog.set_level(logging.INFO, logger="slipcase.access")
     client.get("/api/v1/version?q=secret-search-text")
-    records = [r for r in caplog.records if r.name == "accession.access"]
+    records = [r for r in caplog.records if r.name == "slipcase.access"]
     assert records
     rec = records[-1]
     assert getattr(rec, "route") == "/api/v1/version"
@@ -254,7 +254,7 @@ def test_readyz_schema_not_ready_without_auto_migrate(tmp_path: Path) -> None:
 def test_api_routes_answer_schema_not_ready(tmp_path: Path, admin: SeededUser) -> None:
     settings = make_settings(tmp_path / "other", auto_migrate=False)
     app = create_app(settings, web_dir=tmp_path / "web")
-    from accession.security.actor import StaticActorResolver, set_actor_resolver
+    from slipcase.security.actor import StaticActorResolver, set_actor_resolver
 
     set_actor_resolver(app, StaticActorResolver(admin.actor))
     with TestClient(app, base_url="http://localhost") as c:

@@ -69,18 +69,18 @@ jobs:
     runs-on: ubuntu-latest
     defaults:
       run:
-        working-directory: clients/accessionctl
+        working-directory: clients/slipcasectl
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86 # v5.4.2
         with:
           python-version: ${{ env.PYTHON_VERSION }}
           enable-cache: true
-          cache-dependency-glob: clients/accessionctl/uv.lock
+          cache-dependency-glob: clients/slipcasectl/uv.lock
       - run: uv sync --frozen
       - run: uv run ruff check .
       - run: uv run ruff format --check .
-      - run: uv run mypy accessionctl
+      - run: uv run mypy slipcasectl
       - run: uv run pytest
 
   openapi:
@@ -106,7 +106,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
         working-directory: frontend
       - name: Snapshot matches the app
-        run: uv run python -m accession.openapi_snapshot --check
+        run: uv run python -m slipcase.openapi_snapshot --check
         working-directory: backend
       - name: Generated TypeScript types match the snapshot
         run: |
@@ -154,11 +154,11 @@ jobs:
           uv export --frozen --no-dev --no-hashes --no-emit-project -o "$RUNNER_TEMP/backend-reqs.txt"
           uvx pip-audit==2.10.1 --strict --no-deps --disable-pip -r "$RUNNER_TEMP/backend-reqs.txt"
         working-directory: backend
-      - name: pip-audit (accessionctl, locked production dependencies)
+      - name: pip-audit (slipcasectl, locked production dependencies)
         run: |
           uv export --frozen --no-dev --no-hashes --no-emit-project -o "$RUNNER_TEMP/cli-reqs.txt"
           uvx pip-audit==2.10.1 --strict --no-deps --disable-pip -r "$RUNNER_TEMP/cli-reqs.txt"
-        working-directory: clients/accessionctl
+        working-directory: clients/slipcasectl
       - name: pnpm audit (frontend, production, high and above)
         run: pnpm audit --prod --audit-level high
         working-directory: frontend
@@ -202,15 +202,15 @@ jobs:
         with:
           context: .
           load: true
-          tags: accession:smoke
+          tags: slipcase:smoke
           cache-from: type=gha
           cache-to: type=gha,mode=max
       - name: scripts/install_smoke.sh
-        run: SMOKE_IMAGE=accession:smoke sh scripts/install_smoke.sh
+        run: SMOKE_IMAGE=slipcase:smoke sh scripts/install_smoke.sh
       - name: install.sh end to end (bundle mode, claim, status, backup, update, uninstall)
-        run: E2E_IMAGE=accession:smoke sh scripts/install_e2e.sh
+        run: E2E_IMAGE=slipcase:smoke sh scripts/install_e2e.sh
       - name: id -u is the unprivileged default (R1-17)
-        run: test "$(docker run --rm accession:smoke id -u)" = 65532
+        run: test "$(docker run --rm slipcase:smoke id -u)" = 65532
 
   image-scan:
     name: Image vulnerability scan (Trivy)
@@ -222,13 +222,13 @@ jobs:
         with:
           context: .
           load: true
-          tags: accession:scan
+          tags: slipcase:scan
           cache-from: type=gha
       # Fails on CRITICAL/HIGH findings that have a fix available. Findings are fixed (rebuild,
       # lockfile bump), not suppressed. aquasecurity/trivy-action v0.36.0, pinned to its commit.
       - uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
-          image-ref: accession:scan
+          image-ref: slipcase:scan
           scanners: vuln
           severity: CRITICAL,HIGH
           ignore-unfixed: true

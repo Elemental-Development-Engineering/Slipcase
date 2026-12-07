@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from accession.domain.coverage import (
+from slipcase.domain.coverage import (
     CoverageRow,
     all_seasons_known_default,
     all_seasons_known_errors,
@@ -13,7 +13,7 @@ from accession.domain.coverage import (
     release_coverage_label,
     season_summary,
 )
-from accession.domain.inventory import (
+from slipcase.domain.inventory import (
     MAX_LOCATION_DEPTH,
     location_ancestors,
     location_depth,
@@ -25,7 +25,7 @@ from accession.domain.inventory import (
     provider_label_errors,
     website_url_errors,
 )
-from accession.domain.works import (
+from slipcase.domain.works import (
     CreatorLine,
     SeriesLine,
     all_seasons_known_after_type_change,
@@ -33,7 +33,7 @@ from accession.domain.works import (
     series_errors,
     work_type_change_errors,
 )
-from accession.errors import FieldError
+from slipcase.errors import FieldError
 
 D = chr(0x2013)  # en dash
 

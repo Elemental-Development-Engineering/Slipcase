@@ -25,11 +25,11 @@ from fastapi import FastAPI
 from mcp.shared.exceptions import MCPError
 from sqlalchemy import text
 
-from accession.db.session import Database
-from accession.mcp import TOOL_NAMES, TOOL_SCOPES
-from accession.mcp.results import output_schema
-from accession.schemas.intake import ResolveResult
-from accession.schemas.proposals import ProposalFiled, ProposalPage, ProposalView
+from slipcase.db.session import Database
+from slipcase.mcp import TOOL_NAMES, TOOL_SCOPES
+from slipcase.mcp.results import output_schema
+from slipcase.schemas.intake import ResolveResult
+from slipcase.schemas.proposals import ProposalFiled, ProposalPage, ProposalView
 from tests import live_http
 from tests.catalog_support import scenario
 from tests.integration.test_mcp import (
@@ -43,7 +43,7 @@ from tests.integration.test_mcp import (
     tool_error,
 )
 
-CLI_DIR = Path(__file__).resolve().parents[3] / "clients" / "accessionctl"
+CLI_DIR = Path(__file__).resolve().parents[3] / "clients" / "slipcasectl"
 if CLI_DIR.is_dir() and str(CLI_DIR) not in sys.path:
     sys.path.insert(0, str(CLI_DIR))
 
@@ -705,13 +705,13 @@ async def test_complete_open_keeps_what_the_call_leaves_null(live: Live) -> None
 def test_cli_complete_open_retry_with_the_same_key_logs_once(
     live: Live, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """Review R1-03 against the real server: ``accessionctl activity log-read --complete-open``
+    """Review R1-03 against the real server: ``slipcasectl activity log-read --complete-open``
     retried with the same ``--idempotency-key`` (a lost response) replays the move instead of
     logging a second COMPLETED session."""
-    from accessionctl import cli
+    from slipcasectl import cli
 
     token = logger_token(live)
-    env = {"ACCESSION_URL": live.url, "ACCESSION_TOKEN": token}
+    env = {"SLIPCASE_URL": live.url, "SLIPCASE_TOKEN": token}
     argv = [
         "activity", "log-read", "--work", LES_MAREES, "--state", "completed",
         "--complete-open", "--idempotency-key", "cli-finish-1", "--json",
@@ -844,7 +844,7 @@ async def test_a_busy_database_is_the_same_503_as_a_tool_error(
 ) -> None:
     from sqlalchemy.exc import OperationalError
 
-    from accession.services.pipeline import Pipeline
+    from slipcase.services.pipeline import Pipeline
 
     writer, _ = live.token(WRITER)
 

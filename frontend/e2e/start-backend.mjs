@@ -1,5 +1,5 @@
 // Starts the real backend for the e2e suite: a fresh DATA_DIR, one admin created with the CLI
-// (so no setup code has to be scraped from a log), then `python -m accession` on a free port.
+// (so no setup code has to be scraped from a log), then `python -m slipcase` on a free port.
 // Playwright owns this process (webServer) and stops it with the rest of the suite.
 import { spawn, spawnSync } from "node:child_process";
 import { mkdirSync } from "node:fs";
@@ -33,10 +33,10 @@ if (fakePort) {
 // BASE_URL is set because `vite preview` rewrites the Host header to the backend's (changeOrigin),
 // so the Origin check for the non-loopback test host can only pass against a configured base URL.
 
-const migrate = spawnSync("uv", ["run", "accession-admin", "migrate"], { cwd: backend, env, stdio: "inherit" });
+const migrate = spawnSync("uv", ["run", "slipcase-admin", "migrate"], { cwd: backend, env, stdio: "inherit" });
 if (migrate.status !== 0) process.exit(migrate.status ?? 1);
 
-const admin = spawnSync("uv", ["run", "accession-admin", "create-admin", "--username", user, "--display-name", "E2E Admin", "--password-stdin"], {
+const admin = spawnSync("uv", ["run", "slipcase-admin", "create-admin", "--username", user, "--display-name", "E2E Admin", "--password-stdin"], {
   cwd: backend,
   env,
   input: `${password}\n`,
@@ -44,6 +44,6 @@ const admin = spawnSync("uv", ["run", "accession-admin", "create-admin", "--user
 });
 if (admin.status !== 0) process.exit(admin.status ?? 1);
 
-const server = spawn("uv", ["run", "python", "-m", "accession"], { cwd: backend, env, stdio: "inherit" });
+const server = spawn("uv", ["run", "python", "-m", "slipcase"], { cwd: backend, env, stdio: "inherit" });
 for (const sig of ["SIGTERM", "SIGINT"]) process.on(sig, () => server.kill(sig));
 server.on("exit", (code) => process.exit(code ?? 0));

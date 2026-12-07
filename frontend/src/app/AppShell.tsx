@@ -197,7 +197,7 @@ function AppShell() {
             <span aria-hidden className="sm:hidden">
               A
             </span>
-            <span className="sr-only sm:not-sr-only">Accession</span>
+            <span className="sr-only sm:not-sr-only">Slipcase</span>
           </Link>
           <nav aria-label="Main" className="flex flex-1 items-center sm:gap-1">
             <NavLink to="/library" className={linkClass}>

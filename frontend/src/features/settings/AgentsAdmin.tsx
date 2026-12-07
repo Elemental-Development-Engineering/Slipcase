@@ -174,7 +174,7 @@ function SecretOnce({ token, name, onDone }: { token: string; name: string; onDo
       <Alert variant="warning">
         <p className="font-medium">Copy it now: it is shown only this once.</p>
         <p className="mt-1">
-          Accession keeps only a hash, so it cannot show it again. Put it in the agent&apos;s env file as <code>ACCESSION_TOKEN</code> (mode 0600), never in a
+          Slipcase keeps only a hash, so it cannot show it again. Put it in the agent&apos;s env file as <code>SLIPCASE_TOKEN</code> (mode 0600), never in a
           repository, a chat or a URL. If it is lost, rotate the token.
         </p>
       </Alert>
@@ -203,8 +203,8 @@ export function SnippetsPanel({ id }: { id: string }) {
   return (
     <div className="flex min-w-0 flex-col gap-3" aria-label="Connection snippets" role="region">
       <p className="max-w-prose text-sm" data-testid="one-step-hint">
-        On the server, <code className="break-all">./accession agent add &lt;name&gt; --user &lt;account&gt;</code> does all of this in one step (for this agent:{" "}
-        <code className="break-all">./accession agent rotate {s.name} --user &lt;account&gt;</code>).
+        On the server, <code className="break-all">./slipcase agent add &lt;name&gt; --user &lt;account&gt;</code> does all of this in one step (for this agent:{" "}
+        <code className="break-all">./slipcase agent rotate {s.name} --user &lt;account&gt;</code>).
       </p>
       <p className="max-w-prose text-sm text-muted-foreground">
         Each snippet reads the token from the <code>{s.token_env_var}</code> environment variable, so paste it as is and put the token only in the env file.
@@ -242,8 +242,8 @@ export function SnippetsPanel({ id }: { id: string }) {
         </div>
       )}
       <p className="text-sm text-muted-foreground">
-        The stdio snippets launch <code>accessionctl mcp</code>: install the CLI on the agent&apos;s host and replace <code>/path/to/accessionctl</code> with its
-        path. Give the agent the agent guide and the skill in <code className="break-all">clients/agent-skill/accession/</code>.
+        The stdio snippets launch <code>slipcasectl mcp</code>: install the CLI on the agent&apos;s host and replace <code>/path/to/slipcasectl</code> with its
+        path. Give the agent the agent guide and the skill in <code className="break-all">clients/agent-skill/slipcase/</code>.
       </p>
       <a className={`${tapLink} self-start text-sm`} href="/api/v1/agent-guide" target="_blank" rel="noreferrer">
         Open the agent guide
@@ -281,7 +281,7 @@ function ScopePicker({ value, onChange, caps, sponsorName }: { value: string[]; 
           })}
         </fieldset>
       ))}
-      <p className="text-xs text-muted-foreground">Agents can never administer Accession or approve changes.</p>
+      <p className="text-xs text-muted-foreground">Agents can never administer Slipcase or approve changes.</p>
     </div>
   );
 }

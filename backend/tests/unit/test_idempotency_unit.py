@@ -2,9 +2,9 @@ from __future__ import annotations
 
 import pytest
 
-from accession.errors import AppError
-from accession.services import idempotency
-from accession.services.search_index import build_match_query
+from slipcase.errors import AppError
+from slipcase.services import idempotency
+from slipcase.services.search_index import build_match_query
 
 
 def test_fingerprint_is_canonical_and_ignores_dry_run() -> None:

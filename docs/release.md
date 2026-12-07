@@ -1,4 +1,4 @@
-# Releasing Accession
+# Releasing Slipcase
 
 How a version gets from the repository to a household's `docker compose up -d`, and the one-time
 checklist for the first public release (v1.0.0). Maintainer-facing. Users want
@@ -63,10 +63,10 @@ The workflow refuses a stable tag whose `compose.yaml` does not pin that version
 
 - [ ] `compose.yaml`: the `image:` line (the only thing that changes; the release assets pin it
   again from the tag).
-- [ ] `backend/pyproject.toml`, `backend/accession/__init__.py`,
-  `clients/accessionctl/pyproject.toml`, `clients/accessionctl/accessionctl/__init__.py`,
+- [ ] `backend/pyproject.toml`, `backend/slipcase/__init__.py`,
+  `clients/slipcasectl/pyproject.toml`, `clients/slipcasectl/slipcasectl/__init__.py`,
   `frontend/package.json`, `Makefile` (`VERSION`), `compose.dev.yaml` (`VERSION`).
-- [ ] Regenerate what embeds the version: `cd backend && uv lock && cd ../clients/accessionctl && uv lock`,
+- [ ] Regenerate what embeds the version: `cd backend && uv lock && cd ../clients/slipcasectl && uv lock`,
   then `make api-schema` (updates `backend/openapi.json` and the frontend schema types).
 - [ ] `CHANGELOG.md`: rename `[Unreleased]` content to `[1.0.0] - <date>`, add a fresh empty
   `[Unreleased]`, and fix the comparison links at the bottom.
@@ -110,15 +110,14 @@ for public repositories.
 
 ### 5. Reserve the PyPI name (V-07)
 
-`accessionctl` was unregistered on PyPI on 2026-11-07 (HTTP 404).
-
-- [ ] Do the basic trademark search for "Accession" before publishing the name anywhere.
+- [ ] Confirm that `slipcasectl` is available on PyPI.
+- [ ] Do the basic trademark search for "Slipcase" before publishing the name anywhere.
 - [ ] Create a PyPI account with 2FA and an API token scoped to the new project, saved in a `0600`
   file (never on a command line).
-- [ ] Build and upload from `clients/accessionctl`:
+- [ ] Build and upload from `clients/slipcasectl`:
 
   ```sh
-  cd clients/accessionctl
+  cd clients/slipcasectl
   uv build
   UV_PUBLISH_TOKEN="$(cat ~/.config/pypi/token)" uv publish
   ```
@@ -126,7 +125,7 @@ for public repositories.
   Publishing the current `0.1.0.dev0` is enough to hold the name (a pre-release that `pip` and `uv`
   will not pick by default); the real `1.0.0` goes up after the tag (step 9). Test with
   `uv publish --publish-url https://test.pypi.org/legacy/` first if you like.
-- [ ] Update [deployment.md](deployment.md) §2a to offer `uv tool install accessionctl==1.0.0`
+- [ ] Update [deployment.md](deployment.md) §2a to offer `uv tool install slipcasectl==1.0.0`
   alongside the git-tag install once `1.0.0` is on PyPI, and record the date in V-07.
 
 ### 6. Make the ghcr package public
@@ -134,11 +133,11 @@ for public repositories.
 The package does not exist until the first release run creates it, and it is created **private**
 and linked to the repository.
 
-- [ ] After the first run, open GitHub → your organisation → Packages → `accession` → Package
+- [ ] After the first run, open GitHub → your organisation → Packages → `slipcase` → Package
   settings → Change visibility → Public. Confirm "Inherit access from source repository" is
   consistent with the repository being public.
 - [ ] Verify from a machine that is **not** logged in to ghcr:
-  `docker logout ghcr.io; docker pull ghcr.io/elemental-development-engineering/accession:1.0.0`.
+  `docker logout ghcr.io; docker pull ghcr.io/elemental-development-engineering/slipcase:1.0.0`.
 - [ ] The README and deployment guide already assume a public package (no `docker login`). If that
   unauthenticated pull fails, fix the package visibility, not the docs.
 
@@ -148,7 +147,7 @@ happen; if it does, check the package's "Manage Actions access" setting.
 
 ### 7. Dry run with a release candidate (recommended)
 
-- [ ] `git tag -a v1.0.0-rc.1 -m "Accession 1.0.0-rc.1"` on the version-bump commit (with
+- [ ] `git tag -a v1.0.0-rc.1 -m "Slipcase 1.0.0-rc.1"` on the version-bump commit (with
   `compose.yaml` still allowed to pin anything: pre-release tags are not checked against it), then
   `git push origin v1.0.0-rc.1`. This is the only way to see the workflow run before the real tag,
   and it publishes only `1.0.0-rc.1` (no floating tags, a GitHub prerelease).
@@ -163,7 +162,7 @@ Delete a bad candidate's package version in the GitHub UI if you do not want it 
 ### 8. Tag v1.0.0
 
 - [ ] The version-bump commit is on the default branch and the working tree is clean.
-- [ ] `git tag -a v1.0.0 -m "Accession 1.0.0"` then `git push origin v1.0.0`. An annotated tag, on a
+- [ ] `git tag -a v1.0.0 -m "Slipcase 1.0.0"` then `git push origin v1.0.0`. An annotated tag, on a
   commit already on the default branch (the gate checks this).
 - [ ] Never move or delete a pushed release tag. A fix is a new patch version.
 
@@ -175,7 +174,7 @@ Delete a bad candidate's package version in the GitHub UI if you do not want it 
 - [ ] If **publish** or **assets** fails after verify passed, re-run the failed job from the Actions
   UI (they are safe to repeat: tagging the same digest again is a no-op; `gh release create` fails if
   the release exists, in which case upload the four files with `gh release upload`).
-- [ ] Publish `accessionctl` 1.0.0 to PyPI as in step 5, from the tagged commit.
+- [ ] Publish `slipcasectl` 1.0.0 to PyPI as in step 5, from the tagged commit.
 - [ ] Set the ghcr package public (step 6) if you have not.
 
 ### 10. Verify the attestations
@@ -183,7 +182,7 @@ Delete a bad candidate's package version in the GitHub UI if you do not want it 
 Run on any machine with Docker and the GitHub CLI. Substitute the version.
 
 ```sh
-IMAGE=ghcr.io/elemental-development-engineering/accession
+IMAGE=ghcr.io/elemental-development-engineering/slipcase
 VERSION=1.0.0
 
 # Which digest does the tag point at, and does it have both platforms?
@@ -192,7 +191,7 @@ docker buildx imagetools inspect "$IMAGE:$VERSION"
 
 # GitHub build-provenance attestation (signed, ties the image to this repository, workflow and commit)
 DIGEST="$(docker buildx imagetools inspect "$IMAGE:$VERSION" --format '{{json .Manifest}}' | jq -r .digest)"
-gh attestation verify "oci://$IMAGE@$DIGEST" --repo Elemental-Development-Engineering/Accession
+gh attestation verify "oci://$IMAGE@$DIGEST" --repo Elemental-Development-Engineering/Slipcase
 
 # BuildKit SBOM and provenance attestations attached to the image itself
 docker buildx imagetools inspect "$IMAGE:$VERSION" --format '{{json .SBOM}}'       | jq '."linux/amd64".SPDX.packages | length'
@@ -206,7 +205,7 @@ docker pull "$IMAGE:latest"    # expected: manifest unknown
   not exist; `:1`, `:1.0` and `:1.0.0` all resolve to the same digest.
 - [ ] Download the release assets and check `sha256sum -c SHA256SUMS` (three lines: `compose.yaml`,
   `.env.example`, `install.sh`); `compose.yaml`'s `image:` line names `1.0.0`.
-- [ ] `curl -fsSL https://github.com/Elemental-Development-Engineering/Accession/releases/latest/download/install.sh | sh -s -- --help`
+- [ ] `curl -fsSL https://github.com/Elemental-Development-Engineering/Slipcase/releases/latest/download/install.sh | sh -s -- --help`
   prints the installer's options (the `latest/download` URL resolves to this release).
 - [ ] Record the digest in `docs/verification-pending.md` (V-06) and the release notes.
 
@@ -220,8 +219,8 @@ with `docker logout ghcr.io` first so a hidden login cannot help.
   [install.md](install.md). Note every
   question the tester has to ask; each one is a documentation bug.
 - [ ] The installer prints a setup link and QR code; the admin is created from that link (and once
-  from the phone scanning the QR), one item is added, `~/accession/accession restart` keeps the
-  item, and `~/accession/accession backup` writes an archive. Also run `make install-e2e` on each
+  from the phone scanning the QR), one item is added, `~/slipcase/slipcase restart` keeps the
+  item, and `~/slipcase/slipcase backup` writes an archive. Also run `make install-e2e` on each
   architecture before the tag (it covers bundle mode, claim, update and uninstall).
 - [ ] Both architectures pass. Record dates, hosts, tester and gaps in V-06, then fix the docs for
   every gap.
@@ -233,7 +232,7 @@ with `docker logout ghcr.io` first so a hidden login cannot help.
 - [ ] Remove the "Status: release in preparation" note from README.md, and the repository-is-private
   sentence from CONTRIBUTING.md. Mark each V-row's result in `docs/verification-pending.md`.
 - [ ] Start the next `[Unreleased]` entry. Install the release on `garage-agent` the way every user
-  does: `~/accession/accession update` ([guides/release-verification.md](guides/release-verification.md)
+  does: `~/slipcase/slipcase update` ([guides/release-verification.md](guides/release-verification.md)
   10.2 has the checks).
 
 ## Patch and minor releases

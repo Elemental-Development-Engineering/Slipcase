@@ -59,7 +59,7 @@ export function LoginPage() {
 
   return (
     <main className="mx-auto flex min-h-dvh max-w-sm flex-col justify-center gap-6 px-4 py-8">
-      <h1 className="font-serif text-3xl">Accession</h1>
+      <h1 className="font-serif text-3xl">Slipcase</h1>
       <form onSubmit={onSubmit} className="flex flex-col gap-4">
         {expired && <Alert variant="warning">Your session expired. Sign in again to continue.</Alert>}
         {error && <Alert variant="danger">{error}</Alert>}

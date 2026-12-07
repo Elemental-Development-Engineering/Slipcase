@@ -12,13 +12,13 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from accession.db.session import Database
-from accession.main import create_app
-from accession.services.app_settings import store_setting
+from slipcase.db.session import Database
+from slipcase.main import create_app
+from slipcase.services.app_settings import store_setting
 from tests.factory import create_test_database, make_settings
 
 PATCH = "/api/v1/settings"
-COOKIE = {"Cookie": "accession_session=abc"}
+COOKIE = {"Cookie": "slipcase_session=abc"}
 
 
 def _client(tmp_path: Path, template: Path, **overrides: object) -> Iterator[TestClient]:
@@ -177,9 +177,9 @@ def test_cookie_unsafe_requests_origin_rules(
 @pytest.mark.parametrize(
     "cookie",
     [
-        "x=a b c; accession_session=abc",  # SimpleCookie parses nothing here (R1-19)
-        'theme="dark; accession_session=abc',
-        "accession_session=abc; broken",
+        "x=a b c; slipcase_session=abc",  # SimpleCookie parses nothing here (R1-19)
+        'theme="dark; slipcase_session=abc',
+        "slipcase_session=abc; broken",
     ],
 )
 def test_session_cookie_detection_matches_auth_parser(configured: TestClient, cookie: str) -> None:
@@ -187,7 +187,7 @@ def test_session_cookie_detection_matches_auth_parser(configured: TestClient, co
     # session cookie, so a cookie request with neither Origin nor Referer is rejected.
     from starlette.requests import cookie_parser
 
-    assert "accession_session" in cookie_parser(cookie)
+    assert "slipcase_session" in cookie_parser(cookie)
     status, code = _status(configured, "PATCH", Host="catalog.example.lan", Cookie=cookie)
     assert (status, code) == (403, "CSRF_FAILED")
 
@@ -225,7 +225,7 @@ def test_credential_less_requests(configured: TestClient) -> None:
 
 
 def test_bearer_requests_are_exempt_except_mcp_foreign_origin(configured: TestClient) -> None:
-    bearer = {"Host": "catalog.example.lan", "Authorization": "Bearer acc_x", **COOKIE}
+    bearer = {"Host": "catalog.example.lan", "Authorization": "Bearer slp_x", **COOKIE}
     assert _status(configured, "PATCH", **bearer)[0] == 401
     assert _status(configured, "PATCH", **bearer, Origin="https://evil.example")[0] == 401
     assert _status(configured, "POST", "/mcp", **bearer, Origin="https://evil.example") == (

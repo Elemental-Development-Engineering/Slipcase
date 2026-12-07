@@ -24,7 +24,7 @@ test("issue, copy, use, revoke: the revoked token fails on the next request", as
   expect((await issued).request().headers()["idempotency-key"]).toBeUndefined();
 
   const secretBox = page.getByLabel("Token (shown once)");
-  await expect(secretBox).toHaveValue(/^acc_[a-z0-9]{12}_[A-Za-z0-9_-]{43}$/);
+  await expect(secretBox).toHaveValue(/^slp_[a-z0-9]{12}_[A-Za-z0-9_-]{43}$/);
   const token = await secretBox.inputValue();
 
   await page.getByRole("button", { name: "Copy token" }).click();
@@ -33,7 +33,7 @@ test("issue, copy, use, revoke: the revoked token fails on the next request", as
 
   await page.getByRole("button", { name: "Copy Hermes (HTTP, recommended)" }).click();
   const hermes = await page.evaluate(() => navigator.clipboard.readText());
-  expect(hermes).toContain('Authorization: "Bearer ${ACCESSION_TOKEN}"');
+  expect(hermes).toContain('Authorization: "Bearer ${SLIPCASE_TOKEN}"');
   expect(hermes).toMatch(/url: "http[^"]+\/mcp"/);
   expect(hermes).not.toContain(token.slice(17));
 

@@ -18,15 +18,15 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from accession.db.session import Database
-from accession.main import create_app
-from accession.security.actor import Role
-from accession.services.app_settings import store_setting
+from slipcase.db.session import Database
+from slipcase.main import create_app
+from slipcase.security.actor import Role
+from slipcase.services.app_settings import store_setting
 from tests.auth_helpers import LOGIN, LOGOUT, SETTINGS, cookie_attributes, login
 from tests.factory import create_test_database, insert_user, make_settings
 
 PATCH = "/api/v1/settings"
-COOKIE = {"Cookie": "accession_session=abc"}
+COOKIE = {"Cookie": "slipcase_session=abc"}
 NOW = "2026-12-05T00:00:00.000Z"
 HTML_ACCEPT = "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"
 
@@ -198,7 +198,7 @@ def test_rebinding_name_is_refused_at_the_host_check(configured: TestClient) -> 
 
 
 def test_bearer_mcp_same_origin_and_foreign_origin(configured: TestClient) -> None:
-    bearer = {"Host": "192.168.0.9:8090", "Authorization": "Bearer acc_x"}
+    bearer = {"Host": "192.168.0.9:8090", "Authorization": "Bearer slp_x"}
     foreign = _status(configured, "POST", "/mcp", **bearer, Origin="https://evil.example")
     assert foreign == (403, "CSRF_FAILED")
     same = _status(configured, "POST", "/mcp", **bearer, Origin="http://192.168.0.9:8090")
@@ -218,7 +218,7 @@ def _app_with_admin(tmp_path: Path, template: Path, **overrides: object) -> tupl
 def _session_id(response: object) -> str:
     attrs = cookie_attributes(response)  # type: ignore[arg-type]
     name, _, value = attrs[0].partition("=")
-    assert name == "accession_session"
+    assert name == "slipcase_session"
     return value
 
 
@@ -233,7 +233,7 @@ def test_login_and_mutation_on_a_lan_ip_with_an_https_tailnet_base_url(
         assert "Secure" not in cookie_attributes(r)  # a plain-http page can keep the session
         sid, csrf = _session_id(r), r.json()["csrf_token"]
         c.cookies.clear()
-        auth = {"Cookie": f"accession_session={sid}", "X-CSRF-Token": csrf}
+        auth = {"Cookie": f"slipcase_session={sid}", "X-CSRF-Token": csrf}
         r = c.patch(SETTINGS, json={"timezone": "UTC"}, headers={**auth, "Origin": lan})
         assert r.status_code == 200, r.text
         r = c.patch(
@@ -273,7 +273,7 @@ def test_login_behind_a_trusted_proxy_on_an_allowed_host(
         "X-Forwarded-Host": "catalog.home.arpa",
         "X-Forwarded-For": "192.168.0.50",
     }
-    with TestClient(app, base_url="http://accession:8090", client=("172.17.0.1", 1)) as c:  # type: ignore[arg-type]
+    with TestClient(app, base_url="http://slipcase:8090", client=("172.17.0.1", 1)) as c:  # type: ignore[arg-type]
         r = login(c, "ada", origin="https://catalog.home.arpa", **forwarded)
         assert r.status_code == 200, r.text
         assert "Secure" in cookie_attributes(r)  # the proxy said https
@@ -379,7 +379,7 @@ def test_blocked_page_says_what_is_true_and_gives_the_server_side_way_back(
     text = " ".join(r.text.split())
     assert "always work" not in text
     assert "--local-only" in text
-    assert "docker compose exec accession accession-admin hosts add NAME" in text
+    assert "docker compose exec slipcase slipcase-admin hosts add NAME" in text
     assert "install folder" in text
     assert "evil.example" not in text
 

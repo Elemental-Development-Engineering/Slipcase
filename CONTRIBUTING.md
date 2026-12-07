@@ -1,4 +1,4 @@
-# Contributing to Accession
+# Contributing to Slipcase
 
 Thanks for your interest! The repository opens to the public with v1.0
 (see [docs/release.md](docs/release.md)); until then it is private. The documentation index is
@@ -6,7 +6,7 @@ Thanks for your interest! The repository opens to the public with v1.0
 
 ## License of contributions
 
-Accession is MIT-licensed. Contributions are accepted under the same license
+Slipcase is MIT-licensed. Contributions are accepted under the same license
 (inbound = outbound); there is no CLA. By submitting a change you confirm you have the right to
 license it under MIT.
 
@@ -32,6 +32,6 @@ license it under MIT.
 
 - Semantic versioning. Pre-1.0 minor versions may change APIs; the REST API is versioned
   separately under `/api/v1`.
-- Images: `ghcr.io/elemental-development-engineering/accession:<x.y.z>` plus `x.y` and `x`
+- Images: `ghcr.io/elemental-development-engineering/slipcase:<x.y.z>` plus `x.y` and `x`
   tags. Documentation never uses `latest`.
 - Each release updates `CHANGELOG.md` and regenerates `THIRD_PARTY_NOTICES.md`.

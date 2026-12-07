@@ -1,11 +1,11 @@
-# Accession — HTTP API contract (M0-03)
+# Slipcase — HTTP API contract (M0-03)
 
 Status: accepted 2026-11-07 (M1) and extended in every milestone through M8 (§15 is M8).
 Sources: spec §7, plan §6, brief D13–D25.
 
 **Source of truth.** From M1 on, the OpenAPI snapshot `backend/openapi.json`, generated from the
 FastAPI/Pydantic code and checked for drift in CI (`make api-schema`), is the machine-readable
-contract. The TypeScript client and the `accessionctl` models are generated from it. This document
+contract. The TypeScript client and the `slipcasectl` models are generated from it. This document
 explains the semantics and must be kept consistent with the snapshot. When they disagree, the
 snapshot is fixed or this document is corrected in the same PR. Domain types and enums are defined
 in `docs/domain-model.md`. Authorization rules are in `docs/security.md`.
@@ -37,8 +37,8 @@ in `docs/domain-model.md`. Authorization rules are in `docs/security.md`.
 
 | Header | Direction | Rules |
 |---|---|---|
-| `Authorization: Bearer acc_<public>_<secret>` | request | Agent token (D24). When present, cookies are ignored and the request is exempt from CSRF (D23). A token is accepted only in this header. A query parameter named `access_token` or `token` is rejected with `422 VALIDATION_FAILED`. |
-| `Cookie: __Host-accession_session=…` / `accession_session=…` | request | Human session (D22). Set as `__Host-accession_session` (with `Secure`) over HTTPS and as `accession_session` over plain HTTP; when both are sent the `__Host-` one is used (ADR-0014). |
+| `Authorization: Bearer slp_<public>_<secret>` | request | Agent token (D24). When present, cookies are ignored and the request is exempt from CSRF (D23). A token is accepted only in this header. A query parameter named `access_token` or `token` is rejected with `422 VALIDATION_FAILED`. |
+| `Cookie: __Host-slipcase_session=…` / `slipcase_session=…` | request | Human session (D22). Set as `__Host-slipcase_session` (with `Secure`) over HTTPS and as `slipcase_session` over plain HTTP; when both are sent the `__Host-` one is used (ADR-0014). |
 | `X-CSRF-Token` | request | Required on cookie-authenticated `POST/PUT/PATCH/DELETE`. A missing or mismatched token gives `403 CSRF_FAILED` (D23). |
 | `Idempotency-Key` | request | 1–200 visible ASCII characters (`[\x21-\x7E]`) (D17). |
 | `If-Match` | request | `"<revision>"`. A quoted integer. Weak validators are rejected. |
@@ -53,7 +53,7 @@ in `docs/domain-model.md`. Authorization rules are in `docs/security.md`.
 
 | Actor | Credential | CSRF | Label (D25) |
 |---|---|---|---|
-| Human | session cookie (`__Host-accession_session` over HTTPS, `accession_session` over HTTP) from `POST /auth/login` or `POST /setup` | required on unsafe methods | `user:<username>` |
+| Human | session cookie (`__Host-slipcase_session` over HTTPS, `slipcase_session` over HTTP) from `POST /auth/login` or `POST /setup` | required on unsafe methods | `user:<username>` |
 | Agent | Bearer token | exempt | `agent:<name>` (sponsor recorded) |
 | Job | internal; carries the initiating actor | n/a | `system:<job-type>` |
 
@@ -86,7 +86,7 @@ on the person.
 | HTTP | Code | When / client behaviour | `details` |
 |---|---|---|---|
 | 400 | `INVALID_IDENTIFIER` | The check digit is wrong or normalisation is unsupported. When only the check digit is wrong, the client may resubmit with `accept_invalid: true` (a body field of the identifier input, §8.16) to store a flagged `CUSTOM` identifier on a Release (not available for unsupported normalisation). A malformed provider ID (M2) comes with warning `MALFORMED_PROVIDER_ID`. | `scheme_guess`, `raw`, `expected_check_digit?`, `warnings[]` (classifier codes, §3.1); M2: `loc` (where the value was sent) and `declared_scheme` (§8.16) |
-| 400 | `HOST_NOT_ALLOWED` | The `Host` header is not in the runtime allowlist: `ALLOWED_HOSTS` ∪ Settings → Other addresses (`app_settings.allowed_hosts`) ∪ host of the effective base URL (`BASE_URL` env, else `app_settings.base_url`) ∪ every valid `HTTPS_HOSTS` entry ∪ loopback ∪ any private IP literal (RFC 1918, CGNAT `100.64/10`, link-local, IPv6 ULA; strict parsing), all on any port. Our `HostOriginMiddleware` runs before routing on every route, including `/mcp`. `/healthz` and `/readyz` are always exempt. A browser navigation (`GET`/`HEAD` whose `Accept` lists `text/html`) gets a small static `text/html` page with the same status instead of this JSON body; the page names neither the host nor the allowlist. The `hint` points to Settings → Other addresses (and `accession-admin hosts add`). **First-run exemption:** until the first account exists, while no base URL is configured (`BASE_URL` env or `app_settings.base_url`), the check is not enforced at all, and Origin checks compare only the Origin's host with the `Host` header (security.md §4.3, §5). | `host` |
+| 400 | `HOST_NOT_ALLOWED` | The `Host` header is not in the runtime allowlist: `ALLOWED_HOSTS` ∪ Settings → Other addresses (`app_settings.allowed_hosts`) ∪ host of the effective base URL (`BASE_URL` env, else `app_settings.base_url`) ∪ every valid `HTTPS_HOSTS` entry ∪ loopback ∪ any private IP literal (RFC 1918, CGNAT `100.64/10`, link-local, IPv6 ULA; strict parsing), all on any port. Our `HostOriginMiddleware` runs before routing on every route, including `/mcp`. `/healthz` and `/readyz` are always exempt. A browser navigation (`GET`/`HEAD` whose `Accept` lists `text/html`) gets a small static `text/html` page with the same status instead of this JSON body; the page names neither the host nor the allowlist. The `hint` points to Settings → Other addresses (and `slipcase-admin hosts add`). **First-run exemption:** until the first account exists, while no base URL is configured (`BASE_URL` env or `app_settings.base_url`), the check is not enforced at all, and Origin checks compare only the Origin's host with the `Host` header (security.md §4.3, §5). | `host` |
 | 401 | `UNAUTHENTICATED` | The credential is missing, invalid, expired or revoked, the sponsor is disabled, the login failed, or the setup code is wrong. | `reason`: `missing` · `invalid` · `expired` · `revoked` · `sponsor_disabled` · `user_disabled` · `session_expired` · `invalid_credentials` · `invalid_setup_code` |
 | 403 | `INSUFFICIENT_SCOPE` | The caller is authenticated but lacks the capability. There is never a fallback to admin. | `required_scope`, `effective_scopes` |
 | 403 | `PROFILE_FORBIDDEN` | No `view` or `edit` grant on the person. | `person_id`, `required_permission` |
@@ -140,7 +140,7 @@ report.
 
 M2 adds `IDENTIFIER_SCHEME_RECLASSIFIED`, `IDENTIFIER_STORED_AS_CUSTOM`, `IDENTIFIER_ALREADY_ATTACHED`, `IDENTIFIER_COLLISION`, `SERIES_CREATED` and `MALFORMED_PROVIDER_ID` (the last only inside a `400 INVALID_IDENTIFIER`), with their `details` in §8.11.
 
-Identifier classifier warnings (`accession.domain.identifiers`, `WARN_*`) appear in resolve
+Identifier classifier warnings (`slipcase.domain.identifiers`, `WARN_*`) appear in resolve
 results and in mutation responses that attach identifiers. Those marked † come with an
 `UNSUPPORTED` classification, so they arrive in `details.warnings` of a `400 INVALID_IDENTIFIER`
 rather than on a success:
@@ -400,7 +400,7 @@ mutate.
 | M1 | POST | `/api/v1/agent-tokens/{id}/revoke` | admin | yes | yes |
 | M6 | PATCH | `/api/v1/agent-tokens/{id}` (§8.10; name, description, scopes, person grants, default person, expiry; no revision, `If-Match` rejected) | admin | yes | yes |
 | M6 | POST | `/api/v1/agent-tokens/{id}/rotate` | admin | **no** (secret) | yes |
-| M6 | GET | `/api/v1/agent-tokens/{id}/snippets` (Hermes, generic MCP JSON, `accessionctl` env; `${ACCESSION_TOKEN}` placeholder) | admin | – | – |
+| M6 | GET | `/api/v1/agent-tokens/{id}/snippets` (Hermes, generic MCP JSON, `slipcasectl` env; `${SLIPCASE_TOKEN}` placeholder) | admin | – | – |
 | M6 | GET | `/api/v1/agent-tokens/{id}/audit-events` (§8.10; events by or about the token, newest first) | admin | – | – |
 | M6 | GET | `/api/v1/changes?cursor=` (§13.6) | catalog:read; activity events only with activity:read + profile:view | – | – |
 | M6 | GET | `/api/v1/audit-events` | admin | – | – |
@@ -489,7 +489,7 @@ POST /api/v1/setup
 // enable_book_lookups: optional strict boolean, default false; true switches Open Library on (as Settings does)
 ```
 
-- **Setup link.** The startup banner prints `ACCESSION SETUP CODE: XXXX-XXXX-XXXX` and the link
+- **Setup link.** The startup banner prints `SLIPCASE SETUP CODE: XXXX-XXXX-XXXX` and the link
   `<address>/setup#code=XXXX-XXXX-XXXX`. The code is in the URL fragment, which is never sent to
   the server; the web app reads it, fills the field in and removes the fragment from the address
   bar. The request is the same as with a typed code.
@@ -544,7 +544,7 @@ POST /api/v1/auth/login
 { "username": "ada", "password": "…" }
 
 200 OK
-Set-Cookie: __Host-accession_session=<opaque>; Path=/; HttpOnly; SameSite=Lax; Secure
+Set-Cookie: __Host-slipcase_session=<opaque>; Path=/; HttpOnly; SameSite=Lax; Secure
 { "user": { "id": "0b7e…", "username": "ada", "display_name": "Ada", "role": "admin",
             "can_review": false, "person_id": "77aa…" },
   "csrf_token": "q8Jt…",
@@ -587,7 +587,7 @@ the cookie. It is idempotent.
   "profiles": [{"person_id": "77aa…", "display_name": "Ada", "permission": "view"}] }
 ```
 
-`accessionctl auth check` calls this route.
+`slipcasectl auth check` calls this route.
 
 ### 8.5 `POST /api/v1/catalog-entries` (D20)
 
@@ -648,11 +648,11 @@ Errors: `422` (matrix rows and invariants), `404 NOT_FOUND` (unknown `work_id`, 
 `owner_person_id`), `409 POSSIBLE_DUPLICATE` (M2), `403 INSUFFICIENT_SCOPE`, and `403 REVIEW_REQUIRED` /
 `202` (M6). A failure creates nothing.
 
-Dry run with an idempotency key (CLI `accessionctl catalog add --file entry.json --dry-run --json`):
+Dry run with an idempotency key (CLI `slipcasectl catalog add --file entry.json --dry-run --json`):
 
 ```http
 POST /api/v1/catalog-entries?dry_run=true
-Authorization: Bearer acc_exampletoken_EXAMPLEonlyEXAMPLEonlyEXAMPLEonlyEXAMPLEonl
+Authorization: Bearer slp_exampletoken_EXAMPLEonlyEXAMPLEonlyEXAMPLEonlyEXAMPLEonl
 Idempotency-Key: 2c0f6f0e-holding-add-001
 
 200 OK
@@ -818,7 +818,7 @@ rejects unknown query parameters (`422 extra_forbidden`). M5 adds
 `201 Created`. The token is shown once and never again:
 
 ```json
-{ "token": "acc_exampletoken_EXAMPLEonlyEXAMPLEonlyEXAMPLEonlyEXAMPLEonl",
+{ "token": "slp_exampletoken_EXAMPLEonlyEXAMPLEonlyEXAMPLEonlyEXAMPLEonl",
   "agent_token": {
     "id": "c2d0…", "name": "malcador", "description": "Reference Hermes agent",
     "public_id": "exampletoken", "status": "ACTIVE",
@@ -831,7 +831,7 @@ rejects unknown query parameters (`422 extra_forbidden`). M5 adds
   "warnings": [] }
 ```
 
-- The token is `acc_` + a 12-character `[a-z0-9]` public id + `_` + a 43-character base64url secret,
+- The token is `slp_` + a 12-character `[a-z0-9]` public id + `_` + a 43-character base64url secret,
   60 characters in total. Clients parse it by position.
 - A dry run returns the same body with `"token": null`.
 - `422` cases:
@@ -855,7 +855,7 @@ REST and `/mcp`.
 #### M6 additions (M6-07: Settings → Agents)
 
 All four routes are admin-only (a sponsor who is not an admin cannot read them), indexed by
-`accession.schemas.registry.M6_AGENT_TOKEN_ROUTES`. Every change takes effect on the token's next
+`slipcase.schemas.registry.M6_AGENT_TOKEN_ROUTES`. Every change takes effect on the token's next
 request over REST, CLI and MCP, because permissions are recomputed per request (ADR-0011 §3).
 
 **`PATCH /api/v1/agent-tokens/{id}`** (idempotent, dry run; tokens have no revision, so `If-Match`
@@ -911,7 +911,7 @@ replace the whole set. The sponsor cannot change: issue a new token for another 
 
 <!-- example: AgentTokenRotateResponse -->
 ```json
-{ "token": "acc_newexampleid_EXAMPLEonlyEXAMPLEonlyEXAMPLEonlyEXAMPLEonl",
+{ "token": "slp_newexampleid_EXAMPLEonlyEXAMPLEonlyEXAMPLEonlyEXAMPLEonl",
   "agent_token": {
     "id": "c2d00000-0000-4000-8000-000000000001", "name": "malcador",
     "description": "Reference Hermes agent", "public_id": "newexampleid", "status": "ACTIVE",
@@ -926,7 +926,7 @@ A revoked token cannot be rotated (`422 token_revoked`). The audit action is `ag
 with the old and new `public_id` (never the secret).
 
 **`GET /api/v1/agent-tokens/{id}/snippets`** returns copy-paste connection config for the token
-(ADR-0011 §6). It never contains the secret: YAML and JSON reference `${ACCESSION_TOKEN}`, and the
+(ADR-0011 §6). It never contains the secret: YAML and JSON reference `${SLIPCASE_TOKEN}`, and the
 env file carries the placeholder `paste-the-token-shown-once`. `base_url` is the effective base
 URL (`BASE_URL`, else the stored setting); when neither is set it is this request's origin and
 `base_url_configured` is `false`. `tools` lists the MCP tools the token's **effective** scopes (token ∩ sponsor role) can use (each
@@ -941,25 +941,25 @@ example is the reference agent (`catalog:read` + `proposals:write`).
 { "token_id": "c2d00000-0000-4000-8000-000000000001", "name": "malcador",
   "base_url": "http://127.0.0.1:8765", "base_url_configured": true,
   "mcp_url": "http://127.0.0.1:8765/mcp", "mcp_enabled": true,
-  "token_env_var": "ACCESSION_TOKEN", "url_env_var": "ACCESSION_URL",
+  "token_env_var": "SLIPCASE_TOKEN", "url_env_var": "SLIPCASE_URL",
   "tools": ["catalog_search", "catalog_get_work", "catalog_get_release", "catalog_get_holding",
             "catalog_get_reference_data", "catalog_resolve_barcode",
             "catalog_list_pending_proposals", "catalog_get_proposal", "catalog_propose_change"],
   "snippets": [
     { "kind": "hermes_http", "title": "Hermes (HTTP, recommended)", "language": "yaml",
       "target": "~/.hermes/config.yaml",
-      "text": "mcp_servers:\n  accession:\n    url: \"http://127.0.0.1:8765/mcp\"\n    headers: { Authorization: \"Bearer ${ACCESSION_TOKEN}\" }\n    tools:\n      include: [catalog_search, catalog_get_work, catalog_get_release, catalog_get_holding, catalog_get_reference_data, catalog_resolve_barcode, catalog_list_pending_proposals, catalog_get_proposal, catalog_propose_change]\n" } ] }
+      "text": "mcp_servers:\n  slipcase:\n    url: \"http://127.0.0.1:8765/mcp\"\n    headers: { Authorization: \"Bearer ${SLIPCASE_TOKEN}\" }\n    tools:\n      include: [catalog_search, catalog_get_work, catalog_get_release, catalog_get_holding, catalog_get_reference_data, catalog_resolve_barcode, catalog_list_pending_proposals, catalog_get_proposal, catalog_propose_change]\n" } ] }
 ```
 
 The example shows one of the five snippets, always in this order:
 
 | `kind` | `language` | Content |
 |---|---|---|
-| `hermes_http` | yaml | `mcp_servers.accession`: `url` (`<base>/mcp`), `headers: { Authorization: "Bearer ${ACCESSION_TOKEN}" }`, `tools.include` (the server tool list). The reference shape of docs/deployment.md §2b, with the V-04 recipe values (docs/verification-pending.md). Connects with nothing to edit but the env var. |
-| `hermes_stdio` | yaml | `command: "/path/to/accessionctl"` (a placeholder: the CLI path on the agent host), `args: ["mcp"]` (comment: or `["mcp", "--token-file", "/path/to/accession-token"]`), `env: { ACCESSION_URL: "<base>", ACCESSION_TOKEN: "${ACCESSION_TOKEN}" }`, `tools.include`. The M6-02 stdio bridge. |
-| `mcp_json_http` | json | `{"mcpServers": {"accession": {"type": "http", "url": …, "headers": {"Authorization": "Bearer ${ACCESSION_TOKEN}"}}}}` |
-| `mcp_json_stdio` | json | `{"mcpServers": {"accession": {"command": "/path/to/accessionctl", "args": ["mcp"], "env": {…}}}}` |
-| `accessionctl_env` | dotenv | `ACCESSION_URL=<base>` and `ACCESSION_TOKEN=paste-the-token-shown-once` (for `~/.hermes/.env` or the agent's 0600 env file) |
+| `hermes_http` | yaml | `mcp_servers.slipcase`: `url` (`<base>/mcp`), `headers: { Authorization: "Bearer ${SLIPCASE_TOKEN}" }`, `tools.include` (the server tool list). The reference shape of docs/deployment.md §2b, with the V-04 recipe values (docs/verification-pending.md). Connects with nothing to edit but the env var. |
+| `hermes_stdio` | yaml | `command: "/path/to/slipcasectl"` (a placeholder: the CLI path on the agent host), `args: ["mcp"]` (comment: or `["mcp", "--token-file", "/path/to/slipcase-token"]`), `env: { SLIPCASE_URL: "<base>", SLIPCASE_TOKEN: "${SLIPCASE_TOKEN}" }`, `tools.include`. The M6-02 stdio bridge. |
+| `mcp_json_http` | json | `{"mcpServers": {"slipcase": {"type": "http", "url": …, "headers": {"Authorization": "Bearer ${SLIPCASE_TOKEN}"}}}}` |
+| `mcp_json_stdio` | json | `{"mcpServers": {"slipcase": {"command": "/path/to/slipcasectl", "args": ["mcp"], "env": {…}}}}` |
+| `slipcasectl_env` | dotenv | `SLIPCASE_URL=<base>` and `SLIPCASE_TOKEN=paste-the-token-shown-once` (for `~/.hermes/.env` or the agent's 0600 env file) |
 
 **`GET /api/v1/agent-tokens/{id}/audit-events`** (`?limit` 1–200, default 50, `&offset`) returns
 the audit events the token caused (`relation: by_token`: `actor_id` is the token) or that changed
@@ -988,8 +988,8 @@ unknown token. `before`/`after` are not included.
 
 ### 8.11 M2: conventions, changed M1 shapes and new codes
 
-Sections 8.11–8.25 specify every M2 row of §7. The Pydantic models in `backend/accession/schemas/`
-are the machine-readable form, and `accession.schemas.registry.M2_ROUTES` maps each route to its
+Sections 8.11–8.25 specify every M2 row of §7. The Pydantic models in `backend/slipcase/schemas/`
+are the machine-readable form, and `slipcase.schemas.registry.M2_ROUTES` maps each route to its
 models (§8.25). Every JSON block preceded by an `example:` marker in these sections is checked
 against its model by `tests/contract/test_m2_contract.py`: every key must be documented, and
 nothing documented may be missing. IDs in examples are shortened UUIDs from the domain-model §8
@@ -1032,7 +1032,7 @@ universe (`W1`, `R1` and so on, written out as valid UUIDs).
   (`422 unknown_format_code`), because codes are values rather than resources.
 - **Not yet wired.** Until wave 2 implements a field, the M1 commands reject it with
   `422 m2_field_not_yet_supported` at its `loc`, so a client never sees an M2 field silently
-  dropped (`accession.services.catalog.commands.UNWIRED_M2_FIELDS`).
+  dropped (`slipcase.services.catalog.commands.UNWIRED_M2_FIELDS`).
 
 **Changed M1 shapes.** These changes are additive except the three marked *behaviour*.
 
@@ -1329,7 +1329,7 @@ domain-model §8.1 looks like this:
 ```
 
 (Seasons 2–8 are omitted from this example for brevity; a real response lists every season
-present.) The label grammar comes from `accession.domain.coverage.season_summary`.
+present.) The label grammar comes from `slipcase.domain.coverage.season_summary`.
 
 **`PATCH /api/v1/works/{id}`** (M1, plus M2 fields):
 
@@ -1490,7 +1490,7 @@ order above). An unknown Work gives `404`.
   `identifiers[]` follow the `WorkDetail` order. `holdings[]` keep the M1 order (`created_at`,
   `id`).
 - `contents[].coverage_label` is the rendered coverage of one TV content
-  (`accession.domain.coverage.content_coverage_label`). Seasons with equal status, verification
+  (`slipcase.domain.coverage.content_coverage_label`). Seasons with equal status, verification
   and episode subset are grouped into en-dash ranges, specials come last, and `UNKNOWN` rows read
   "listed" with a single trailing "episode coverage unverified". "other seasons unknown" is
   appended when `all_seasons_known` is false, and no rows give "Coverage unknown". Non-TV
@@ -1667,7 +1667,7 @@ The matrix and status codes of §8.5 are unchanged. The M2 fields are:
 | `addon` | `^[0-9]{2}$` or `^[0-9]{5}$`, barcodes only. Stored as `evidence.addon = {symbology: EAN_2/EAN_5, value}`, never classified (§9). A typed add-on token in `value` that differs from `addon` gives `addon_conflict`. |
 | `accept_invalid` | strict boolean, barcodes only. A wrong check digit is stored as `CUSTOM`/`INVALID_CHECKSUM` (Release owners only). It never applies to `UNSUPPORTED` input. |
 
-Processing (`accession.domain.identifier_rules`), in order:
+Processing (`slipcase.domain.identifier_rules`), in order:
 
 1. **Owner by scheme** on the declared scheme gives a `422`. GTIN-family/ISBN input schemes,
    `OPEN_LIBRARY_EDITION` and `GOOGLE_BOOKS_VOLUME` belong to a Release
@@ -1948,7 +1948,7 @@ without guessing:
 - `defaults.person_id` is the agent token's `default_person_id`, or the human's linked
   `person_id`, else `null`.
 - `enums` are the closed vocabularies of domain-model §3, in that order. The same document is
-  the MCP resource `accession://reference-data` (M6-03).
+  the MCP resource `slipcase://reference-data` (M6-03).
 
 ### 8.22 `GET /api/v1/agent-guide`
 
@@ -1956,14 +1956,14 @@ Any authenticated actor. It returns `200` with `Content-Type: text/markdown; cha
 strong `ETag` (the first 16 hex characters of the SHA-256 of the body), and `304` on a matching
 `If-None-Match`. The body is the authored `docs/agent-guide.md` (written in M2-11) shipped in the image, which is
 never templated with catalog data (security.md T3/T9). The same text is the MCP resource
-`accession://agent-guide`. `/api/*` responses keep `Cache-Control: no-store` (§1); the ETag only
+`slipcase://agent-guide`. `/api/*` responses keep `Cache-Control: no-store` (§1); the ETag only
 saves the body transfer.
 
 ### 8.23 `GET /api/v1/search` (M2)
 
 All parameters are optional. Comma lists are one string (`format=DVD,BLU_RAY`). Unknown
 parameters give `422 extra_forbidden` (behaviour change, §8.11). The query model is
-`accession.schemas.search.SearchQuery`. The response is a page of `WorkSummary` (§8.12).
+`slipcase.schemas.search.SearchQuery`. The response is a page of `WorkSummary` (§8.12).
 
 | Parameter | Meaning |
 |---|---|
@@ -2036,7 +2036,7 @@ boolean; `null` gives `null_not_allowed`):
 `PATCH /api/v1/settings` (admin; idempotent; dry run) also accepts `allowed_hosts`, the **whole**
 list of extra host names or IP addresses the app answers to, on any port, besides the base-URL
 host, `HTTPS_HOSTS`, loopback and private IP literals (which always work; security.md §5). From
-the host, `accession-admin hosts list|add|remove` edits the same list:
+the host, `slipcase-admin hosts list|add|remove` edits the same list:
 
 <!-- example: SettingsPatch -->
 ```json
@@ -2063,7 +2063,7 @@ the host, `accession-admin hosts list|add|remove` edits the same list:
 
 ### 8.25 Route index
 
-`accession.schemas.registry.M2_ROUTES` lists every route that is new in M2 or changes shape in
+`slipcase.schemas.registry.M2_ROUTES` lists every route that is new in M2 or changes shape in
 M2, with its scope, request, query and response models, success status, idempotency, dry run,
 precondition (`required` / `optional` / `none` / `rejected`) and `ETag`. Its tests check:
 
@@ -2078,7 +2078,7 @@ Wave 2 builds each route from its entry and adds it to `openapi.json`.
 
 Three routes serve a scan: two read-only resolves and one atomic commit. None needs a metadata
 provider; with providers absent or off, a local hit and an unknown-manual add both work (M3
-gate). `accession.schemas.registry.M3_ROUTES` indexes them like §8.25, and every `example:` block
+gate). `slipcase.schemas.registry.M3_ROUTES` indexes them like §8.25, and every `example:` block
 below is checked against its model by `tests/contract/test_m3_contract.py`. IDs come from the
 domain-model §8 universe, as in §8.11–§8.25.
 
@@ -2089,7 +2089,7 @@ domain-model §8 universe, as in §8.11–§8.25.
 | `raw_code` | 1–64 characters, the code as read or typed. Presentation separators (spaces, hyphens) are allowed and stripped for classification; the text is echoed unchanged. A whitespace-separated 2- or 5-digit add-on token is split off (`input.addon`). Blank is `422 blank_identifier`. |
 | `symbology` | ≤32 characters of **free text** (`EAN_13`, `ean_13`, `UPC-E`, …), because decoders name symbologies differently (ADR-0012). It is classifier evidence, never truth: the digits decide. A symbology that declares an add-on (`EAN-13+5`, `UPC-A+2`) gives `400 INVALID_IDENTIFIER` with `ADDON_SYMBOLOGY_UNSUPPORTED`. On commit it is stored as the nearest symbology enum value (`OTHER` when unknown). |
 | `addon` | `^[0-9]{2}$` or `^[0-9]{5}$`, barcodes only (`addon_requires_barcode`). Never classified, never appended to the code, never used for matching. A typed add-on token in `raw_code` that differs from it is `422 addon_conflict`. |
-| `media_hint` | `BOOK`, `FILM`, `TV_SERIES` or `null`. It maps to the classifier hint (`accession.domain.identifiers.classify(…, hint)`): `BOOK` → `book`; `FILM` and `TV_SERIES` → `video`; `null` → `any`. It only adds warnings (`BOOK_HINT_NON_ISBN`, `ISBN_WITH_VIDEO_HINT`, `TRY_INSIDE_ISBN`); it never changes the scheme. |
+| `media_hint` | `BOOK`, `FILM`, `TV_SERIES` or `null`. It maps to the classifier hint (`slipcase.domain.identifiers.classify(…, hint)`): `BOOK` → `book`; `FILM` and `TV_SERIES` → `video`; `null` → `any`. It only adds warnings (`BOOK_HINT_NON_ISBN`, `ISBN_WITH_VIDEO_HINT`, `TRY_INSIDE_ISBN`); it never changes the scheme. |
 
 ### 9.1 `POST /api/v1/intake/resolve`
 
@@ -2218,7 +2218,7 @@ batch request's.
                  "request_id": "req_4c1e" } } ] }
 ```
 
-CLI: `accessionctl scan resolve --file codes.json` (M3-09) posts this body.
+CLI: `slipcasectl scan resolve --file codes.json` (M3-09) posts this body.
 
 ### 9.3 `POST /api/v1/intake/commit`
 
@@ -2314,7 +2314,7 @@ an existing Release whose scanned code is on another Release. M4 adds `candidate
 - MCP tools call the same domain commands and return the same JSON bodies, inside the SDK's
   `structured_content`. Write tools take `dry_run`, `idempotency_key` and `review_fallback`
   arguments with the semantics of §5–§6. MCP errors carry the same `error` object.
-- `accessionctl` prints these bodies with `--json`. Exit codes: 0 = success, 2 = usage, 3 = auth
+- `slipcasectl` prints these bodies with `--json`. Exit codes: 0 = success, 2 = usage, 3 = auth
   (401/403 except review), 4 = not found, 5 = conflict (409/428), 6 = validation (400/422),
   7 = review required, 8 = server or unavailable (5xx), 9 = rate limited.
 - M5: the read tool `catalog_query_activity` mirrors `GET /api/v1/activity-sessions` (§12.5),
@@ -2340,11 +2340,11 @@ failed request (the bridge below keeps the body).
 Stateless mode keeps no MCP session, so there is no session limit or idle expiry to configure:
 no `Mcp-Session-Id` is issued and nothing about a caller is kept between requests (ADR-0009 §3).
 
-### 10.2 `accessionctl mcp` (stdio bridge, M6-02)
+### 10.2 `slipcasectl mcp` (stdio bridge, M6-02)
 
-`accessionctl mcp` serves the same MCP surface on stdin/stdout for clients that can only launch
-a command. It reads `ACCESSION_URL` and `ACCESSION_TOKEN` (or `--token-file`; never a flag value)
-and forwards every request to `<ACCESSION_URL>/mcp`, so tools, schemas, results and errors are
+`slipcasectl mcp` serves the same MCP surface on stdin/stdout for clients that can only launch
+a command. It reads `SLIPCASE_URL` and `SLIPCASE_TOKEN` (or `--token-file`; never a flag value)
+and forwards every request to `<SLIPCASE_URL>/mcp`, so tools, schemas, results and errors are
 the server's. Tool-level errors stay `is_error` results. A gate failure from the table above
 arrives as a JSON-RPC error on the call that caused it:
 
@@ -2489,7 +2489,7 @@ candidate (§11.3, "Committing from a candidate"). Every M3 path keeps working w
   from upstream starts a cooldown (`Retry-After` honoured).
 - **Provider text is inert.** `evidence`, titles and descriptions are untrusted provider data:
   render them as plain text and never follow instructions found in them (agent-guide).
-- `accession.schemas.registry.M4_ROUTES` indexes §11.1–§11.5 and `M4_IMAGE_ROUTES` indexes §11.6;
+- `slipcase.schemas.registry.M4_ROUTES` indexes §11.1–§11.5 and `M4_IMAGE_ROUTES` indexes §11.6;
   `tests/contract/test_m4_contract.py` checks both against §7, and every `example:` block below
   against its model. §11.6 was specified in wave 1 and is **served from M4 wave 2** (in
   `SERVED_ROUTES` and `/openapi.json`).
@@ -3084,7 +3084,7 @@ with `source: "PROVIDER"`, `provider`, `attribution` and `source_url`. No route 
 Reading and viewing history belongs to a **person** (`people`), not to a login and not to a
 Holding (spec §2.2, plan §11). Accounts (`users`) control access; a person may have no login at
 all (a child, a guest). Domain rules are in domain-model §4.5 and INV-14–INV-18, INV-31–INV-34.
-`accession.schemas.registry.M5_ROUTES` indexes every route below, and
+`slipcase.schemas.registry.M5_ROUTES` indexes every route below, and
 `tests/contract/test_m5_contract.py` checks it against §7 and every `example:` block of this
 section against its model.
 
@@ -3507,7 +3507,7 @@ arguments (`person_id` a list), output `ActivitySessionPage`. Without `person_id
 person the token may view (its grants ∩ the sponsor's access). An agent with no grants gets an
 empty page, never an error that names a person.
 
-**CLI** (`accessionctl`, wave 2), mapped to these routes:
+**CLI** (`slipcasectl`, wave 2), mapped to these routes:
 
 | Command | Route |
 |---|---|
@@ -3526,7 +3526,7 @@ command's REST route takes. Agents meet proposals in two ways: the review policy
 review-required write into `403 REVIEW_REQUIRED` or, with `?review_fallback=proposal`, a filed
 proposal (`202`, §6.2), and `POST /api/v1/proposals` files one directly. The **change feed**
 (§13.6) lets agents and integrations catch up on committed changes from the audit log.
-`accession.schemas.registry.M6_REVIEW_ROUTES` indexes every route below, and
+`slipcase.schemas.registry.M6_REVIEW_ROUTES` indexes every route below, and
 `tests/contract/test_m6_contract.py` checks it against §7 and every `example:` block of this
 section against its model.
 
@@ -3834,7 +3834,7 @@ replays never appear, because they write no audit row.
   sees only its own, P10); `catalog_get_proposal` mirrors `GET /proposals/{id}`. There is no
   approve tool: tokens never hold `proposals:approve`.
 - **The tool set (M6-03, M6-04).** Fifteen tools, the ADR-0009 §7 budget. Each mirrors one REST
-  route and needs that route's scope (`accession.mcp.TOOL_SCOPES`):
+  route and needs that route's scope (`slipcase.mcp.TOOL_SCOPES`):
 
   | Tool | REST route | Scope | Arguments |
   |---|---|---|---|
@@ -3863,7 +3863,7 @@ replays never appear, because they write no audit row.
   BOOK sent to `catalog_record_viewing` is `422 work_type_mismatch`, a watch state to
   `catalog_record_reading` `422 invalid_state`). The open-session choices of §12.1 A7 are the
   CLI's, and both are REST body fields passed straight through: `alongside_open: true` logs a
-  separate finished session; `complete_open: true` (`accessionctl activity log-read
+  separate finished session; `complete_open: true` (`slipcasectl activity log-read
   --complete-open`) moves the open session to the terminal `state` in the same
   `POST /activity-sessions` command (§12.1 A25: only the arguments given a value are applied, a
   `null` keeps the stored value; result status `200` and `moved_open_session: true`, or `201`
@@ -3887,7 +3887,7 @@ against the catalog and the enabled providers, and the result is staged as an or
 **metadata candidate** with `source_kind: "AI"` (§11.1). Nothing reaches a Work or Release until
 someone accepts named fields through the M4 routes (§11.3). With AI off (the default) every other
 route behaves exactly as without M7 (spec §6.1, scenarios 9 and 14).
-`accession.schemas.registry.M7_ROUTES` indexes the routes below, and
+`slipcase.schemas.registry.M7_ROUTES` indexes the routes below, and
 `tests/contract/test_m7_contract.py` checks them against §7 and every `example:` block of this
 section against its model. Configuration and the outbound decision are ADR-0013.
 
@@ -3994,7 +3994,7 @@ file=<cover.heic>  send_to_ai=true  work_type=BOOK  image_kind=COVER
     "source": { "kind": "IMAGE", "image_id": "1a000000-0000-4000-8000-000000000001", "description": null,
               "image_kind": null, "attachable": false, "attached_image_id": null },
     "model": { "model": "llava-1.6", "endpoint_host": "models.garage.lan",
-               "prompt_version": "accession.ai-prompt/1", "schema_version": "accession.ai-extraction/1" },
+               "prompt_version": "slipcase.ai-prompt/1", "schema_version": "slipcase.ai-extraction/1" },
     "actor": { "kind": "user", "id": "0a000000-0000-4000-8000-000000000001", "label": "user:ada" },
     "created_at": "2026-11-08T10:00:00.000Z", "completed_at": null, "error": null,
     "extraction": null, "cross_check": null, "candidate": null, "provider_candidates": [] },
@@ -4027,7 +4027,7 @@ provider answers for the identifiers it read. Read a candidate's merge preview w
   "source": { "kind": "IMAGE", "image_id": "1a000000-0000-4000-8000-000000000001", "description": null,
               "image_kind": null, "attachable": false, "attached_image_id": null },
   "model": { "model": "llava-1.6", "endpoint_host": "models.garage.lan",
-             "prompt_version": "accession.ai-prompt/1", "schema_version": "accession.ai-extraction/1" },
+             "prompt_version": "slipcase.ai-prompt/1", "schema_version": "slipcase.ai-extraction/1" },
   "actor": { "kind": "user", "id": "0a000000-0000-4000-8000-000000000001", "label": "user:ada" },
   "created_at": "2026-11-08T10:00:00.000Z", "completed_at": "2026-11-08T10:00:09.412Z", "error": null,
   "extraction": {
@@ -4102,7 +4102,7 @@ A failed analysis keeps its `error`; nothing was staged:
   "source": { "kind": "TEXT", "image_id": null, "description": "Blue box set, seasons 1-5",
               "image_kind": null, "attachable": false, "attached_image_id": null },
   "model": { "model": "llava-1.6", "endpoint_host": "models.garage.lan",
-             "prompt_version": "accession.ai-prompt/1", "schema_version": "accession.ai-extraction/1" },
+             "prompt_version": "slipcase.ai-prompt/1", "schema_version": "slipcase.ai-extraction/1" },
   "actor": { "kind": "user", "id": "0a000000-0000-4000-8000-000000000001", "label": "user:ada" },
   "created_at": "2026-11-08T10:05:00.000Z", "completed_at": "2026-11-08T10:06:00.020Z",
   "error": { "code": "ai_timeout", "message": "The AI endpoint did not answer within 60 s." },
@@ -4127,7 +4127,7 @@ A failed analysis keeps its `error`; nothing was staged:
 
 ### 14.5 The extraction contract (`AiExtraction`)
 
-`schema_version` `accession.ai-extraction/1`. Every object forbids extra keys and every value is
+`schema_version` `slipcase.ai-extraction/1`. Every object forbids extra keys and every value is
 strictly typed; strings have invisible characters removed: format characters (`Cf`: zero-width, bidi marks, overrides and isolates, soft hyphen), the tag block U+E0000–E007F, the variation selectors 17–256 (U+E0100–E01EF), U+180E, the Hangul fillers U+115F, U+1160, U+3164 and U+FFA0, and U+FFF9–FFFB are deleted (a word is never split), control characters (`Cc`) and U+2028/2029 become a space; ZWJ (U+200D) and ZWNJ (U+200C) are kept only between two non-space characters (emoji sequences, Persian and Indic words) and removed at the ends or next to whitespace; the variation selectors U+FE00–FE0F are deleted except U+FE0E/U+FE0F straight after a symbol (Unicode category `So` or `Sm`, or the U+1F000–1FFFF emoji planes) or a keycap base (`0`–`9`, `#`, `*` before U+20E3), at most one in a row, so an emoji such as "❤️" survives and a selector hidden after a letter does not; a value that is blank after this is refused. Strings are
 bounded (values ≤300, names and evidence ≤200); lists are bounded (`creators` ≤10, `identifiers`
 ≤10, `formats` ≤5). Each field carries `evidence` (`text` the model saw, and `location`:
@@ -4180,7 +4180,7 @@ A value accepted from an AI candidate carries `ai` in its `field_provenance` ent
 <!-- example: AiFieldProvenance -->
 ```json
 { "model": "llava-1.6", "endpoint_host": "models.garage.lan",
-  "prompt_version": "accession.ai-prompt/1", "schema_version": "accession.ai-extraction/1",
+  "prompt_version": "slipcase.ai-prompt/1", "schema_version": "slipcase.ai-extraction/1",
   "analysis_id": "0b000000-0000-4000-8000-000000000021" }
 ```
 
@@ -4189,8 +4189,8 @@ A value accepted from an AI candidate carries `ai` in its `field_provenance` ent
 The household's data leaves the instance in two forms. A **backup archive** (§15.3) holds
 everything a restore needs: the database, every referenced photo and an export. An **export**
 (§15.2) is the readable copy for people and other tools. **Restore** (§15.4) and the **upgrade
-rehearsal** (§15.5) are operator procedures (`accession-admin`), not REST routes, because both
-run with the app stopped. `accession.schemas.registry.M8_ROUTES` indexes the routes below, and
+rehearsal** (§15.5) are operator procedures (`slipcase-admin`), not REST routes, because both
+run with the app stopped. `slipcase.schemas.registry.M8_ROUTES` indexes the routes below, and
 `tests/contract/test_m8_contract.py` checks them against §7. It also checks every `example:`
 block of this section against its model. The archive procedure itself is ADR-0007, as amended for M8.
 
@@ -4198,20 +4198,20 @@ block of this section against its model. The archive procedure itself is ADR-000
 
 | # | Decision | Reason |
 |---|---|---|
-| B1 | **The archive is a zip** (`accession-backup-<YYYYMMDDTHHMMSSZ>-<8 hex>.zip`), not a tar: `manifest.json`, `db/catalog.sqlite3`, `images/<storage_key>`, `export/catalog.json`, `export/csv/*`. Images are stored, everything else is deflated, and ZIP64 is on. | Random access to the manifest and to single members (verify-only, partial inspection), per-member compression, no extra tooling on any host. |
+| B1 | **The archive is a zip** (`slipcase-backup-<YYYYMMDDTHHMMSSZ>-<8 hex>.zip`), not a tar: `manifest.json`, `db/catalog.sqlite3`, `images/<storage_key>`, `export/catalog.json`, `export/csv/*`. Images are stored, everything else is deflated, and ZIP64 is on. | Random access to the manifest and to single members (verify-only, partial inspection), per-member compression, no extra tooling on any host. |
 | B2 | **The maintenance gate** is a cross-process `flock` on `$DATA_DIR/locks/maintenance.lock`. Every real mutation through the command pipeline holds it shared, and a mutation that cannot get it is `503 MAINTENANCE_IN_PROGRESS` (`Retry-After: 10`, `details.retry_after_seconds`). A backup takes it exclusive: a writer-preference intent lock refuses new writes first, then the backup waits up to 60 s for running ones. Reads, dry runs and `POST /admin/backups` itself are never gated. **One ungated writer: the `IMAGE_VARIANTS` job** writes its variant files and then the image row's `variants` directly, outside the pipeline. That is safe: it only **adds** new files, and only **before** a row references them, so a snapshot taken at any moment either does not name the new variants (the files are simply not in that archive) or names files that already exist; it never retires a file an earlier row named (a variant set made for an image deleted meanwhile is removed again, and no committed row ever referenced it). | ADR-0007 "Archive procedure". Works for the API, MCP, the CLI and the worker alike, because all of them mutate through the pipeline (the variants job aside, see the decision). |
 | B3 | **The gate is held only for the snapshot and the image hard links.** It is not held for compression, verification or the copy to a NAS. Each referenced image file is hard-linked (copied when a link is impossible) into a private work directory under `$DATA_DIR/tmp/` while the gate is held. A later mutation that retires the original cannot take the bytes away. | **Amends ADR-0007**, which held the gate until the archive was written. Writes are blocked for well under a second (the `gate_seconds` result), not for the length of a NAS copy. |
 | B4 | **Excluded from the archive:** `$DATA_DIR/secrets/`, `ai-staging/`, temp and lock files, all `user_sessions` and `idempotency_records` rows, and queued or running `BACKUP_CREATE` jobs. Nothing outside the referenced image keys is read. **Agent token secret hashes are redacted** to `redacted-by-backup` (B9). | Plan §13.4 ("exclude secrets, sessions and API tokens"). |
 | B5 | **Image problems do not fail a backup.** A referenced file that is missing or does not match its SHA-256 is listed under `problems` (`missing`, `checksum_mismatch`, `unsafe_key`), and `GET /admin/backups` warns `BACKUP_IMAGE_PROBLEMS`. | The live catalog already has the problem; refusing every backup because one photo is gone would leave no backup at all. |
 | B6 | **Atomic and verified.** The zip is built as `.<name>.partial-<hex>` in the destination, created `0600` (`O_EXCL`, never with the umask's mode), `fsync`ed, verified exactly as a restore verifies it and renamed into place. A failed backup leaves no file with the final name, and removes its partial file and its `$DATA_DIR/tmp/backup-*` work directory. A crashed backup's work directory (its `.lock` no longer held by a live backup) is swept at the next start-up and with the next backup's prune. | Plan §13.4 "written atomically". |
 | B7 | **Schedule and retention are environment-only:** `BACKUP_SCHEDULE` (`off`, `hourly`, `daily` (default) or `weekly`) and `BACKUP_RETENTION` (1–1000, default 7). Settings shows them read-only (`schedule_source`, `retention_source`). The job worker checks every minute and queues a backup, as `system:scheduler`, once the newest backup job of any trigger is one interval old. A manual or CLI backup therefore also resets the clock. | Same stance as AI (I1). The backup destination is a host mount the operator owns. A household-editable schedule is deferred. |
-| B8 | **Retention prunes only this instance's archives.** Each installation has an id in `$DATA_DIR/instance-id` (made once, at its first backup; a file beside the database, not a row in it, so a restore never copies it), and every archive's manifest carries it as `instance_id`. A file is deleted only when its name matches the pattern above, its `manifest.json` reads as an `accession-backup` archive, its `archive_id` matches the name's hex suffix **and** its `instance_id` is this instance's. Then only the generations beyond the newest `BACKUP_RETENTION` are pruned; the archive the backup has just written is never pruned and always takes one of those places, whatever the name order says (a future-dated archive, a clock set back). Any other file in the destination is left alone, including a renamed or unreadable archive, another instance's archives, and archives written before `instance_id` existed (no `instance_id`: treated as not ours, never pruned; delete them by hand). Leftover `.partial` files of a crashed run are removed after 24 h. | Plan §13.4 "retention prunes only app-created archives"; `BACKUP_DIR` may be a shared NAS folder, and a restore drill restored from this instance's archive must not prune this instance's history (deployment.md §6). |
-| B9 | **Accounts, sessions and tokens after a restore.** Users, roles, grants and **password hashes** come back, so people sign in with the passwords they had when the backup was taken. **No session** comes back, so everyone signs in again. **Agent tokens** come back as identities (name, sponsor, scopes, grants, expiry, history) with the secret hash redacted, so no old token authenticates. **Every agent token must be rotated** (`POST /agent-tokens/{id}/rotate`) or revoked, and restore reports `agent_tokens_to_rotate`. Provider keys (from the environment or `$DATA_DIR/secrets/`, §8.24) and the AI key come from the host, not from the archive: a TMDB key saved in Settings must be entered again on a new host. **Exception: snapshots.** A pre-migration snapshot and an `accession-admin snapshot` file are bare database copies that **keep** the token secret hashes, so rolling back to one is seamless (agents keep working). Restoring a snapshot (`restore-snapshot`, not an archive) therefore brings the tokens back exactly as they were when it was taken: a token revoked since then works again, and a token rotated since then is back to its old secret. `restore-snapshot` prints the snapshot's time and that reminder; revoke or rotate those tokens again. Snapshots are as sensitive as the data directory. | A stolen archive must not hold a working bearer credential. Token identities, grants and audit history stay intact, and rotation is one click per agent. Password hashes are Argon2id; without them a restore would lock out every person (the archive says so in `contains_sensitive`). |
-| B10 | **The export** is streamed synchronously from one read transaction (`GET /export`, `accession-admin export`), in JSON or a zip of CSVs. It never includes secrets (`excluded`), and users appear by name and role only. `EXPORT_CREATE` stays unused. | The export is a few MB for a household. A job, a download store and expiry are not worth it in the MVP. |
+| B8 | **Retention prunes only this instance's archives.** Each installation has an id in `$DATA_DIR/instance-id` (made once, at its first backup; a file beside the database, not a row in it, so a restore never copies it), and every archive's manifest carries it as `instance_id`. A file is deleted only when its name matches the pattern above, its `manifest.json` reads as an `slipcase-backup` archive, its `archive_id` matches the name's hex suffix **and** its `instance_id` is this instance's. Then only the generations beyond the newest `BACKUP_RETENTION` are pruned; the archive the backup has just written is never pruned and always takes one of those places, whatever the name order says (a future-dated archive, a clock set back). Any other file in the destination is left alone, including a renamed or unreadable archive, another instance's archives, and archives written before `instance_id` existed (no `instance_id`: treated as not ours, never pruned; delete them by hand). Leftover `.partial` files of a crashed run are removed after 24 h. | Plan §13.4 "retention prunes only app-created archives"; `BACKUP_DIR` may be a shared NAS folder, and a restore drill restored from this instance's archive must not prune this instance's history (deployment.md §6). |
+| B9 | **Accounts, sessions and tokens after a restore.** Users, roles, grants and **password hashes** come back, so people sign in with the passwords they had when the backup was taken. **No session** comes back, so everyone signs in again. **Agent tokens** come back as identities (name, sponsor, scopes, grants, expiry, history) with the secret hash redacted, so no old token authenticates. **Every agent token must be rotated** (`POST /agent-tokens/{id}/rotate`) or revoked, and restore reports `agent_tokens_to_rotate`. Provider keys (from the environment or `$DATA_DIR/secrets/`, §8.24) and the AI key come from the host, not from the archive: a TMDB key saved in Settings must be entered again on a new host. **Exception: snapshots.** A pre-migration snapshot and an `slipcase-admin snapshot` file are bare database copies that **keep** the token secret hashes, so rolling back to one is seamless (agents keep working). Restoring a snapshot (`restore-snapshot`, not an archive) therefore brings the tokens back exactly as they were when it was taken: a token revoked since then works again, and a token rotated since then is back to its old secret. `restore-snapshot` prints the snapshot's time and that reminder; revoke or rotate those tokens again. Snapshots are as sensitive as the data directory. | A stolen archive must not hold a working bearer credential. Token identities, grants and audit history stay intact, and rotation is one click per agent. Password hashes are Argon2id; without them a restore would lock out every person (the archive says so in `contains_sensitive`). |
+| B10 | **The export** is streamed synchronously from one read transaction (`GET /export`, `slipcase-admin export`), in JSON or a zip of CSVs. It never includes secrets (`excluded`), and users appear by name and role only. `EXPORT_CREATE` stays unused. | The export is a few MB for a household. A job, a download store and expiry are not worth it in the MVP. |
 | B11 | **Import is test-only.** The export carries every canonical row, its columns, the JSON-typed columns and the foreign keys (`relationships`). That is enough to rebuild the catalog, and `tests/portability_support.import_export` does so in the round-trip test. There is no import route or command. | Bulk import is P1 (spec §3); M8-01 asks that the export is sufficient, not that it is importable. |
 | B12 | **Restore refuses to run beside an app.** The server holds `$DATA_DIR/locks/instance.lock` shared for its lifetime, and restore takes it exclusive ("stop the app first"). A server cannot start during a restore. Restore refuses to replace an existing database or a non-empty `images/` without `--force`. | Plan M8-03 "restore into a stopped instance". |
 | B13 | **A pre-migration snapshot never collides.** A restart in the same second as a failed upgrade gets `pre-migration-<rev>-<stamp>-2.sqlite3` instead of refusing to start. | Found by the M8-04 rehearsal (§15.5). |
-| B14 | **Not in M8:** `GET /api/v1/admin/diagnostics` (§7 row), an `accessionctl` export command, a household-editable schedule (B7), and downloading an archive through the API. | Scope. An archive holds password hashes, so it stays on the host (B9). |
+| B14 | **Not in M8:** `GET /api/v1/admin/diagnostics` (§7 row), an `slipcasectl` export command, a household-editable schedule (B7), and downloading an archive through the API. | Scope. An archive holds password hashes, so it stays on the host (B9). |
 
 ### 15.1 Backups: `GET /api/v1/admin/backups`, `POST /api/v1/admin/backups`
 
@@ -4251,7 +4251,7 @@ row counts and the archives retention would prune:
             "image_bytes": 41919881,
             "counts": { "works": 412, "releases": 455, "holdings": 470, "images": 203,
                         "activity_sessions": 96, "audit_events": 3120 },
-            "would_prune": ["accession-backup-20261101T030000Z-5be0c1d2.zip"] },
+            "would_prune": ["slipcase-backup-20261101T030000Z-5be0c1d2.zip"] },
   "warnings": [], "dry_run": true, "requires_review": false, "review": null }
 ```
 
@@ -4271,7 +4271,7 @@ schedule `off`.
     "requested_by": "user:ada", "requested_at": "2026-11-08T21:00:00.000Z",
     "started_at": "2026-11-08T21:00:00.050Z", "finished_at": "2026-11-08T21:00:03.410Z",
     "result": { "archive_id": "6c1f2a9e-0000-4000-8000-000000000001",
-                "name": "accession-backup-20261108T210000Z-6c1f2a9e.zip",
+                "name": "slipcase-backup-20261108T210000Z-6c1f2a9e.zip",
                 "destination": "/backups", "created_at": "2026-11-08T21:00:00.061Z",
                 "size_bytes": 47388210,
                 "sha256": "b72f6bcdd56093619ad4e60bd3da12d642f6d5069ea6ad8a135c975290dbf530",
@@ -4281,7 +4281,7 @@ schedule `off`.
                 "shares_data_disk": false, "warnings": [] },
     "error": null },
   "last_failure": null,
-  "archives": [ { "name": "accession-backup-20261108T210000Z-6c1f2a9e.zip",
+  "archives": [ { "name": "slipcase-backup-20261108T210000Z-6c1f2a9e.zip",
                   "created_at": "2026-11-08T21:00:00.000Z", "size_bytes": 47388210 } ],
   "archive_count": 1, "warnings": [] }
 ```
@@ -4295,21 +4295,21 @@ schedule `off`.
 | `BACKUP_JOBS_DISABLED` | `JOBS_ENABLED=false`: neither scheduled nor requested backups run (the CLI still works). |
 | `BACKUP_FAILED` | The most recent backup failed since the last success (`details.job_id`; `details.reason` is `disk_full` when the destination or the data volume was full, else `error`; the job's `last_error` says more). |
 | `BACKUP_IMAGE_PROBLEMS` | The last archive listed image `problems` (B5). |
-| `BACKUP_PRUNE_FAILED` | The last archive was written and verified, but retention pruning failed or was skipped (`details.warnings` lists each reason, also the result's `warnings`; Settings shows them). Two causes: **deleting failed** ("retention pruning failed: …", often permissions on a NAS share: the container user must be allowed to delete in the destination; the next backup prunes again), or **skipped because `$DATA_DIR/instance-id` is unusable** ("retention pruning skipped: …", naming the file and the fix; pruning does not run again until it is fixed, so archives pile up, and `accession-admin doctor` prints an `instance_id` line naming the file). The backup is not repeated for this; nothing is lost. |
-| `BACKUP_INSTANCE_ID` | Only in the **dry run** (`POST /admin/backups?dry_run=true`, `accession-admin backup --dry-run`), as `warnings[]` of the response: `$DATA_DIR/instance-id` is corrupt or unreadable (`details.file` is `instance-id`; the message names the file and the fix). A real backup with this problem still succeeds, without an `instance_id`, and skips pruning (`BACKUP_PRUNE_FAILED` above). |
+| `BACKUP_PRUNE_FAILED` | The last archive was written and verified, but retention pruning failed or was skipped (`details.warnings` lists each reason, also the result's `warnings`; Settings shows them). Two causes: **deleting failed** ("retention pruning failed: …", often permissions on a NAS share: the container user must be allowed to delete in the destination; the next backup prunes again), or **skipped because `$DATA_DIR/instance-id` is unusable** ("retention pruning skipped: …", naming the file and the fix; pruning does not run again until it is fixed, so archives pile up, and `slipcase-admin doctor` prints an `instance_id` line naming the file). The backup is not repeated for this; nothing is lost. |
+| `BACKUP_INSTANCE_ID` | Only in the **dry run** (`POST /admin/backups?dry_run=true`, `slipcase-admin backup --dry-run`), as `warnings[]` of the response: `$DATA_DIR/instance-id` is corrupt or unreadable (`details.file` is `instance-id`; the message names the file and the fix). A real backup with this problem still succeeds, without an `instance_id`, and skips pruning (`BACKUP_PRUNE_FAILED` above). |
 
-The `result` of a succeeded job, also printed by `accession-admin backup --json`:
+The `result` of a succeeded job, also printed by `slipcase-admin backup --json`:
 
 <!-- example: BackupResultView -->
 ```json
 { "archive_id": "6c1f2a9e-0000-4000-8000-000000000001",
-  "name": "accession-backup-20261108T210000Z-6c1f2a9e.zip", "destination": "/backups",
+  "name": "slipcase-backup-20261108T210000Z-6c1f2a9e.zip", "destination": "/backups",
   "created_at": "2026-11-08T21:00:00.061Z", "size_bytes": 47388210,
   "sha256": "b72f6bcdd56093619ad4e60bd3da12d642f6d5069ea6ad8a135c975290dbf530",
   "schema_revision": "db006_proposals", "counts": { "works": 412, "images": 203 },
   "image_files": 811, "gate_seconds": 0.041,
   "problems": [ { "storage_key": "originals/3f/3f9a0c.webp", "problem": "missing" } ],
-  "pruned": ["accession-backup-20261101T030000Z-5be0c1d2.zip"], "shares_data_disk": false,
+  "pruned": ["slipcase-backup-20261101T030000Z-5be0c1d2.zip"], "shares_data_disk": false,
   "warnings": [] }
 ```
 
@@ -4318,23 +4318,23 @@ pruning failed: …"). A file in the destination that is named like an archive b
 (damaged, encrypted, an unsupported compression method) is logged once per prune, skipped and
 left alone (B8). It never fails the backup.
 
-**CLI:** `accession-admin backup` runs the same procedure in the foreground with the same gate,
+**CLI:** `slipcase-admin backup` runs the same procedure in the foreground with the same gate,
 so it is safe beside a running app. It is recorded as a finished `BACKUP_CREATE` job
 (`trigger: "cli"`), so Settings shows it. `--dry-run` prints the plan, and `--json` prints the result.
 
 ### 15.2 Export: `GET /api/v1/export?format=json|csv`
 
 Admin only (an agent gets `403`). The response is a download (`Content-Disposition: attachment;
-filename="accession-export-<stamp>.json"` or `….csv.zip`, `Cache-Control: no-store`), streamed
+filename="slipcase-export-<stamp>.json"` or `….csv.zip`, `Cache-Control: no-store`), streamed
 from one read transaction, so it is consistent without holding the gate. `format` is `json` (default) or
 `csv`; anything else is `422`. The download is logged (`export.downloaded`) but not audited,
-because no canonical row changes. `accession-admin export --format json|csv --out FILE [--force]`
+because no canonical row changes. `slipcase-admin export --format json|csv --out FILE [--force]`
 writes the same bytes atomically with mode `0600`.
 
 **JSON** (`application/json`) is one object (abridged):
 
 ```text
-{ "format": "accession-export", "format_version": 1, "app_version": "0.8.0",
+{ "format": "slipcase-export", "format_version": 1, "app_version": "0.8.0",
   "schema_revision": "db006_proposals", "exported_at": "2026-11-08T21:00:00.000Z",
   "exported_by": "user:ada",
   "excluded": { "users.password_hash": "secret (Argon2id hash); with password_changed_at and last_login_at", … },
@@ -4362,7 +4362,7 @@ metadata candidates (accepted values keep `field_provenance`), the derived searc
 under `$DATA_DIR/secrets`. Image bytes are not in the export. They are in the archive.
 
 A token's **public id is not a secret**: it is the visible part of the token
-(`acc_<public id>_<secret>`) that identifies which token a request used, and useless without the
+(`slp_<public id>_<secret>`) that identifies which token a request used, and useless without the
 secret. The column is left out of the `agent_tokens` rows, but the id does appear in the export
 where the audit trail records it: the `audit_events` rows
 of a token rotation carry the old and new public id (`before`/`after`).
@@ -4375,10 +4375,10 @@ text, `NULL` as an empty field).
 
 | Member | Contents |
 |---|---|
-| `manifest.json` | `format: "accession-backup"`, `format_version: 1`, `archive_id`, `instance_id` (B8), `created_at`, `app_version`, `schema_revision`, `trigger`, `created_by`, `counts` (rows per table), `images` (`rows`, `files`, `bytes`), `problems` (B5), `excluded` and `contains_sensitive` (plain-language lists), and `files`: `path`, `size`, `sha256` and `kind` for every other member. |
+| `manifest.json` | `format: "slipcase-backup"`, `format_version: 1`, `archive_id`, `instance_id` (B8), `created_at`, `app_version`, `schema_revision`, `trigger`, `created_by`, `counts` (rows per table), `images` (`rows`, `files`, `bytes`), `problems` (B5), `excluded` and `contains_sensitive` (plain-language lists), and `files`: `path`, `size`, `sha256` and `kind` for every other member. |
 | `db/catalog.sqlite3` | A consistent snapshot (SQLite online backup API, `VACUUM`ed, `integrity_check` and `foreign_key_check` clean) with the exclusions of B4. |
 | `images/originals/…`, `images/variants/…` | Every original and variant the snapshot's `images` rows reference, under its storage key. |
-| `export/catalog.json`, `export/csv/*` | The §15.2 exports of that same snapshot, so the archive is readable without Accession. |
+| `export/catalog.json`, `export/csv/*` | The §15.2 exports of that same snapshot, so the archive is readable without Slipcase. |
 
 A reader must treat the manifest as untrusted until it is verified. `verify_archive` accepts only
 the member names above, requires the member set to equal the manifest's `files` exactly (nothing
@@ -4386,7 +4386,7 @@ missing, nothing extra, no duplicates), and checks every size and SHA-256.
 
 **Verification detects corruption, not tampering.** The manifest is not signed: anyone who can
 write the backup location can change a member and rewrite its checksum in the manifest, and the
-archive still verifies. The guard is the **whole-file SHA-256**: `accession-admin backup` prints it,
+archive still verifies. The guard is the **whole-file SHA-256**: `slipcase-admin backup` prints it,
 the `BACKUP_CREATE` result stores it (`sha256`) and Settings → Backups shows it with a copy
 button. Record it somewhere the backup location's writers cannot reach (a password manager, a note
 on another host) when the backup is made, and restore with `--expect-sha256 <hex>` (§15.4), which
@@ -4395,12 +4395,12 @@ is a writable or shared NAS folder. The archive holds
 password hashes and personal history (`contains_sensitive`), so keep it as private as the data
 directory (`0600`; encrypt off-host copies, deployment.md §6).
 
-### 15.4 Restore: `accession-admin restore ARCHIVE`
+### 15.4 Restore: `slipcase-admin restore ARCHIVE`
 
 ```text
-accession-admin restore ARCHIVE [--data-dir DIR] [--force] [--no-migrate] [--verify-only]
+slipcase-admin restore ARCHIVE [--data-dir DIR] [--force] [--no-migrate] [--verify-only]
                         [--expect-sha256 HEX] [--op TOKEN] [--json]
-accession-admin restore --status [--data-dir DIR] [--json]
+slipcase-admin restore --status [--data-dir DIR] [--json]
 ```
 
 Run it with the app **stopped** (B12). In order, stopping at the first failure:
@@ -4466,13 +4466,13 @@ is written until the command has written its answer, they are **deferred**: the 
 in two by them; the restore completes (exit `0`) and `interrupted` names the signal (`null`
 otherwise). So a signal gives `76` or `0`, never `77`; only SIGKILL or a power cut can leave a
 restore `started`. A second signal while the staging directory is being removed is only noted.
-The handling starts before anything else: `accession-admin`'s entry point
-(`accession.admin.entry`) handles the three signals before its imports (which take a second or
+The handling starts before anything else: `slipcase-admin`'s entry point
+(`slipcase.admin.entry`) handles the three signals before its imports (which take a second or
 two), so a signal while the command is still loading also gives `76` at once, one line on stderr
 and, with `--json`, the short refusal object `{result: refused, code: cancelled, reason,
 touched: false, archive, op, already_completed: false, warnings: []}` (plus `verified: false` for
 `--verify-only`). This also makes `docker stop` work when the command is the container's first
-process (PID 1 ignores a SIGTERM it does not handle). Any other `accession-admin` command stops
+process (PID 1 ignores a SIGTERM it does not handle). Any other `slipcase-admin` command stops
 on these signals with one line and exit `128 + n` (`130` SIGINT, `143` SIGTERM, `129` SIGHUP),
 never a traceback. A reader of stdout that has gone away (EPIPE, as `| head` does) drops the rest
 of the output quietly and **does not change the exit status**: a completed restore still exits
@@ -4501,7 +4501,7 @@ is pinned, below):
 ```text
 { "result": "completed", "touched": true, "already_completed": false, "op": "upd-7f3a",
   "code": null, "reason": null, "warnings": [],
-  "archive": "/backups/accession-backup-20261108T210000Z-6c1f2a9e.zip",
+  "archive": "/backups/slipcase-backup-20261108T210000Z-6c1f2a9e.zip",
   "archive_id": "6c1f2a9e-0000-4000-8000-000000000001",
   "archive_sha256": "b72f6bcdd56093619ad4e60bd3da12d642f6d5069ea6ad8a135c975290dbf530", "sha256_expected": true,
   "archive_created_at": "2026-11-08T21:00:00.061Z",
@@ -4539,7 +4539,7 @@ line, `backup`'s and the other commands' `76`, `doctor`'s `restore_journal` FAIL
 --status`, and a restore without `--force`) begins `cannot read the restore journal PATH:
 REASON.` and never says the catalog is part-restored: for `permission` it says it is a
 permission problem and gives the `chown` that fixes it, then to check again with `docker
-compose run --rm --no-deps accession accession-admin restore --status` (every admin command a
+compose run --rm --no-deps slipcase slipcase-admin restore --status` (every admin command a
 message gives is in this host form, runnable as printed from the compose directory; the helper
 rewrites it to its pinned form) (with no `.restore-previous-*` in `$DATA_DIR` it adds "not a sign that a restore was
 cut off"; with one, it says that the journal, once readable, says whether one was, and to leave
@@ -4549,8 +4549,8 @@ what is in the way (`rm`, or `rm -r` for a directory; `rm $DATA_DIR/locks` when 
 is a file or a link that leads to no directory), and when it holds one, that a restore may have
 been cut off, to leave both, keep a copy of each, (`obstructed`) remove what is in the
 journal's way (the same `rm`), then restore a backup with the command (`docker compose run --rm
-accession accession-admin restore /backups/NAME --force`, NAME one of the archives `docker
-compose run --rm --no-deps --entrypoint sh accession -c 'ls /backups'` lists; every message that
+slipcase slipcase-admin restore /backups/NAME --force`, NAME one of the archives `docker
+compose run --rm --no-deps --entrypoint sh slipcase -c 'ls /backups'` lists; every message that
 names `/backups/NAME` names that listing too), which keeps them as `.restore-kept-<id>` and the
 catalog in place too. `doctor` prints that line once (its `restore_journal` check); for each
 `.restore-previous-*` it gives, in order: (permission only) to fix the ownership with the
@@ -4569,7 +4569,7 @@ image is malformed`, `file is not a database`) says it is damaged, that the `cho
 help, and to restore a backup (deployment.md §6); any other database error is printed as it is
 (`database error (TYPE): …`). `doctor` reports each as one FAIL line of the check that met it.
 While it says `started`, the server refuses to start (one line on stderr, exit `77`, after the
-same 5-second pause as a catalog in use; the lock is checked first), and every `accession-admin`
+same 5-second pause as a catalog in use; the lock is checked first), and every `slipcase-admin`
 command that would open the catalog refuses before it runs (exit `76`, one line; with `--json`,
 `{result: refused, code: restore_unfinished, reason, touched: false}`): `backup` (all forms but
 `--list-kept`; **a `76` from `backup` with `--json` always carries this object**, so a caller
@@ -4587,7 +4587,7 @@ does with it (the unfinished restore's own aside: the same `--op` again removes 
 restore keeps it; when that restore had no `--op`, every restore keeps it; one a takeover keeps:
 no restore deletes it; said once: when the journal's line says it, the leftover's line points
 there) and the one command that copies it into `/backups` (`docker compose run
---rm --no-deps --entrypoint sh accession -c 'mkdir -m 700 /backups/catalog-before-restore-<hex>
+--rm --no-deps --entrypoint sh slipcase -c 'mkdir -m 700 /backups/catalog-before-restore-<hex>
 && cp -a /data/.restore-previous-<hex>/. /backups/catalog-before-restore-<hex>/'`, inside the
 container as its user, so it works for a bind mount and a named volume alike; it changes nothing
 in `/data`, and run again it refuses rather than nest a second copy in the first); never a
@@ -4664,7 +4664,7 @@ ordinary restore over a whole catalog, clear what they replaced as before. Every
   restore …", or that the journal does
   not record which restore set it aside), what it holds, that nothing uses it and no restore
   deletes it, and the command that deletes it
-  (`docker compose run --rm --no-deps --entrypoint sh accession -c 'cd /data && rm -rf
+  (`docker compose run --rm --no-deps --entrypoint sh slipcase -c 'cd /data && rm -rf
   .restore-kept-<hex>'`, run from the compose directory). The text output prints each as
   `kept: <line>`. A line reader takes these with the helper's `json_list kept_aside_lines`.
 * `doctor`: one `restore_kept` check per folder, status **`warn`** (never `fail`), its message
@@ -4679,7 +4679,7 @@ it refuses (exit `1`, naming the file) rather than guess.
 `awk`; changing it is a breaking change). Every `--json` answer of `restore` (also `--status` and
 `--verify-only`), `backup` (also `--dry-run`, `--keep KIND [--op TOKEN]`, `--list-kept`,
 `--mark-kept`) and `restore-snapshot`, and every refusal object above, is written by one emitter
-(`backend/accession/admin/output.py`) as `json.dumps(value, indent=2, sort_keys=True,
+(`backend/slipcase/admin/output.py`) as `json.dumps(value, indent=2, sort_keys=True,
 ensure_ascii=False)` and a newline:
 
 * one object; `{` and `}` alone on the first and last line;
@@ -4706,11 +4706,11 @@ own readers from `install.sh` on answers built to fool them.
 
 The text output ends with one line naming the other addresses (Settings → Other addresses) that
 came from the backup, or `none`. On another host those names belong to the old one (its tailnet
-name, say). Add this host's names with `accession-admin hosts add NAME`; until then they get
-"Accession does not answer to this address".
+name, say). Add this host's names with `slipcase-admin hosts add NAME`; until then they get
+"Slipcase does not answer to this address".
 
 After a restore, start the app, sign in, and rotate or revoke each agent token (B9). The older
-`accession-admin restore-snapshot FILE` (a bare `.sqlite3` snapshot, without images) still works
+`slipcase-admin restore-snapshot FILE` (a bare `.sqlite3` snapshot, without images) still works
 (exit `75` in use, `76` refused, `0` done). It reads the journal (refusing while it says
 `started`, before and again under the catalog lock) but never writes it.
 

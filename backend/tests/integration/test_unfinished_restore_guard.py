@@ -16,12 +16,12 @@ from typing import Any
 
 import pytest
 
-from accession.admin.cli import build_parser
-from accession.admin.cli import main as admin_main
-from accession.config import Settings
-from accession.db.snapshot import snapshot_database
-from accession.services.portability import journal
-from accession.services.portability.journal import EXIT_RESTORE_REFUSED
+from slipcase.admin.cli import build_parser
+from slipcase.admin.cli import main as admin_main
+from slipcase.config import Settings
+from slipcase.db.snapshot import snapshot_database
+from slipcase.services.portability import journal
+from slipcase.services.portability.journal import EXIT_RESTORE_REFUSED
 from tests.factory import make_settings
 
 #: The commands that run while a restore is unfinished, and why.
@@ -109,7 +109,7 @@ def test_catalog_commands_refuse_with_76_and_change_nothing(
         code, out, err = _admin(monkeypatch, capsys, unfinished, *argv)
         assert code == EXIT_RESTORE_REFUSED, (argv, out, err)
         assert err.startswith("error: ") and err.count("\n") == 1, (argv, err)
-        assert "did not finish" in err and "accession-admin restore" in err, (argv, err)
+        assert "did not finish" in err and "slipcase-admin restore" in err, (argv, err)
         assert "Traceback" not in err
         assert _byte_hash(unfinished.database_path) == before, argv
     assert not (tmp_path / "s.sqlite3").exists() and not (tmp_path / "e.json").exists()

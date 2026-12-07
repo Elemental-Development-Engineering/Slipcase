@@ -25,7 +25,7 @@ let version = 0;
 /** Used only when localStorage is unavailable, so a switch still holds within the page. */
 const memory = new Map<string, string>();
 
-const storageKey = (userId: string) => `accession.activity-profile.${userId}`;
+const storageKey = (userId: string) => `slipcase.activity-profile.${userId}`;
 
 function readStored(userId: string): string | null {
   try {

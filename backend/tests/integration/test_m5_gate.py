@@ -16,7 +16,7 @@ from typing import Any
 import pytest
 from fastapi import FastAPI
 
-from accession.db.session import Database
+from slipcase.db.session import Database
 from tests.auth_helpers import TOKENS
 from tests.catalog_support import audit_rows
 from tests.conftest import SeededUser

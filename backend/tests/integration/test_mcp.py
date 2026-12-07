@@ -29,18 +29,18 @@ from mcp.client.streamable_http import streamable_http_client
 from mcp.shared.exceptions import MCPError
 from sqlalchemy import text
 
-from accession.db.session import Database
-from accession.domain.clock import format_timestamp, new_id, utc_now, utc_now_iso
-from accession.mcp import TOOL_NAMES, tools_for_scopes
-from accession.mcp.results import output_schema
-from accession.schemas.activity import ActivitySessionPage
-from accession.schemas.catalog import HoldingView, ReleaseDetail, WorkDetail, WorkPage
-from accession.schemas.intake import ResolveResult
-from accession.schemas.proposals import ProposalPage, ProposalView
-from accession.schemas.reference import ReferenceData
-from accession.security.tokens import generate_token
-from accession.services.agent_guide import load_agent_guide
-from accession.services.app_settings import store_setting
+from slipcase.db.session import Database
+from slipcase.domain.clock import format_timestamp, new_id, utc_now, utc_now_iso
+from slipcase.mcp import TOOL_NAMES, tools_for_scopes
+from slipcase.mcp.results import output_schema
+from slipcase.schemas.activity import ActivitySessionPage
+from slipcase.schemas.catalog import HoldingView, ReleaseDetail, WorkDetail, WorkPage
+from slipcase.schemas.intake import ResolveResult
+from slipcase.schemas.proposals import ProposalPage, ProposalView
+from slipcase.schemas.reference import ReferenceData
+from slipcase.security.tokens import generate_token
+from slipcase.services.agent_guide import load_agent_guide
+from slipcase.services.app_settings import store_setting
 from tests import live_http
 from tests.catalog_support import snapshot
 from tests.factory import FIXTURE_PASSWORD
@@ -225,7 +225,7 @@ def test_hermes_allowlists_and_the_agent_guide_name_served_tools() -> None:
     exactly the served tools (every served tool, nothing else), and the skill's allowlist is
     the scope-filtered list for a typical read + write + proposals + activity token."""
     root = Path(__file__).resolve().parents[3]
-    skill = (root / "clients/agent-skill/accession/SKILL.md").read_text(encoding="utf-8")
+    skill = (root / "clients/agent-skill/slipcase/SKILL.md").read_text(encoding="utf-8")
     pending = (root / "docs/verification-pending.md").read_text(encoding="utf-8")
     guide = load_agent_guide()[0]
     v04 = pending.split("## V-04 recipe")[1].split("\n## ")[0]
@@ -285,13 +285,13 @@ async def test_lists_the_fifteen_tools_and_two_resources(live: Live, read_token:
             assert tool.annotations is not None and tool.annotations.read_only_hint is False
             assert "dry_run" in tool.input_schema["properties"], tool.name
     assert {str(r.uri): r.mime_type for r in resources} == {
-        "accession://agent-guide": "text/markdown",
-        "accession://reference-data": "application/json",
+        "slipcase://agent-guide": "text/markdown",
+        "slipcase://reference-data": "application/json",
     }
 
 
 async def test_search_arguments_cover_every_search_filter(live: Live, read_token: str) -> None:
-    from accession.schemas.search import SearchQuery
+    from slipcase.schemas.search import SearchQuery
 
     async with connect(live, read_token) as client:
         search = next(t for t in (await client.list_tools()).tools if t.name == "catalog_search")
@@ -364,8 +364,8 @@ async def test_ui_url_is_absolute_once_a_base_url_is_configured(
 
 async def test_resources_serve_the_guide_and_reference_data(live: Live, read_token: str) -> None:
     async with connect(live, read_token) as client:
-        guide = (await client.read_resource("accession://agent-guide")).contents[0]
-        ref = (await client.read_resource("accession://reference-data")).contents[0]
+        guide = (await client.read_resource("slipcase://agent-guide")).contents[0]
+        ref = (await client.read_resource("slipcase://reference-data")).contents[0]
     assert guide.text == load_agent_guide()[0]
     assert guide.mime_type == "text/markdown"
     document = json.loads(ref.text)
@@ -469,9 +469,9 @@ async def test_token_without_catalog_read_gets_insufficient_scope(live: Live) ->
                 "effective_scopes": ["activity:read"],
             }
         with pytest.raises(MCPError) as raised:
-            await client.read_resource("accession://reference-data")
+            await client.read_resource("slipcase://reference-data")
         assert raised.value.error.data["error"]["code"] == "INSUFFICIENT_SCOPE"
-        guide = await client.read_resource("accession://agent-guide")  # any authenticated agent
+        guide = await client.read_resource("slipcase://agent-guide")  # any authenticated agent
         assert guide.contents[0].text == load_agent_guide()[0]
 
 
@@ -479,7 +479,7 @@ def test_missing_invalid_and_revoked_tokens_get_401(live: Live) -> None:
     revoked, _ = live.token(["catalog:read"], revoked=True)
     cases = {
         "missing": {},
-        "invalid": bearer("acc_aaaaaaaaaaaa_" + "A" * 43),
+        "invalid": bearer("slp_aaaaaaaaaaaa_" + "A" * 43),
         "revoked": bearer(revoked),
     }
     for reason, headers in cases.items():
@@ -574,7 +574,7 @@ def test_mcp_and_mcp_slash_are_served_without_redirect(live: Live, read_token: s
         r = post_mcp(live, path, **bearer(read_token))
         assert r.status_code == 200, (path, r.text)
         body = r.json()
-        assert body["result"]["serverInfo"]["name"] == "accession"
+        assert body["result"]["serverInfo"]["name"] == "slipcase"
         assert "mcp-session-id" not in r.headers  # stateless
         assert r.headers["content-type"].startswith("application/json")  # json_response
 
@@ -613,7 +613,7 @@ def test_origin_rules_on_mcp(live: Live, read_token: str) -> None:
 
 
 def test_oversized_request_is_rejected_before_the_sdk(live: Live, read_token: str) -> None:
-    from accession.api.middleware import JSON_BODY_LIMIT
+    from slipcase.api.middleware import JSON_BODY_LIMIT
 
     padded = {**INIT, "params": {**INIT["params"], "pad": "x" * JSON_BODY_LIMIT}}  # type: ignore[dict-item]
     body = json.dumps(padded).encode()
@@ -633,8 +633,8 @@ def test_oversized_request_is_rejected_before_the_sdk(live: Live, read_token: st
 
 
 def test_requests_are_rate_limited_per_token(app: FastAPI, live: Live, read_token: str) -> None:
-    from accession.mcp.mount import MCP_RATE_LIMIT, MCP_RATE_WINDOW
-    from accession.security.throttle import SlidingWindowLimiter
+    from slipcase.mcp.mount import MCP_RATE_LIMIT, MCP_RATE_WINDOW
+    from slipcase.security.throttle import SlidingWindowLimiter
 
     assert app.state.mcp.limiter.limit == MCP_RATE_LIMIT
     assert app.state.mcp.limiter.window == MCP_RATE_WINDOW

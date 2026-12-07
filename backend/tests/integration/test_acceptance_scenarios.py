@@ -39,14 +39,14 @@ from fastapi.testclient import TestClient
 from mcp import Client
 from mcp.client.streamable_http import streamable_http_client
 
-from accession.config import Settings
-from accession.db.session import Database
-from accession.main import create_app
-from accession.security.actor import StaticActorResolver, set_actor_resolver
-from accession.services.portability.archive import create_backup
-from accession.services.portability.export import EXPORT_TABLES
-from accession.services.portability.gate import MaintenanceGate
-from accession.services.portability.restore import restore_archive
+from slipcase.config import Settings
+from slipcase.db.session import Database
+from slipcase.main import create_app
+from slipcase.security.actor import StaticActorResolver, set_actor_resolver
+from slipcase.services.portability.archive import create_backup
+from slipcase.services.portability.export import EXPORT_TABLES
+from slipcase.services.portability.gate import MaintenanceGate
+from slipcase.services.portability.restore import restore_archive
 from tests.conftest import SeededUser, SetActor
 from tests.factory import make_settings
 from tests.integration import test_mcp
@@ -422,7 +422,7 @@ def test_scenario_14_no_providers_or_ai_manual_search_and_history_work(
 async def test_scenario_15_invalid_and_read_tokens_and_idempotent_commits(
     live: Live, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    bad = "acc_aaaaaaaaaaaa_" + "A" * 43
+    bad = "slp_aaaaaaaaaaaa_" + "A" * 43
     # an invalid token reads nothing: REST, MCP (HTTP gate) and the CLI
     rest(live, bad, f"{API}/works", expect=401)
     assert test_mcp.post_mcp(live, Authorization=f"Bearer {bad}").status_code == 401
@@ -514,8 +514,8 @@ async def test_scenario_18_pasted_snippet_search_dry_run_add_and_proposal(live: 
     assert token not in json.dumps(snippets)
 
     # ... and pastes the generated MCP config into an MCP client; only the env var is filled in.
-    entry = json.loads(by_kind["mcp_json_http"])["mcpServers"]["accession"]
-    config = _resolve_env(entry, {"ACCESSION_TOKEN": token})
+    entry = json.loads(by_kind["mcp_json_http"])["mcpServers"]["slipcase"]
+    config = _resolve_env(entry, {"SLIPCASE_TOKEN": token})
     (include,) = re.findall(r"include: \[([^\]]*)\]", by_kind["hermes_http"])
     allowlist = {name.strip() for name in include.split(",")}
 
@@ -526,7 +526,7 @@ async def test_scenario_18_pasted_snippet_search_dry_run_add_and_proposal(live: 
         tools = {t.name: t for t in (await client.list_tools()).tools}
         assert set(tools) >= allowlist
         assert all(tools[name].description for name in allowlist)
-        guide = (await client.read_resource("accession://agent-guide")).contents[0]
+        guide = (await client.read_resource("slipcase://agent-guide")).contents[0]
         assert "dry_run" in getattr(guide, "text", "")
 
         # a search ...

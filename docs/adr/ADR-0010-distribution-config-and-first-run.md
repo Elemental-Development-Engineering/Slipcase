@@ -4,7 +4,7 @@ Status: Accepted, 2026-11-07. The host allowlist in Decision 4 below is supersed
 (2026-12-05): any private IP literal (LAN, Tailscale `100.x`, IPv6 ULA and link-local) is always
 accepted, and admins add names under Settings → Other addresses beside `ALLOWED_HOSTS`
 (security.md §5, "Host allowlist"). The reference `compose.yaml` in Decision 2 now publishes on
-`${ACCESSION_BIND:-0.0.0.0}`, not loopback only (deployment.md §3). **Amended 2026-12-05
+`${SLIPCASE_BIND:-0.0.0.0}`, not loopback only (deployment.md §3). **Amended 2026-12-05
 (first-run exemption):** the first-run Host exemption in Decision 5 now ends when the first
 account exists (the claim), whether or not a base URL was stored. Base URL derivation at login
 therefore happens only on a `Host` that is already allowed. The passages that said otherwise
@@ -31,7 +31,7 @@ Spike M0-10 established the following:
 
 ## Decision
 
-1. **Image.** `ghcr.io/elemental-development-engineering/accession` (maintainer decision; the repo
+1. **Image.** `ghcr.io/elemental-development-engineering/slipcase` (maintainer decision; the repo
    stays private until v1.0).
    - Tags are semver: `0.1.0`, `0.1` and `0`. Documentation never uses `latest`.
    - The image is multi-arch (amd64/arm64), with SBOM and provenance where the registry supports
@@ -103,7 +103,7 @@ Spike M0-10 established the following:
    Setting or changing `base_url` (setup body or Settings) to an origin (scheme, host, effective port)
    other than the request's reference origin (see Base URL derivation step 2) is rejected with `422 VALIDATION_FAILED` (`base_url_origin_mismatch`) unless
    the body carries `confirm_origin_change: true`, so an admin cannot lock themselves out by
-   accident. Recovery: `accession-admin set-base-url URL`, or the `BASE_URL` env var (env wins;
+   accident. Recovery: `slipcase-admin set-base-url URL`, or the `BASE_URL` env var (env wins;
    restart). A `base_url` is never derived from a loopback Origin; if none is configured, the
    first successful admin browser login from a non-loopback Origin stores it (bounding the
    exemption window; security §5/T12). Reverse proxies must preserve the browser's `Host`
@@ -148,7 +148,7 @@ Spike M0-10 established the following:
      > `400 HOST_NOT_ALLOWED`. The UI and login are therefore never reachable through an
      > unlisted name, and the sentence above about opening "the UI" after `create-admin`
      > through any name no longer holds. That operator uses a private IP address or
-     > `localhost`, or adds the name with `accession-admin hosts add` (security.md §5, T12).
+     > `localhost`, or adds the name with `slipcase-admin hosts add` (security.md §5, T12).
    - **Setup behind a TLS-terminating proxy.** While no base URL is configured, setup's Origin
      check compares only the Origin's **host** with the request's `Host` header. Scheme and port
      are not compared, because the proxy may terminate TLS. Otherwise an Origin exactly equal
@@ -158,9 +158,9 @@ Spike M0-10 established the following:
      `base_url_origin_mismatch`). Storing it ends the
      exemption. Without an `Origin` or a body `base_url` (scripted setup), nothing is stored and
      the exemption continues.
-   - `accession-admin create-admin [--base-url URL]` is the alternative. Without `--base-url`,
+   - `slipcase-admin create-admin [--base-url URL]` is the alternative. Without `--base-url`,
      the first non-loopback admin browser login derives the base URL (Base URL derivation step 3); only if the admin logs in via loopback does the exemption continue and the UI show a Settings banner prompting them to save
-     the base URL, pre-filled with the current origin. `accession-admin doctor` warns while no
+     the base URL, pre-filled with the current origin. `slipcase-admin doctor` warns while no
      base URL is configured.
 
      > **Amendment 2026-12-05 (normative).** "The exemption continues" in the two items above
@@ -181,7 +181,7 @@ Spike M0-10 established the following:
 |---|---|
 | Default admin password / open first-visit wizard | A LAN attacker could claim the instance first (docs/security.md). |
 | Root entrypoint + `gosu` drop | Breaks read-only and arbitrary-UID operation, and adds attack surface. |
-| `ACCESSION_`-prefixed env vars | Brief D28 keeps the unprefixed names from plan §13.1. Client vars stay `ACCESSION_URL` / `ACCESSION_TOKEN`. |
+| `SLIPCASE_`-prefixed env vars | Brief D28 keeps the unprefixed names from plan §13.1. Client vars stay `SLIPCASE_URL` / `SLIPCASE_TOKEN`. |
 | Config file instead of env | Env is the compose norm. The UI covers runtime toggles. |
 | Persist setup code to disk | Anyone with data-dir read access could reuse it. A per-boot in-memory code is enough. |
 
@@ -213,7 +213,7 @@ When no base URL is configured (no `BASE_URL` env and no `app_settings.base_url`
    when re-checked inside the `BEGIN IMMEDIATE` login transaction. The UI shows that admin a one-time notice
    naming the stored origin with a link to change it.
 4. Every derivation or change is audited (`settings.base_url_derived` / `settings.updated`).
-   Recovery from a wrong value: `accession-admin set-base-url URL` or the `BASE_URL` env var.
+   Recovery from a wrong value: `slipcase-admin set-base-url URL` or the `BASE_URL` env var.
 
 Residual (security T12): an admin who logs in on a DNS-rebinding origin during the exemption pins
 that origin; the precondition (typing credentials into an attacker's page) already discloses the

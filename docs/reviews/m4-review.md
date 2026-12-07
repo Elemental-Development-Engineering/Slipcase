@@ -60,8 +60,8 @@ failed without its fix. R1-14 was only partial (see R2-01).
 |---|---|---|---|
 | R2-01 | P2 | Admin header still 383 px wide at 320–375 px (fits only ≥390) | Fixed 21589f7: compact brand and nav on phones, ≥44 px targets; Playwright `photos-phone-small` (360 px) + 320 px no-horizontal-scroll checks on Library/Add/Places/Settings |
 | R2-02 | P3 | Variant width could be 319/1199 (float truncation); other side truncated | Fixed 6e0c77c, 3e05eed: integer arithmetic, constrained side exact, other side rounded; parametrised sweep |
-| R2-03 | P3 | New import cycle (`images.views` → jobs → worker → candidates → … → views) | Fixed d4ede3f: lazy import; test imports every `accession.*` module in a fresh interpreter |
-| R2-04 | P3 | Image lacked the LGPL-3.0/GPL-3.0 texts the notices point to | Fixed 82734ea: `licenses/` texts committed and copied to `/usr/share/doc/accession/` (verified in the built image) |
+| R2-03 | P3 | New import cycle (`images.views` → jobs → worker → candidates → … → views) | Fixed d4ede3f: lazy import; test imports every `slipcase.*` module in a fresh interpreter |
+| R2-04 | P3 | Image lacked the LGPL-3.0/GPL-3.0 texts the notices point to | Fixed 82734ea: `licenses/` texts committed and copied to `/usr/share/doc/slipcase/` (verified in the built image) |
 | R2-05 | P3 | Polling timeout shown as "could not be made" while the job is merely pending | Fixed 08ede9b: "Still preparing — reload later"; failure actions only for FAILED/CANCELLED |
 | R2-06 | P3 | V-10 couldn't prove a real HEIC reached the server (Safari may transcode) | Fixed 01f01d5: `image.ingested kind=<…>` INFO line (no user data); V-10 row 9 "Real HEIC" with a log check |
 | R2-07 | P3 | Jobs read-rule wording (route table, docstring, client comments) | Fixed 94c4ca6, 6baaaa0 |

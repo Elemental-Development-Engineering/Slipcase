@@ -4,7 +4,7 @@ Status: Accepted, 2026-11-07
 
 ## Context
 
-Spec principle 1 requires human–agent parity. The web UI, `accessionctl` and MCP tools must apply
+Spec principle 1 requires human–agent parity. The web UI, `slipcasectl` and MCP tools must apply
 the same validation, permissions, review policy and audit. Plan §3.2 and §6.1 make the domain
 service layer the only mutation boundary. Frontend/backend type drift is a known risk (spec §15).
 
@@ -18,7 +18,7 @@ service layer the only mutation boundary. Frontend/backend type drift is a known
    - MCP tools;
    - jobs;
    - proposal approval;
-   - `accession-admin`, except schema migrations, which run as raw SQL through Alembic.
+   - `slipcase-admin`, except schema migrations, which run as raw SQL through Alembic.
 
    Routes never issue domain SQL.
 2. **Mutation pipeline.** Each mutation runs as one `BEGIN IMMEDIATE` transaction (D11, D17), in
@@ -58,7 +58,7 @@ service layer the only mutation boundary. Frontend/backend type drift is a known
    on, this snapshot is the machine-readable source of truth. CI fails if regenerating it changes
    the file. The frontend client and types are generated from it with `openapi-typescript` +
    `openapi-fetch` (D1). docs/api-contract.md must stay consistent with the snapshot.
-5. **`accessionctl` is a thin REST client.** It uses stdlib `argparse` and `httpx` only, plus `mcp`
+5. **`slipcasectl` is a thin REST client.** It uses stdlib `argparse` and `httpx` only, plus `mcp`
    for the bridge (D2). It never touches SQLite. It offers `--json`, stable exit codes and
    `--dry-run`.
 6. **MCP tools are adapters.** They call the same domain services with the same actor resolution

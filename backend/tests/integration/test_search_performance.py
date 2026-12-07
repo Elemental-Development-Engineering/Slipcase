@@ -16,10 +16,10 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import text
 
-from accession.db.session import Database
-from accession.domain.identifiers import gtin_check_digit
-from accession.services import search_index
-from accession.services.search import SearchSpec, compile_search, text_query
+from slipcase.db.session import Database
+from slipcase.domain.identifiers import gtin_check_digit
+from slipcase.services import search_index
+from slipcase.services.search import SearchSpec, compile_search, text_query
 from tests.catalog_support import SEARCH
 from tests.conftest import SeededUser, SetActor
 from tests.factory import load_catalog_fixture

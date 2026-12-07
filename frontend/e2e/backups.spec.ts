@@ -20,7 +20,7 @@ test("an admin backs up from Settings; a non-admin sees no button and gets 403",
   await section.getByRole("button", { name: "Back up now" }).click();
   await expect(section.getByText(/Backup started|A backup is already running/)).toBeVisible();
   const last = section.getByTestId("backup-last-backup");
-  await expect(last).toContainText(/accession-backup-\d{8}T\d{6}Z-[0-9a-f]{8}\.zip/, { timeout: 30_000 });
+  await expect(last).toContainText(/slipcase-backup-\d{8}T\d{6}Z-[0-9a-f]{8}\.zip/, { timeout: 30_000 });
   await expect(section.getByRole("button", { name: "Back up now" })).toBeEnabled();
   expect(await status(page, "/api/v1/export?format=json")).toBe(200);
 

@@ -1,6 +1,6 @@
 /**
  * Provider attribution text, keyed by provider name.
- * Strings must match backend/accession/providers/*.py (ATTRIBUTION, TERMS_URL) exactly.
+ * Strings must match backend/slipcase/providers/*.py (ATTRIBUTION, TERMS_URL) exactly.
  * TEMP: hard-coded until the backend serves an attribution field per provider; then read it from
  * the API and delete this table (candidates already carry `provenance.attribution`).
  */

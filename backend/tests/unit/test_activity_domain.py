@@ -10,7 +10,7 @@ from datetime import date
 
 import pytest
 
-from accession.domain import activity as rules
+from slipcase.domain import activity as rules
 
 TODAY = date(2026, 11, 7)
 

@@ -1,4 +1,4 @@
-"""``accession-admin`` (M1-07 set-base-url/doctor/migrate, M1-10 snapshot/restore-snapshot)."""
+"""``slipcase-admin`` (M1-07 set-base-url/doctor/migrate, M1-10 snapshot/restore-snapshot)."""
 
 from __future__ import annotations
 
@@ -10,12 +10,12 @@ from pathlib import Path
 import pytest
 from sqlalchemy import text
 
-from accession.admin import cli
-from accession.config import Settings
-from accession.db.engine import create_db_engine
-from accession.db.session import Database
-from accession.security.auto_tls import ensure_certificate
-from accession.services import search_index
+from slipcase.admin import cli
+from slipcase.config import Settings
+from slipcase.db.engine import create_db_engine
+from slipcase.db.session import Database
+from slipcase.security.auto_tls import ensure_certificate
+from slipcase.services import search_index
 from tests.factory import count, insert_work
 
 
@@ -210,7 +210,7 @@ def test_doctor_reports_checks(
 def test_doctor_checks_secrets_modes_without_changing_or_reading_them(
     env: Settings, db: Database, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    from accession.services.provider_credentials import write_credential
+    from slipcase.services.provider_credentials import write_credential
 
     def secrets_checks() -> list[dict[str, str]]:
         code, out, _ = _run(capsys, "doctor", "--json")
@@ -246,7 +246,7 @@ def test_doctor_describes_the_host_allowlist(
     capsys: pytest.CaptureFixture[str],
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    from accession.services.app_settings import store_setting
+    from slipcase.services.app_settings import store_setting
 
     monkeypatch.setenv("ALLOWED_HOSTS", "nas.lan")
     with db.write() as s:
@@ -268,7 +268,7 @@ def test_doctor_warns_on_a_plain_http_base_url_without_automatic_https(
     capsys: pytest.CaptureFixture[str],
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    from accession.services.app_settings import store_setting
+    from slipcase.services.app_settings import store_setting
 
     monkeypatch.setenv("AUTO_HTTPS", "false")
     with db.write() as s:
@@ -377,7 +377,7 @@ def test_doctor_detects_search_drift_and_reindex_repairs(
 
 
 def test_doctor_filesystem_detection(tmp_path: Path) -> None:
-    from accession.admin.commands.doctor import filesystem_type
+    from slipcase.admin.commands.doctor import filesystem_type
 
     mountinfo = tmp_path / "mountinfo"
     mountinfo.write_text(

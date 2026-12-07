@@ -1,4 +1,4 @@
-"""The ``accession-admin`` pieces ``accession agent add`` (install.sh) scripts against:
+"""The ``slipcase-admin`` pieces ``slipcase agent add`` (install.sh) scripts against:
 ``tokens create`` without ``--sponsor``, ``--token-only`` (create and rotate), ``tokens snippet
 --agent-url`` / ``--format hermes-http``, ``mcp status|on|off`` and ``clients info|export``."""
 
@@ -14,14 +14,14 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from accession.admin import cli
-from accession.config import Settings
-from accession.db.session import Database
-from accession.security.actor import Role
+from slipcase.admin import cli
+from slipcase.config import Settings
+from slipcase.db.session import Database
+from slipcase.security.actor import Role
 from tests.auth_helpers import LOCAL, ME, audit_rows, bearer, scalar
 from tests.factory import insert_user
 
-TOKEN_RE = re.compile(r"acc_[a-z0-9]{12}_[A-Za-z0-9_-]{43}")
+TOKEN_RE = re.compile(r"slp_[a-z0-9]{12}_[A-Za-z0-9_-]{43}")
 
 
 @pytest.fixture
@@ -128,10 +128,10 @@ def test_snippet_agent_url_wins_over_the_base_url_and_hermes_http_is_one_entry(
         "--format", "hermes-http",
     )  # fmt: skip
     assert code == 0, err
-    assert out.startswith("mcp_servers:\n  accession:\n")
+    assert out.startswith("mcp_servers:\n  slipcase:\n")
     assert 'url: "http://127.0.0.1:8090/mcp"' in out
     assert "catalog.example.lan" not in out and "command:" not in out
-    assert "${ACCESSION_TOKEN}" in out and token.strip() not in out
+    assert "${SLIPCASE_TOKEN}" in out and token.strip() not in out
     code, out, _ = _run(capsys, "tokens", "snippet", "malcador")
     assert code == 0 and "https://catalog.example.lan/mcp" in out
 
@@ -192,10 +192,10 @@ def test_mcp_env_lock(
 
 def _bundle(root: Path) -> None:
     (root / "wheels").mkdir(parents=True)
-    (root / "accessionctl-1.0.0rc1-py3-none-any.whl").write_bytes(b"wheel")
+    (root / "slipcasectl-1.0.0rc1-py3-none-any.whl").write_bytes(b"wheel")
     (root / "wheels" / "httpx-0.28.1-py3-none-any.whl").write_bytes(b"dep")
-    (root / "agent-skill" / "accession").mkdir(parents=True)
-    (root / "agent-skill" / "accession" / "SKILL.md").write_text("# skill\n")
+    (root / "agent-skill" / "slipcase").mkdir(parents=True)
+    (root / "agent-skill" / "slipcase" / "SKILL.md").write_text("# skill\n")
 
 
 class _Pipe(io.TextIOWrapper):
@@ -208,12 +208,12 @@ def test_clients_info_and_export(
 ) -> None:
     root = tmp_path / "clients"
     _bundle(root)
-    monkeypatch.setenv("ACCESSION_CLIENTS_DIR", str(root))
+    monkeypatch.setenv("SLIPCASE_CLIENTS_DIR", str(root))
     code, out, _ = _run(capsys, "clients", "info")
     info = dict(line.split("=", 1) for line in out.splitlines())
-    assert code == 0 and info["wheel"] == "accessionctl-1.0.0rc1-py3-none-any.whl"
+    assert code == 0 and info["wheel"] == "slipcasectl-1.0.0rc1-py3-none-any.whl"
     assert info["version"] == "1.0.0rc1" and info["dependencies"] == "1"
-    assert info["skill"] == "agent-skill/accession" and info["python"].startswith("3.")
+    assert info["skill"] == "agent-skill/slipcase" and info["python"].startswith("3.")
 
     raw = io.BytesIO()
     monkeypatch.setattr("sys.stdout", _Pipe(raw, encoding="utf-8"))
@@ -221,9 +221,9 @@ def test_clients_info_and_export(
     with tarfile.open(fileobj=io.BytesIO(raw.getvalue())) as tar:
         names = tar.getnames()
         members = {m.name: m for m in tar.getmembers()}
-        skill = tar.extractfile("agent-skill/accession/SKILL.md")
+        skill = tar.extractfile("agent-skill/slipcase/SKILL.md")
         assert skill is not None and skill.read() == b"# skill\n"
-    assert "accessionctl-1.0.0rc1-py3-none-any.whl" in names
+    assert "slipcasectl-1.0.0rc1-py3-none-any.whl" in names
     assert "wheels/httpx-0.28.1-py3-none-any.whl" in names
     assert all(m.uid == 0 and m.uname == "" for m in members.values())
 
@@ -231,7 +231,7 @@ def test_clients_info_and_export(
 def test_clients_missing_bundle_says_so(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    monkeypatch.setenv("ACCESSION_CLIENTS_DIR", str(tmp_path / "none"))
+    monkeypatch.setenv("SLIPCASE_CLIENTS_DIR", str(tmp_path / "none"))
     code, _, err = _run(capsys, "clients", "info")
     assert code == 1 and "no agent client bundle" in err
     code, _, err = _run(capsys, "clients", "export")
@@ -244,7 +244,7 @@ def test_clients_export_refuses_a_terminal(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     _bundle(tmp_path / "c")
-    monkeypatch.setenv("ACCESSION_CLIENTS_DIR", str(tmp_path / "c"))
+    monkeypatch.setenv("SLIPCASE_CLIENTS_DIR", str(tmp_path / "c"))
     monkeypatch.setattr("sys.stdout.isatty", lambda: True)
     code, _, err = _run(capsys, "clients", "export")
     assert code == 2 and "terminal" in err

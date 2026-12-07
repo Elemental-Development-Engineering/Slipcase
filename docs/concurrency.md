@@ -1,6 +1,6 @@
 # Performance and concurrency
 
-Accession is one process with one SQLite database in WAL mode. Readers never block each other or
+Slipcase is one process with one SQLite database in WAL mode. Readers never block each other or
 the writer, but there is only one writer at a time: a write transaction starts with
 `BEGIN IMMEDIATE` and waits up to `busy_timeout` (5 s) for the lock.
 
@@ -11,7 +11,7 @@ Synchronous endpoints run on a thread pool. The library default is 40 threads. T
 take the CPU and the interpreter lock from the thread that holds the write lock, so it holds the
 lock longer and a waiting writer sometimes exceeded 5 s (1 to 3 failures per 60 s run).
 
-Accession therefore caps the pool at **`REQUEST_THREADS`, default 16** (4 to 200), set at
+Slipcase therefore caps the pool at **`REQUEST_THREADS`, default 16** (4 to 200), set at
 start-up. The cap bounds the pool; it did **not** change write latency under that saturating
 load (`docs/performance.md`: a write takes about 1 s, p95 about 3 s, with 16 threads as with 40, and the same few
 requests per run lose the race, now as a clean `503`). What protects writers is

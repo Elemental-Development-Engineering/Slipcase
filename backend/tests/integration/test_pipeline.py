@@ -11,15 +11,15 @@ from typing import Any, ClassVar
 import pytest
 from sqlalchemy import text
 
-from accession.db.engine import create_db_engine
-from accession.db.models import Work
-from accession.db.session import Database
-from accession.domain.review import ReviewDecision, ReviewInput
-from accession.errors import AppError, FieldError, validation_failed
-from accession.security.actor import Actor, Scope
-from accession.services.audit import AuditEntry
-from accession.services.idempotency import fingerprint
-from accession.services.pipeline import (
+from slipcase.db.engine import create_db_engine
+from slipcase.db.models import Work
+from slipcase.db.session import Database
+from slipcase.domain.review import ReviewDecision, ReviewInput
+from slipcase.errors import AppError, FieldError, validation_failed
+from slipcase.security.actor import Actor, Scope
+from slipcase.services.audit import AuditEntry
+from slipcase.services.idempotency import fingerprint
+from slipcase.services.pipeline import (
     Command,
     CommandContext,
     CommandResult,
@@ -456,7 +456,7 @@ def test_review_fallback_files_proposal_202_and_replays(db: Database, editor: Se
 
 
 def test_schema_gate_blocks_mutations_when_not_at_head(tmp_path: Path, editor: SeededUser) -> None:
-    from accession.db.readiness import Readiness
+    from slipcase.db.readiness import Readiness
 
     empty = Database(create_db_engine(tmp_path / "empty.sqlite3"))
     try:

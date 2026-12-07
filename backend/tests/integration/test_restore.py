@@ -32,29 +32,29 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from sqlalchemy import text
 
-from accession.admin.cli import main as admin_main
-from accession.catalog_lock import CatalogInUse
-from accession.config import Settings
-from accession.db.engine import create_db_engine, make_private_dirs
-from accession.db.migrations import head_revision
-from accession.db.session import Database
-from accession.domain.clock import utc_now
-from accession.main import create_app
-from accession.security.auto_tls import ensure_certificate
-from accession.services import search_index
-from accession.services.portability import journal
-from accession.services.portability import restore as restore_module
-from accession.services.portability.archive import (
+from slipcase.admin.cli import main as admin_main
+from slipcase.catalog_lock import CatalogInUse
+from slipcase.config import Settings
+from slipcase.db.engine import create_db_engine, make_private_dirs
+from slipcase.db.migrations import head_revision
+from slipcase.db.session import Database
+from slipcase.domain.clock import utc_now
+from slipcase.main import create_app
+from slipcase.security.auto_tls import ensure_certificate
+from slipcase.services import search_index
+from slipcase.services.portability import journal
+from slipcase.services.portability import restore as restore_module
+from slipcase.services.portability.archive import (
     create_backup,
     instance_id,
     list_archives,
     read_instance_id,
     verify_archive,
 )
-from accession.services.portability.export import EXPORT_TABLES
-from accession.services.portability.gate import InstanceLock, MaintenanceGate
-from accession.services.portability.journal import EXIT_RESTORE_REFUSED, journal_path
-from accession.services.portability.restore import (
+from slipcase.services.portability.export import EXPORT_TABLES
+from slipcase.services.portability.gate import InstanceLock, MaintenanceGate
+from slipcase.services.portability.journal import EXIT_RESTORE_REFUSED, journal_path
+from slipcase.services.portability.restore import (
     RestoreError,
     check_archive,
     find_restore_leftovers,
@@ -226,8 +226,8 @@ def test_refuses_while_an_app_uses_the_data_dir(
     archive: Path, settings: Settings, client: TestClient
 ) -> None:
     # An in-process app holds the instance lock (not the catalog lock, which only
-    # `python -m accession` takes); the refusal is the same either way (exit 75 from the CLI).
-    with pytest.raises(CatalogInUse, match="another Accession server or a restore"):
+    # `python -m slipcase` takes); the refusal is the same either way (exit 75 from the CLI).
+    with pytest.raises(CatalogInUse, match="another Slipcase server or a restore"):
         restore_archive(archive, settings.data_dir, force=True)
 
 
@@ -296,7 +296,7 @@ def test_cli_verify_only_says_when_the_schema_is_from_a_newer_version(
     assert admin_main(["restore", str(newer), "--verify-only"]) == 0
     out = capsys.readouterr().out
     assert "note: schema 9999_from_the_future is unknown to this version" in out
-    assert "written by a newer Accession" in out
+    assert "written by a newer Slipcase" in out
     assert admin_main(["restore", str(newer), "--verify-only", "--json"]) == 0
     assert json.loads(capsys.readouterr().out)["schema_known"] is False
     assert admin_main(["restore", str(archive), "--verify-only"]) == 0
@@ -403,7 +403,7 @@ def test_cli_restore_lists_the_other_addresses_that_came_from_the_backup(
     out = capsys.readouterr().out
     (line,) = [x for x in out.splitlines() if "other addresses" in x]
     assert "old-box.tail1234.ts.net" in line
-    assert "accession-admin hosts add NAME" in line
+    assert "slipcase-admin hosts add NAME" in line
 
 
 def test_cli_restore_without_other_addresses_still_says_how_to_add_this_hosts_names(
@@ -412,7 +412,7 @@ def test_cli_restore_without_other_addresses_still_says_how_to_add_this_hosts_na
     monkeypatch.setenv("DATA_DIR", str(scratch.data_dir))
     assert admin_main(["restore", str(archive)]) == 0
     (line,) = [x for x in capsys.readouterr().out.splitlines() if "other addresses" in x]
-    assert "none" in line and "accession-admin hosts add NAME" in line
+    assert "none" in line and "slipcase-admin hosts add NAME" in line
 
 
 def test_restore_snapshot_still_works(
@@ -464,7 +464,7 @@ def _without_instance_id(source: Path, destination: Path) -> str:
     with zipfile.ZipFile(source) as src:
         manifest = json.loads(src.read("manifest.json"))
         manifest.pop("instance_id")
-        name = f"accession-backup-20200101T000000Z-{manifest['archive_id'][:8]}.zip"
+        name = f"slipcase-backup-20200101T000000Z-{manifest['archive_id'][:8]}.zip"
         with zipfile.ZipFile(destination / name, "w") as dst:
             for member in src.namelist():
                 data = json.dumps(manifest).encode() if member == "manifest.json" else None
@@ -861,7 +861,7 @@ def _doctor(
 
 
 REPO = Path(__file__).resolve().parents[3]
-_DOCKER_RUN = "docker compose run --rm --no-deps --entrypoint sh accession -c"
+_DOCKER_RUN = "docker compose run --rm --no-deps --entrypoint sh slipcase -c"
 
 
 def _container_script(message: str, *, which: int = -1) -> str:
@@ -911,11 +911,11 @@ def test_doctor_fails_on_a_leftover_previous_catalog_and_its_steps_undo_the_rest
     code, check = _doctor_message(scratch, monkeypatch, capsys)
     message = check["message"]
     assert code == 1 and check["status"] == "fail"
-    assert str(aside) in message and "docker compose stop accession" in message
+    assert str(aside) in message and "docker compose stop slipcase" in message
     assert aside.is_dir()  # doctor never deletes it
     # One step per line, never joined; the moves run in the container, not on the host.
     lines = message.splitlines()
-    assert "      docker compose stop accession" in lines  # an indented line of its own
+    assert "      docker compose stop slipcase" in lines  # an indented line of its own
     assert all(line.startswith("  ") for line in lines[1:])  # the block is indented
     assert not any("docker compose stop" in line and "&&" in line for line in lines)
     assert "compose directory" in message and "compose.yaml" in message
@@ -1064,8 +1064,8 @@ docker() {
 def _run_block(
     block: str, tmp_path: Path, data_dir: Path, compose_dir: Path, prev: str
 ) -> tuple[subprocess.CompletedProcess[str], list[str]]:
-    assert "cd ~/accession || exit 1" in block  # the installer's directory; run here in compose_dir
-    body = block.replace("~/accession", str(compose_dir)).replace("<id>", prev.split("-")[-1])
+    assert "cd ~/slipcase || exit 1" in block  # the installer's directory; run here in compose_dir
+    body = block.replace("~/slipcase", str(compose_dir)).replace("<id>", prev.split("-")[-1])
     calls = tmp_path / "calls"
     env = {**os.environ, "CALLS": str(calls), "DATA": str(data_dir)}
     done = subprocess.run(
@@ -1124,7 +1124,7 @@ def test_doctor_warns_about_stale_staging_dirs_only(
     (check,) = checks
     assert check["status"] == "warn" and str(stale) in check["message"]
     assert f"rm -rf {stale.name}" in check["message"]
-    assert "docker compose run --rm --no-deps --entrypoint sh accession -c" in check["message"]
+    assert "docker compose run --rm --no-deps --entrypoint sh slipcase -c" in check["message"]
     assert fresh.is_dir() and stale.is_dir()  # warn only: doctor has no fix mode
 
 
@@ -1157,7 +1157,7 @@ def _assert_only_the_journal_way_out(message: str, aside: Path) -> None:
     for banned in _NOT_WHILE_STARTED:
         assert banned not in message, (banned, message)
     # The one command given is the copy out (into /backups), which changes nothing in /data.
-    commands = message.split("--entrypoint sh accession -c ")[1:]
+    commands = message.split("--entrypoint sh slipcase -c ")[1:]
     commands = [c for c in commands if not c.startswith("'ls /backups'")]  # and the listing
     copy = f"/backups/catalog-before-restore-{aside.name.rsplit('-', 1)[1]}"
     assert commands and all(
@@ -1215,7 +1215,7 @@ def test_with_the_journal_started_the_advice_is_only_the_journals_way_out(
     (warning,) = [
         r.getMessage()
         for r in caplog.records
-        if r.name == "accession.main" and aside.name in r.getMessage()
+        if r.name == "slipcase.main" and aside.name in r.getMessage()
     ]
     _assert_only_the_journal_way_out(warning, aside)
     assert aside.is_dir()
@@ -1298,7 +1298,7 @@ def test_startup_warns_about_every_restore_leftover(
     app = create_app(scratch, web_dir=scratch.data_dir / "no-web")
     with TestClient(app, base_url="http://localhost:8080"):
         pass
-    messages = [r.getMessage() for r in caplog.records if r.name == "accession.main"]
+    messages = [r.getMessage() for r in caplog.records if r.name == "slipcase.main"]
     assert any(
         str(aside) in m and "interrupted restore" in m and "Stop the app" in m for m in messages
     )
@@ -1408,7 +1408,7 @@ def test_a_running_app_is_refused_before_any_copy(
 
     monkeypatch.setattr(restore_module, "_copy_archive", never)
     try:
-        with pytest.raises(CatalogInUse, match="another Accession server or a restore"):
+        with pytest.raises(CatalogInUse, match="another Slipcase server or a restore"):
             restore_archive(archive, scratch.data_dir)
     finally:
         app_lock.release()

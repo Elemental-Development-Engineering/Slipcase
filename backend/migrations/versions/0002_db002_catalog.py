@@ -29,7 +29,7 @@ Adds, exactly as docs/domain-model.md §4 specifies:
 * the FTS document extension: ``search_index`` already has the ``creators``, ``series`` and
   ``identifiers`` columns (DB-001); this revision rebuilds every document from canonical rows with
   the DB-002 document builder frozen below (it must stay identical to
-  ``accession.services.search_index.build_document`` as of DB-002; a test checks there is no
+  ``slipcase.services.search_index.build_document`` as of DB-002; a test checks there is no
   drift right after the upgrade).
 
 Forward-only (D12). Everything runs in the single upgrade transaction (SQLite transactional DDL),
@@ -40,14 +40,14 @@ Recovery notes:
 * **Before the upgrade** the app takes a pre-migration snapshot automatically when
   ``AUTO_MIGRATE=true`` and the database is not empty
   (``$BACKUP_DIR/pre-migration-db001_baseline-<UTC stamp>.sqlite3``, or ``$DATA_DIR/backups``).
-  ``accession-admin migrate`` does the same.
+  ``slipcase-admin migrate`` does the same.
 * **The upgrade failed**: nothing was committed; the database is still at ``db001_baseline``.
   Fix the cause (the log names the failing statement; a ``foreign_key_check`` failure means a
   pre-existing orphan row) and restart, or keep running the previous image.
 * **The upgrade succeeded but the release must be rolled back**: stop the container, restore the
-  pre-migration snapshot with ``accession-admin restore-snapshot --force <file>`` and start the
+  pre-migration snapshot with ``slipcase-admin restore-snapshot --force <file>`` and start the
   previous image. Changes made after the upgrade are lost; there is no down-migration.
-* **Search looks wrong after the upgrade**: ``accession-admin reindex`` rebuilds the index from
+* **Search looks wrong after the upgrade**: ``slipcase-admin reindex`` rebuilds the index from
   canonical rows; it never changes catalog data.
 
 Revision ID: db002_catalog
@@ -415,7 +415,7 @@ def _downgrade_unformatted_verified_releases(bind: Connection) -> int:
 
 
 # --------------------------------------------------------------------------- frozen FTS builder
-# A copy of accession.services.search_index.build_document as of DB-002. Migrations never import
+# A copy of slipcase.services.search_index.build_document as of DB-002. Migrations never import
 # service code: a later builder may read tables that do not exist yet at this revision.
 
 

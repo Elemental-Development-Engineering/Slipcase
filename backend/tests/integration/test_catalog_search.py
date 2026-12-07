@@ -7,8 +7,8 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
-from accession.db.session import Database
-from accession.services import search_index
+from slipcase.db.session import Database
+from slipcase.services import search_index
 from tests.catalog_support import ENTRIES, SEARCH, new_entry
 from tests.conftest import SeededUser, SetActor
 

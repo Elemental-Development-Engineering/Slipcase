@@ -100,7 +100,7 @@ function BaseUrlForm({ item }: { item: StringSetting | undefined }) {
           <p className="font-medium">This address is different from the one you are using now.</p>
           <p className="mt-1">
             You are at <code>{window.location.origin}</code>. If <code>{value}</code> is wrong, you may lose access from other devices
-            until it is fixed with <code>accession-admin set-base-url</code>.
+            until it is fixed with <code>slipcase-admin set-base-url</code>.
           </p>
           <Button className="mt-2" variant="danger" size="sm" disabled={busy} onClick={() => void submit(true)}>
             Save it anyway

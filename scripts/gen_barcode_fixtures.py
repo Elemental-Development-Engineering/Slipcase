@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate barcode fixture PNGs + manifest.json for the M0-04 scanner spike.
+"""Generate barcode fixture PNGs and manifest.json for scanner tests.
 
 Clean symbols come from bwip-js (the generator here that emits a correct EAN-5
 add-on); Pillow produces the degraded variants. All codes are fictional but
@@ -7,7 +7,7 @@ check-digit valid (they may coincide with a real code by chance; none were
 taken from real products).
 
 Run: cd backend && uv run python ../scripts/gen_barcode_fixtures.py
-(requires `pnpm install` in spikes/scanner for bwip-js)
+(requires `pnpm install` in frontend for bwip-js)
 """
 
 from __future__ import annotations
@@ -20,7 +20,7 @@ from pathlib import Path
 from PIL import Image, ImageEnhance, ImageFilter
 
 ROOT = Path(__file__).resolve().parent.parent
-SPIKE = ROOT / "spikes" / "scanner"
+FRONTEND = ROOT / "frontend"
 OUT = ROOT / "tests" / "fixtures" / "media" / "barcodes"
 
 
@@ -77,7 +77,8 @@ CLEAN = [
         f"{ISBN_ADDON_BASE} {ADDON5}",
         ISBN_ADDON_BASE,
         "ean_13",
-        f"EAN-13 book barcode with EAN-5 add-on ({ADDON5}); add-on not merged into rawValue",
+        f"EAN-13 book barcode with EAN-5 add-on ({ADDON5}); "
+        "add-on must NOT be merged into rawValue",
     ),
     ("upca-disc.png", "upca", UPCA_DISC, UPCA_DISC, "upc_a", "UPC-A, disc-style"),
     (
@@ -131,8 +132,8 @@ def main() -> None:
     manifest = []
     with tempfile.TemporaryDirectory() as tmp:
         subprocess.run(  # noqa: S603 — fixed dev-only command, no untrusted input
-            ["node", "scripts/render-clean.mjs", tmp],  # noqa: S607
-            cwd=SPIKE,
+            ["node", "scripts/render-barcode-fixtures.mjs", tmp],  # noqa: S607
+            cwd=FRONTEND,
             check=True,
             input=json.dumps(items),
             text=True,

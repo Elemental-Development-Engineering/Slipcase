@@ -1,20 +1,20 @@
 #!/usr/bin/env bash
 # M1 gate demo (docs/implementation-plan.md §14 M1 gate), scripted against the real image.
 #
-#   setup code -> human login -> add book manually -> search -> search via accessionctl ->
+#   setup code -> human login -> add book manually -> search -> search via slipcasectl ->
 #   agent dry-runs then adds a second copy -> audit shows agent + sponsor -> restart without loss
 #
 # "Search on phone" is the one manual step (docs/verification-pending.md); the same search is
 # exercised here over REST.
 #
-# Usage: GATE_IMAGE=accession:dev scripts/m1_gate_demo.sh   (default: builds accession:gate)
+# Usage: GATE_IMAGE=slipcase:dev scripts/m1_gate_demo.sh   (default: builds slipcase:gate)
 # Needs: docker, curl, python3, uv. Leaves nothing running.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 PORT="${GATE_PORT:-18081}"
 BASE="http://127.0.0.1:${PORT}"
-NAME="accession-m1-gate-$$"
+NAME="slipcase-m1-gate-$$"
 WORK="$(mktemp -d)"
 JAR="$WORK/cookies.txt"
 IMAGE="${GATE_IMAGE:-}"
@@ -27,13 +27,13 @@ cleanup() { docker rm -f "$NAME" >/dev/null 2>&1 || true; docker volume rm -f "$
 trap cleanup EXIT
 
 if [ -z "$IMAGE" ]; then
-  step "building image accession:gate"
-  docker build -q -t accession:gate "$ROOT" >/dev/null
-  IMAGE=accession:gate
+  step "building image slipcase:gate"
+  docker build -q -t slipcase:gate "$ROOT" >/dev/null
+  IMAGE=slipcase:gate
 fi
 
 # A named volume, not a bind mount: Docker Desktop bind mounts (virtiofs) are not coherent for
-# SQLite WAL shared memory across processes (server + `docker exec accession-admin`). The volume is
+# SQLite WAL shared memory across processes (server + `docker exec slipcase-admin`). The volume is
 # pre-populated so Docker does not reset its ownership to the image's /data on every mount.
 docker volume create "$VOL" >/dev/null
 docker run --rm --user 0 --entrypoint sh -v "$VOL:/data" "$IMAGE" -c 'mkdir -p /data/db && chown -R 4321:4321 /data && chmod 700 /data'
@@ -47,8 +47,8 @@ start() {
   done
   docker logs "$NAME" | tail -20; fail "/readyz never became 200"
 }
-admin() { docker exec -i "$NAME" accession-admin "$@"; }
-ctl() { ACCESSION_URL="$BASE" ACCESSION_TOKEN="$TOKEN" uv run -q --project "$ROOT/clients/accessionctl" accessionctl "$@"; }
+admin() { docker exec -i "$NAME" slipcase-admin "$@"; }
+ctl() { SLIPCASE_URL="$BASE" SLIPCASE_TOKEN="$TOKEN" uv run -q --project "$ROOT/clients/slipcasectl" slipcasectl "$@"; }
 api() { # method path [body]  (cookie session + CSRF)
   local m="$1" p="$2" b="${3:-}"
   local args=(-s -b "$JAR" -c "$JAR" -X "$m" -H "Origin: $BASE" -H "Content-Type: application/json")
@@ -107,12 +107,12 @@ echo "REST search finds the work"
 
 step "7. issue an agent token (catalog:read + catalog:write, sponsored by ada)"
 TOKEN="$(admin tokens create --name malcador --sponsor ada --scope catalog:read --scope catalog:write --json | json "d['token']")"
-[[ "$TOKEN" == acc_* ]] || fail "no token issued"
+[[ "$TOKEN" == slp_* ]] || fail "no token issued"
 ctl auth check
 
-step "8. search via accessionctl"
-ctl search lantern --json | grep -q "$WORK_ID" || fail "accessionctl search did not find the work"
-echo "accessionctl search finds the work"
+step "8. search via slipcasectl"
+ctl search lantern --json | grep -q "$WORK_ID" || fail "slipcasectl search did not find the work"
+echo "slipcasectl search finds the work"
 
 step "9. agent dry-runs adding a second copy (nothing is written)"
 # M6 review policy (ADR-0006): an agent adds a copy directly only to a VERIFIED Release, with the

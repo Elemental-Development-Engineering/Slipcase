@@ -13,12 +13,12 @@ import re
 from pathlib import Path
 from typing import Any
 
-from accession.domain.activity import TRANSITIONS, states_for
-from accession.errors import ErrorCode
-from accession.main import create_app
-from accession.mcp import TOOL_NAMES
-from accession.schemas.activity import ACTIVITY_SORTS, ActivityQuery, PersonActivityQuery
-from accession.schemas.registry import M5_ROUTES, SERVED_ROUTES, route
+from slipcase.domain.activity import TRANSITIONS, states_for
+from slipcase.errors import ErrorCode
+from slipcase.main import create_app
+from slipcase.mcp import TOOL_NAMES
+from slipcase.schemas.activity import ACTIVITY_SORTS, ActivityQuery, PersonActivityQuery
+from slipcase.schemas.registry import M5_ROUTES, SERVED_ROUTES, route
 from tests.contract.test_m2_contract import _examples_of, _route_table, _text
 from tests.factory import make_settings
 

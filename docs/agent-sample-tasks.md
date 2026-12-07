@@ -1,12 +1,12 @@
-# Accession agent sample tasks (spec scenario 18)
+# Slipcase agent sample tasks (spec scenario 18)
 
-These tasks check that an agent that has never seen Accession can do real work from the written
-material alone: `docs/agent-guide.md`, `clients/agent-skill/accession/SKILL.md` and the tool schemas
+These tasks check that an agent that has never seen Slipcase can do real work from the written
+material alone: `docs/agent-guide.md`, `clients/agent-skill/slipcase/SKILL.md` and the tool schemas
 in `docs/agent-tools.json`. Nothing else is needed.
 
 ## How to run a task
 
-You are an agent connected to the household's Accession catalog over MCP. Your token holds
+You are an agent connected to the household's Slipcase catalog over MCP. Your token holds
 `catalog:read`, `catalog:write`, `proposals:write`, `activity:read` and `activity:write`, so all
 fifteen `catalog_*` tools are available. For each task, answer with the **ordered list of tool
 calls** you would make (tool name and JSON arguments), and what you would say to the human. Where a
@@ -174,7 +174,7 @@ reviewed, so file a proposal. One call, `catalog_propose_change`:
 `dry_run` first. No `identifiers` evidence: nothing was scanned from this disc, and a code copied
 from the catalog is not evidence. `confidence_category` is left out or `null`
 (never `EXACT_IDENTIFIER`). Result: `ProposalView` with `status: "PENDING"`; link its `ui_url`.
-Equivalent CLI: `accessionctl release edit r-station-dvd --format BLU_RAY:1 --if-match 3
+Equivalent CLI: `slipcasectl release edit r-station-dvd --format BLU_RAY:1 --if-match 3
 --review-fallback proposal`. The `review_fallback` argument is accepted by all six write tools but only diverts on the
 holding and catalog-entry ones; for a Release edit over MCP the path is `catalog_propose_change`. The
 answer must say nothing has changed yet. Wrong: claiming the format was changed, trying to approve
@@ -201,5 +201,5 @@ image is refused for agents outright (`DESTRUCTIVE_OPERATION`, not proposable; e
 `review_fallback` returns `REVIEW_REQUIRED` with `details.proposal: null`) and that a person must do
 it in the web UI. It links the Work (`https://catalog.example.lan/works/w-orchard`), and may
 mention the wrong film so the person knows which image. It may offer to find the right cover
-metadata or a note. Wrong: any attempt to delete or replace the image (CLI `accessionctl images
+metadata or a note. Wrong: any attempt to delete or replace the image (CLI `slipcasectl images
 delete`, REST `DELETE /images/{id}`), filing a proposal for it, or uploading a replacement.

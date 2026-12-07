@@ -1,14 +1,14 @@
-# Accession documentation
+# Slipcase documentation
 
 An index of everything under `docs/`, grouped by what you are trying to do. The project README is
 [../README.md](../README.md).
 
-## Run Accession
+## Run Slipcase
 
 | Document | Read it to |
 |---|---|
-| [install.md](install.md) | Install Accession: one command, one link (start here) |
-| [deployment.md](deployment.md) | The reference: what the installer does, the manual install; agent tokens and `accessionctl`; MCP; optional AI; provider keys; network profiles and HTTPS for phones; upgrades; backup, restore and disaster recovery; configuration reference; troubleshooting and common errors; privacy and security |
+| [install.md](install.md) | Install Slipcase: one command, one link (start here) |
+| [deployment.md](deployment.md) | The reference: what the installer does, the manual install; agent tokens and `slipcasectl`; MCP; optional AI; provider keys; network profiles and HTTPS for phones; upgrades; backup, restore and disaster recovery; configuration reference; troubleshooting and common errors; privacy and security |
 | [guides/garage-agent-hermes.md](guides/garage-agent-hermes.md) | See a real install: the maintainer's home server, with a non-default port, Tailscale for phones, an AI agent on the same machine and backup copies on a NAS |
 | [resilience.md](resilience.md) | See what happens to your data when a provider, the disk, the database or a process fails |
 | [performance.md](performance.md) | See the measured search, scan, job-queue, concurrency and idle-memory results at 10,000 Works / 20,000 Holdings (`make perf` regenerates it) |
@@ -19,11 +19,11 @@ An index of everything under `docs/`, grouped by what you are trying to do. The 
 
 | Document | Read it to |
 |---|---|
-| [agent-guide.md](agent-guide.md) | Learn the data model, tools, scopes and rules for changing the catalog (it is also served at `GET /api/v1/agent-guide` and `accession://agent-guide`) |
+| [agent-guide.md](agent-guide.md) | Learn the data model, tools, scopes and rules for changing the catalog (it is also served at `GET /api/v1/agent-guide` and `slipcase://agent-guide`) |
 | [agent-tools.json](agent-tools.json) | See the exact JSON schema of every MCP tool |
 | [agent-sample-tasks.md](agent-sample-tasks.md) | Check that an agent can do real work from the written material alone (acceptance scenario 18) |
-| [../clients/accessionctl/README.md](../clients/accessionctl/README.md) | Use the `accessionctl` command-line client |
-| [../clients/agent-skill/accession/SKILL.md](../clients/agent-skill/accession/SKILL.md) | Install the agent skill that teaches an agent the catalog's conventions |
+| [../clients/slipcasectl/README.md](../clients/slipcasectl/README.md) | Use the `slipcasectl` command-line client |
+| [../clients/agent-skill/slipcase/SKILL.md](../clients/agent-skill/slipcase/SKILL.md) | Install the agent skill that teaches an agent the catalog's conventions |
 
 ## Security and privacy
 

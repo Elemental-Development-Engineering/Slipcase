@@ -1,7 +1,7 @@
 """M4-04 metadata candidates: intake resolve candidates, search, enrich + METADATA_FETCH,
 accept/decline, field provenance and committing an entry from a candidate.
 
-Every provider call goes to :class:`accession.providers.mock.MockServer` through an
+Every provider call goes to :class:`slipcase.providers.mock.MockServer` through an
 ``httpx.MockTransport`` (no network).
 """
 
@@ -19,14 +19,14 @@ from fastapi.testclient import TestClient
 from pydantic import SecretStr
 from sqlalchemy import text
 
-from accession.db.session import Database
-from accession.domain.clock import format_timestamp, utc_now
-from accession.jobs import JobState
-from accession.providers import ProviderRegistry, ProviderService, install_provider_service
-from accession.providers.mock import MockProvider, MockRecord, MockServer
-from accession.providers.throttle import ThrottleRegistry
-from accession.security.actor import Role
-from accession.security.throttle import SlidingWindowLimiter
+from slipcase.db.session import Database
+from slipcase.domain.clock import format_timestamp, utc_now
+from slipcase.jobs import JobState
+from slipcase.providers import ProviderRegistry, ProviderService, install_provider_service
+from slipcase.providers.mock import MockProvider, MockRecord, MockServer
+from slipcase.providers.throttle import ThrottleRegistry
+from slipcase.security.actor import Role
+from slipcase.security.throttle import SlidingWindowLimiter
 from tests.conftest import SeededUser, SetActor
 from tests.factory import agent_actor, insert_user, user_actor
 

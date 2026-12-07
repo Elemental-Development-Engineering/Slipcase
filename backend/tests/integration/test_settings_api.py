@@ -10,9 +10,9 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import text
 
-from accession.db.session import Database
-from accession.main import create_app
-from accession.security.actor import Actor, StaticActorResolver, set_actor_resolver
+from slipcase.db.session import Database
+from slipcase.main import create_app
+from slipcase.security.actor import Actor, StaticActorResolver, set_actor_resolver
 from tests.conftest import SeededUser, SetActor
 from tests.factory import agent_actor, create_test_database, make_settings
 
@@ -166,7 +166,7 @@ def test_allowlist_applies_after_patch(
         ({"base_url": None}, "base_url", "base_url_required"),
         ({"base_url": "ftp://catalog.lan"}, "base_url", "invalid_base_url"),
         ({"base_url": "not a url"}, "base_url", "invalid_base_url"),
-        ({"base_url": "https://catalog.lan/accession"}, "base_url", "invalid_base_url"),
+        ({"base_url": "https://catalog.lan/slipcase"}, "base_url", "invalid_base_url"),
         ({"timezone": "Mars/Olympus"}, "timezone", "invalid_timezone"),
         ({"timezone": None}, "timezone", "invalid_timezone"),
     ],

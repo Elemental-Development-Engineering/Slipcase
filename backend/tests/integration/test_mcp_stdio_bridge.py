@@ -1,12 +1,12 @@
-"""``accessionctl mcp`` against the real app (M6-02; ADR-0009 §9, ADR-0011 §1).
+"""``slipcasectl mcp`` against the real app (M6-02; ADR-0009 §9, ADR-0011 §1).
 
 The official SDK stdio client launches the bridge as a subprocess, the way Hermes or any
 command-launching MCP client does, with the SDK's minimal default environment plus
-``ACCESSION_URL`` / ``ACCESSION_TOKEN`` (never argv), in an empty working directory. The bridge
+``SLIPCASE_URL`` / ``SLIPCASE_TOKEN`` (never argv), in an empty working directory. The bridge
 reaches the real app (uvicorn on loopback, from ``test_mcp``) over HTTP only: it gets no
 ``DATA_DIR``, no database path and no Docker access.
 
-The bridge is run from the source tree (``clients/accessionctl`` on ``PYTHONPATH``) with this
+The bridge is run from the source tree (``clients/slipcasectl`` on ``PYTHONPATH``) with this
 interpreter, which already has its two dependencies (``httpx`` and the pinned ``mcp``).
 """
 
@@ -24,8 +24,8 @@ import pytest
 from mcp import Client, StdioServerParameters
 from mcp.shared.exceptions import MCPError
 
-from accession.mcp import TOOL_NAMES
-from accession.services.agent_guide import load_agent_guide
+from slipcase.mcp import TOOL_NAMES
+from slipcase.services.agent_guide import load_agent_guide
 from tests.integration import test_mcp
 from tests.integration.test_mcp import Live, connect
 
@@ -33,24 +33,24 @@ from tests.integration.test_mcp import Live, connect
 live = test_mcp.live
 read_token = test_mcp.read_token
 
-CLI_DIR = Path(__file__).resolve().parents[3] / "clients" / "accessionctl"
-BRIDGE_ERROR_CODE = -32010  # accessionctl.mcp_bridge.BRIDGE_ERROR_CODE
+CLI_DIR = Path(__file__).resolve().parents[3] / "clients" / "slipcasectl"
+BRIDGE_ERROR_CODE = -32010  # slipcasectl.mcp_bridge.BRIDGE_ERROR_CODE
 
 pytestmark = pytest.mark.skipif(
-    not (CLI_DIR / "accessionctl" / "mcp_bridge.py").is_file(),
-    reason="clients/accessionctl is not in this checkout",
+    not (CLI_DIR / "slipcasectl" / "mcp_bridge.py").is_file(),
+    reason="clients/slipcasectl is not in this checkout",
 )
 
 
 def bridge_env(live: Live, token: str) -> dict[str, str]:
-    return {"ACCESSION_URL": live.url, "ACCESSION_TOKEN": token, "PYTHONPATH": str(CLI_DIR)}
+    return {"SLIPCASE_URL": live.url, "SLIPCASE_TOKEN": token, "PYTHONPATH": str(CLI_DIR)}
 
 
 @asynccontextmanager
 async def bridge(live: Live, token: str, cwd: Path) -> AsyncIterator[Client]:
     params = StdioServerParameters(
         command=sys.executable,
-        args=["-m", "accessionctl", "mcp"],  # no URL, no token: both come from the environment
+        args=["-m", "slipcasectl", "mcp"],  # no URL, no token: both come from the environment
         env=bridge_env(live, token),
         cwd=cwd,
     )
@@ -72,7 +72,7 @@ async def test_bridge_lists_and_calls_exactly_the_server_tools(
         # identical names, descriptions, annotations, input and output schemas
         assert dump(bridged_tools) == dump(direct_tools)
         assert stdio.instructions == direct.instructions
-        assert stdio.server_info is not None and stdio.server_info.name == "accession"
+        assert stdio.server_info is not None and stdio.server_info.name == "slipcase"
 
         bridged = await stdio.call_tool("catalog_search", {"type": ["FILM"], "limit": 5})
         assert not bridged.is_error, bridged.structured_content
@@ -93,7 +93,7 @@ async def test_bridge_lists_and_calls_exactly_the_server_tools(
 
         resources = await stdio.list_resources()
         assert dump(resources) == dump(await direct.list_resources())
-        guide = await stdio.read_resource("accession://agent-guide")
+        guide = await stdio.read_resource("slipcase://agent-guide")
         assert guide.contents[0].text == load_agent_guide()[0]  # type: ignore[union-attr]
 
 
@@ -129,7 +129,7 @@ async def test_revocation_reaches_the_next_bridged_call(live: Live, tmp_path: Pa
 def run_bridge(live: Live, token: str, cwd: Path) -> subprocess.CompletedProcess[str]:
     env = {"PATH": os.environ.get("PATH", ""), "HOME": str(cwd), **bridge_env(live, token)}
     return subprocess.run(
-        [sys.executable, "-m", "accessionctl", "mcp"],
+        [sys.executable, "-m", "slipcasectl", "mcp"],
         env=env,
         cwd=cwd,
         stdin=subprocess.DEVNULL,
@@ -149,7 +149,7 @@ def test_a_bad_token_fails_at_start_with_the_auth_exit_code(live: Live, tmp_path
     assert revoked not in done.stderr + done.stdout
     assert done.stdout == ""  # stdout is reserved for the protocol
 
-    invalid = "acc_aaaaaaaaaaaa_" + "A" * 43
+    invalid = "slp_aaaaaaaaaaaa_" + "A" * 43
     done = run_bridge(live, invalid, tmp_path)
     assert done.returncode == 3 and "reason: invalid" in done.stderr, done.stderr
 
@@ -178,7 +178,7 @@ def test_disabled_mcp_and_unreachable_server_exit_cleanly(
 def test_a_good_token_connects_and_exits_cleanly_on_eof(
     live: Live, read_token: str, tmp_path: Path
 ) -> None:
-    """The documented manual check: ``accessionctl mcp </dev/null`` exits 0 once connected."""
+    """The documented manual check: ``slipcasectl mcp </dev/null`` exits 0 once connected."""
     done = run_bridge(live, read_token, tmp_path)
     assert done.returncode == 0, done.stderr
     assert done.stdout == "" and done.stderr == ""

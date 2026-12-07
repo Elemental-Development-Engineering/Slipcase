@@ -25,11 +25,11 @@ from fastapi.testclient import TestClient
 from PIL import Image
 from sqlalchemy import text
 
-from accession.db.session import Database
-from accession.main import create_app
-from accession.providers.openlibrary import COVERS_HOST, OpenLibraryProvider
-from accession.providers.tmdb import IMAGE_HOST, TmdbProvider
-from accession.security.actor import Role
+from slipcase.db.session import Database
+from slipcase.main import create_app
+from slipcase.providers.openlibrary import COVERS_HOST, OpenLibraryProvider
+from slipcase.providers.tmdb import IMAGE_HOST, TmdbProvider
+from slipcase.security.actor import Role
 from tests.auth_helpers import LOGIN, LOGOUT, cookie_attributes, login
 from tests.factory import create_test_database, insert_user, make_settings
 from tests.integration.test_permission_matrix import SERVED
@@ -70,7 +70,7 @@ def test_a_foreign_host_is_refused_on_every_route_before_anything_else(
     r = client.request(
         method,
         url,
-        headers={"Host": "rebind.attacker.example", "Authorization": "Bearer acc_x"},
+        headers={"Host": "rebind.attacker.example", "Authorization": "Bearer slp_x"},
         content=b"{" if method in {"POST", "PUT", "PATCH", "DELETE"} else None,
     )
     assert r.status_code == 400, (method, path, r.status_code, r.text[:200])
@@ -121,8 +121,8 @@ def test_logout_clears_the_cookie_with_the_same_attributes(
     out = client.post(LOGOUT, headers={"Origin": BASE, "X-CSRF-Token": csrf})
     assert out.status_code == 204
     attrs = cookie_attributes(out)
-    # Over HTTPS the session cookie is __Host-accession_session (ADR-0014).
-    assert attrs[0] in ('__Host-accession_session=""', "__Host-accession_session=")
+    # Over HTTPS the session cookie is __Host-slipcase_session (ADR-0014).
+    assert attrs[0] in ('__Host-slipcase_session=""', "__Host-slipcase_session=")
     assert {"Path=/", "HttpOnly", "SameSite=Lax", "Secure"} <= set(attrs)
     assert any(a.lower().startswith(("max-age=0", "expires=")) for a in attrs), attrs
 

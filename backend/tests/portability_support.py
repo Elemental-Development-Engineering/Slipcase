@@ -25,11 +25,11 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from sqlalchemy import text
 
-from accession.config import Settings
-from accession.db.session import Database
-from accession.services import search_index
-from accession.services.portability.archive import REDACTED_SECRET
-from accession.services.portability.export import EXPORT_TABLES, TableSpec
+from slipcase.config import Settings
+from slipcase.db.session import Database
+from slipcase.services import search_index
+from slipcase.services.portability.archive import REDACTED_SECRET
+from slipcase.services.portability.export import EXPORT_TABLES, TableSpec
 from tests import image_fixtures as fx
 from tests.conftest import SeededUser
 from tests.factory import fixture_password_hash, load_catalog_fixture
@@ -134,7 +134,7 @@ def _public_id() -> str:
 
 def import_export(db: Database, document: dict[str, Any]) -> dict[str, int]:
     """Load ``catalog.json`` into a clean, migrated ``db``; rows inserted per table."""
-    assert document["format"] == "accession-export" and document["format_version"] == 1
+    assert document["format"] == "slipcase-export" and document["format_version"] == 1
     inserted: dict[str, int] = {}
     with db.write() as session:
         session.execute(text("PRAGMA defer_foreign_keys=ON"))

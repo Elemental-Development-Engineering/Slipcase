@@ -14,7 +14,7 @@ Run: 2026-11-09 16:27 UTC (bench 468 s).
 - CPU: Apple M1 Pro (arm64, 10 logical cores)
 - RAM: 32.0 GB
 - OS: macOS 27.0.1; Python 3.12.12
-- Server: `python -m accession` (one uvicorn worker, SQLite WAL), run natively on the host unless noted
+- Server: `python -m slipcase` (one uvicorn worker, SQLite WAL), run natively on the host unless noted
 - Load average (1 min) at the start of each phase: jobs 2.66, idle memory (data) 2.66, sequential 1.53, mixed 1.55, idle memory (empty) 2.38
 - Load average (1 min) at the end of each phase: jobs 2.66, idle memory (data) 1.53, sequential 1.55, mixed 4.82, idle memory (empty) 2.0 (the end figures of the sequential and mixed phases include the benchmark's own traffic)
 - Load gate: wait for a 1-minute load of at most 4.0 before each phase; every phase started at or below the gate
@@ -126,7 +126,7 @@ Container: not measured in this run (pass `--image`; `make perf` does when `make
 
 ## Methodology
 
-- `make perf` seeds a throwaway `DATA_DIR` (`scripts/perf/seed.py`), starts the real server (`python -m accession`, the same entry point as the image) on a free loopback port, and runs `scripts/perf/bench.py` against it. Nothing touches real data.
+- `make perf` seeds a throwaway `DATA_DIR` (`scripts/perf/seed.py`), starts the real server (`python -m slipcase`, the same entry point as the image) on a free loopback port, and runs `scripts/perf/bench.py` against it. Nothing touches real data.
 - Requests go through the full stack: auth (session cookie, CSRF, Origin), body-limit and host middleware, routing, SQLAlchemy and SQLite.
 - Latency is wall-clock time in the client from send to full response body, over loopback; it includes JSON encode/decode in the server and client.
 - Providers are off (`PROVIDERS_ENABLED=none`), so `resolve` is local-only; with a provider on, an unknown code adds that provider's round trip.
@@ -150,7 +150,7 @@ amd64 reference host `garage-agent` (V-17).
 `owned`, `owned_formats_only`, `missing=` or any other `w.id IN (SELECT ...)` set made SQLite loop over the set (about
 13,000 owned Works) and probe the FTS table once per id: 450-535 ms for a common word, twice per request (page and
 count). The same query without the set ran in 0.5 ms. The set conditions are now filters on the rows the FTS match returns
-(a unary `+`, `compile_search` in `backend/accession/services/search.py`): 16 ms for the query alone, 35-40 ms for the whole
+(a unary `+`, `compile_search` in `backend/slipcase/services/search.py`): 16 ms for the query alone, 35-40 ms for the whole
 request. `test_search_performance.py` asserts the plan shape (the FTS match drives the join) and takes the median of five
 runs per request, so it is robust against a busy machine. The seed does not run `ANALYZE` because the app never does; the
 query plans measured are the ones a real install gets.
@@ -168,7 +168,7 @@ made no consistent difference and was reverted; capping request threads at `REQU
 write latency at this load either, but keeps the pool bounded. At household pace (readers pause about 100 ms, as people do)
 none of this appears: write p95 about 70 ms, no errors. Nothing in a 1-10 person household should reach this load.
 
-**Container.** The container figure uses the existing `accession:dev` image (arm64, built from revision `880eaf6`, the
+**Container.** The container figure uses the existing `slipcase:dev` image (arm64, built from revision `880eaf6`, the
 M7 close; it was not rebuilt for this run). `make perf PERF_IMAGE=<image>` repeats it for any image.
 
 **Not measured here.** Provider round trips (providers are off), image upload and variant generation, and AI intake: each is

@@ -15,8 +15,8 @@ from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.x509.oid import ExtendedKeyUsageOID
 
-from accession.security import auto_tls
-from accession.security.auto_tls import (
+from slipcase.security import auto_tls
+from slipcase.security.auto_tls import (
     RENEW_BEFORE,
     VALIDITY,
     CertificateError,
@@ -199,8 +199,8 @@ def test_start_up_leaves_bad_https_hosts_out_with_one_warning(
     tmp_path: Path, caplog: pytest.LogCaptureFixture
 ) -> None:
     """A bad HTTPS_HOSTS entry (the installer writes the host's own name) never stops HTTPS."""
-    from accession.__main__ import _https_listener
-    from accession.config import Settings
+    from slipcase.__main__ import _https_listener
+    from slipcase.config import Settings
 
     settings = Settings(data_dir=tmp_path, https_hosts=("nas.lan", "bad_name.lan", "10.0.0.7"))
     with caplog.at_level("WARNING"):

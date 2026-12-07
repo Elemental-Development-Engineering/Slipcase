@@ -17,11 +17,11 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from accession.images import codec
-from accession.images.limits import DECODE_SLOTS, DecodeSlots
-from accession.jobs import JobState
-from accession.main import create_app
-from accession.services import images as image_service
+from slipcase.images import codec
+from slipcase.images.limits import DECODE_SLOTS, DecodeSlots
+from slipcase.jobs import JobState
+from slipcase.main import create_app
+from slipcase.services import images as image_service
 from tests import image_fixtures as fx
 from tests.catalog_support import new_entry
 from tests.conftest import SeededUser, SetActor

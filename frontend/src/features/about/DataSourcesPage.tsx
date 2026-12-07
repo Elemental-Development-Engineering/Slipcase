@@ -8,7 +8,7 @@ export function DataSourcesPage() {
       <header>
         <h1 className="font-serif text-3xl leading-tight">About data sources</h1>
         <p className="mt-2 text-sm text-muted-foreground">
-          Accession can look up titles, authors and artwork from outside services. This is optional and off until an administrator enables a provider. Nothing a provider
+          Slipcase can look up titles, authors and artwork from outside services. This is optional and off until an administrator enables a provider. Nothing a provider
           suggests changes your catalog until you accept it, and anything you have confirmed yourself is never overwritten silently.
         </p>
       </header>
@@ -20,7 +20,7 @@ export function DataSourcesPage() {
           <p className="text-sm">{p.supplies}</p>
           <p className="text-sm">{p.attribution}</p>
           {p.logo && (
-            // TMDB's rules: the unmodified logo, linked to TMDB, and less prominent than Accession's own name
+            // TMDB's rules: the unmodified logo, linked to TMDB, and less prominent than Slipcase's own name
             // (the h1 above is 30px serif; this is 16px tall). Width follows the file's aspect ratio.
             <a className="inline-flex min-h-11 items-center self-start" href={p.site} target="_blank" rel="noopener noreferrer">
               <img src={p.logo.src} alt={p.logo.alt} className="h-4 w-auto" data-testid={`logo-${p.key}`} />

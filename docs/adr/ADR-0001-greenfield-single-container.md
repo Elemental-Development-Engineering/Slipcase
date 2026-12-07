@@ -4,7 +4,7 @@ Status: Accepted, 2026-11-07
 
 ## Context
 
-Accession has to install on any Linux Docker host (amd64/arm64) for operators who may not be
+Slipcase has to install on any Linux Docker host (amd64/arm64) for operators who may not be
 developers (spec §2.1, §8.1, NFR "Deployment" and "Installability"). Existing open-source catalog
 apps (Shelf, OpenShelf, DiscVault) helped shape the ideas. None of them implements the
 Work → Release → Holding model, scoped agent access or setup-code bootstrapping, and merging their
@@ -15,7 +15,7 @@ one data volume, no required external services") and §16 set the baseline.
 
 1. **Greenfield repository.** We write a new, independent implementation. We may take ideas from
    other projects but transplant no code. Layout follows plan §4.1 (D1): backend package
-   `accession`, Python ≥ 3.12, `uv` with a committed lock, Ruff, mypy `--strict`, pytest. Frontend
+   `slipcase`, Python ≥ 3.12, `uv` with a committed lock, Ruff, mypy `--strict`, pytest. Frontend
    is React 19 + Vite + TypeScript strict + Tailwind v4 + shadcn/ui, built with pnpm.
 2. **One runtime application container.** It runs one Uvicorn process with one worker (D11). That
    process serves:
@@ -29,8 +29,8 @@ one data volume, no required external services") and §16 set the baseline.
    operator-supplied files (D29, ADR-0008). None of these is a second application container.
 5. **Multi-stage Dockerfile:** a Node build stage, then a `python:3.12-slim` runtime that installs
    from the lock with `uv sync --frozen --no-dev`.
-6. **Clients are not servers.** `accessionctl` (including its stdio MCP bridge) runs on the agent's
-   host as a REST client (D2, ADR-0011). `accession-admin` runs inside the container and only the
+6. **Clients are not servers.** `slipcasectl` (including its stdio MCP bridge) runs on the agent's
+   host as a REST client (D2, ADR-0011). `slipcase-admin` runs inside the container and only the
    operator uses it.
 
 ## Alternatives considered

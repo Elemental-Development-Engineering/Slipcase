@@ -1,10 +1,10 @@
-# Deploying Accession
+# Deploying Slipcase
 
 **New here? Start with [install.md](install.md):** one command, one link, done. This page is the
 reference behind it, for when you want to know exactly what the installer does, install by hand,
-put Accession behind a proxy, restore a backup, or look up a setting or an error.
+put Slipcase behind a proxy, restore a backup, or look up a setting or an error.
 
-Accession runs as one container with one data directory and SQLite. This guide covers the
+Slipcase runs as one container with one data directory and SQLite. This guide covers the
 installer and the manual install, agent tokens and the CLI, MCP, optional AI, metadata provider
 keys, the network profiles, HTTPS for phones, upgrades, backup, restore and disaster recovery,
 privacy and security, configuration, and troubleshooting (with the common error codes). Design
@@ -13,8 +13,8 @@ background: plan §13, ADR-0010 and `docs/security.md` §5.
 | I want to… | Go to |
 |---|---|
 | Install | [install.md](install.md); the details are §1 and §2, other network set-ups §3 and §4 |
-| Update | §5 (`~/accession/accession update`) |
-| Connect an agent or use the CLI | §2a tokens and `accessionctl`, §2b MCP |
+| Update | §5 (`~/slipcase/slipcase update`) |
+| Connect an agent or use the CLI | §2a tokens and `slipcasectl`, §2b MCP |
 | Add a metadata provider key | §2d |
 | Turn on AI-assisted intake | §2c |
 | Back up, restore, recover | §6 |
@@ -29,7 +29,7 @@ background: plan §13, ADR-0010 and `docs/security.md` §5.
 
 > **Docker Desktop (macOS and Windows): use a named volume for `/data`.** Docker Desktop bind
 > mounts do not give SQLite WAL coherent shared memory across processes, so a write by the server
-> can be invisible to `docker exec ... accession-admin` (and the other way round). The production
+> can be invisible to `docker exec ... slipcase-admin` (and the other way round). The production
 > default below (a bind mount on a Linux local disk) is correct for Linux hosts only. The installer
 > sets up the named volume for you on Docker Desktop; by hand, apply the override in section 2,
 > step 1a before you start the app.
@@ -53,11 +53,11 @@ Run this as the user who will own the install (it needs no sudo; that user must 
 `docker`):
 
 ```sh
-curl -fsSL https://github.com/Elemental-Development-Engineering/Accession/releases/latest/download/install.sh | sh
+curl -fsSL https://github.com/Elemental-Development-Engineering/Slipcase/releases/latest/download/install.sh | sh
 ```
 
 It checks the host (Linux or macOS, amd64 or arm64, Docker reachable, Compose 2.24+, disk
-space), creates `~/accession` with `data/` (0700) and `backups/` owned by you, writes `.env` with
+space), creates `~/slipcase` with `data/` (0700) and `backups/` owned by you, writes `.env` with
 your UID and primary GID (`PUID`, `PGID`) so the container runs as you (rootless Docker: `0:0`,
 which is your own user outside the container), downloads `compose.yaml` and checks it against the
 release's `SHA256SUMS` (the release's `compose.yaml` pins the image by tag and digest), pulls the
@@ -65,18 +65,18 @@ image, picks free host ports (8080 and 8443, or the next free ones), starts the 
 `/readyz`. If Tailscale is logged in here it offers to publish the app on your tailnet
 (`tailscale serve`, Profile 2 in section 3) and registers the `….ts.net` name with the app. It
 lists this computer's LAN address and host name in `HTTPS_HOSTS` for the built-in certificate. On
-Docker Desktop a new install keeps `/data` in the Docker volume `<name>_accession-data`
-(`accession_accession-data` for `~/accession`, step 1a). It ends with the addresses, a setup link
+Docker Desktop a new install keeps `/data` in the Docker volume `<name>_slipcase-data`
+(`slipcase_slipcase-data` for `~/slipcase`, step 1a). It ends with the addresses, a setup link
 with the code already in it (`…/setup#code=XXXX-XXXX-XXXX`), and a QR code of that link.
 
 **What it acts on.** The installer installs only into a new or empty directory, or into an install
-it made itself, and it writes down what it made in `accession.record` in the install directory
+it made itself, and it writes down what it made in `slipcase.record` in the install directory
 (the Compose project, the container's ID, the catalog's place, the network, each file and
 directory it wrote, the copies of `compose.yaml` it keeps, the backups it asked the app to keep,
-the `accession` link on your PATH; no secrets). Every later change (update, rollback, start, stop,
+the `slipcase` link on your PATH; no secrets). Every later change (update, rollback, start, stop,
 uninstall) acts only on what that record lists, checked against Docker at that moment: the
 container must still be the one recorded (its Compose project, the directory it was made from and
-an Accession image), a volume must still carry this install's Compose label. Nothing is chosen by a
+a Slipcase image), a volume must still carry this install's Compose label. Nothing is chosen by a
 file-name pattern or by a name alone. Every `docker compose` call names the project, the files and
 the directory itself (`-p`, `-f`, `--project-directory`) and ignores `COMPOSE_*` variables your
 shell exports.
@@ -86,7 +86,7 @@ containers use this install: made by Compose from this directory, mounting this 
 `data/` or the catalog volume, holding the container name, or belonging to the Compose project.
 Any of them that is not the recorded container stops the run before anything changes: it names
 each (image, running or not, its project and directory), and prints choices that the same check
-accepts (`--name accession-2`, `--dir ~/accession-2`) and the exact `docker rm` lines to remove
+accepts (`--name slipcase-2`, `--dir ~/slipcase-2`) and the exact `docker rm` lines to remove
 them yourself. Nothing it names is ever replaced, removed or recreated. The helper's own one-off
 containers (`docker compose run` of this install: a backup or a restore it started) are not
 others: one still running (its helper was killed) is named as this install's admin command, and
@@ -95,17 +95,17 @@ the run stops and says to wait for it; one that has ended is ignored.
 A directory holding an install made by hand (`compose.yaml`, `compose.yml`, `docker-compose.yml`,
 `docker-compose.yaml`, or a `data/` the installer did not write) is refused, with a pointer to
 step 0a below, which moves it to an installer-made install by a backup and a restore. A
-directory without the installer's record (`accession.record`) is not the installer's: an install
+directory without the installer's record (`slipcase.record`) is not the installer's: an install
 made by a pre-release installer (its helper and the installer's settings in `.env`, no record) is
 refused the same way, with a pointer to step 0a, from its files alone (Docker is not asked and
 nothing is written), and so is the helper in such a directory.
 
-If a Docker volume `<name>_accession-data` already exists for a new install on Docker Desktop (an
+If a Docker volume `<name>_slipcase-data` already exists for a new install on Docker Desktop (an
 install of the same name whose directory was deleted or moved), it stops and offers three complete
 commands: use that catalog (`--name <name> --use-existing-data`), a new empty one under another
-name (`--name accession-2`), or deleting the volume yourself. Using it is an update of that
+name (`--name slipcase-2`), or deleting the volume yourself. Using it is an update of that
 catalog: a one-off container backs it up first (a kept backup, below) and the installer checks
-that this version can open it, and stops when a newer Accession wrote it or another user owns it
+that this version can open it, and stops when a newer Slipcase wrote it or another user owns it
 (with the `chown` line, to run only if that catalog is yours). The catalog's database is not
 changed by that check; the backup adds its instance id file and its lock directory to the volume,
 as any backup does. A failed or interrupted new install removes exactly what its record lists
@@ -122,10 +122,10 @@ app cannot write to is a note (backups then go to the app's fallback inside its 
 and in `doctor` saying how to change it by hand. The one change of owner it makes is in a catalog
 volume that same run created on Docker Desktop (the image's `/data` belongs to 65532).
 
-**One at a time.** Two runs that change the same install are refused (`.accession.lock`, with the
+**One at a time.** Two runs that change the same install are refused (`.slipcase.lock`, with the
 process, its start time, the command and since when). A lock whose process is gone, or whose pid
 now belongs to another process, is taken over (by one run at a time); when it cannot tell, it
-stops and prints the `rm -rf …/.accession.lock` line. Reading commands (`status`, `logs`,
+stops and prints the `rm -rf …/.slipcase.lock` line. Reading commands (`status`, `logs`,
 `doctor`, `agent list`, `agent check`) take no lock, and a read-only install directory is said to
 be one. `setup-link` takes it: it makes a new link.
 
@@ -139,8 +139,8 @@ section 3 Profile 0); section 4 explains HTTPS on phones.
 
 | Option | Effect |
 |---|---|
-| `--dir PATH` | install somewhere else (default `~/accession`, or `$ACCESSION_DIR`); a directory of its own |
-| `--name NAME` | the Compose project and container name (default: the directory's name, so `accession` for `~/accession`; a second install needs another, §8 "Two installs on one computer") |
+| `--dir PATH` | install somewhere else (default `~/slipcase`, or `$SLIPCASE_DIR`); a directory of its own |
+| `--name NAME` | the Compose project and container name (default: the directory's name, so `slipcase` for `~/slipcase`; a second install needs another, §8 "Two installs on one computer") |
 | `--version X` | a specific release, e.g. `1.0.0` (default: the latest) |
 | `--force` | allow `--version` to go to an older release than the one installed |
 | `--no-backup` | update without the backup made first (`rollback` then cannot undo that update) |
@@ -153,7 +153,7 @@ section 3 Profile 0); section 4 explains HTTPS on phones.
 
 To read it first: `curl -fsSLO …/install.sh`, read it, then `sh install.sh`. Running it again
 updates the install it made (a backup first) and never touches the catalog. It leaves a helper,
-`~/accession/accession`, so you do not need to learn `docker compose`: `status`, `setup-link`,
+`~/slipcase/slipcase`, so you do not need to learn `docker compose`: `status`, `setup-link`,
 `update [--version X | --bundle DIR] [--no-backup]`, `update --finish | --undo`,
 `rollback`, `rollback --finish | --undo`, `restore NAME`, `backup`, `logs [docker logs options,
 such as -f or --since 1h]`, `start`, `stop`, `restart`, `https [on|off]`, `hosts list|add|remove`
@@ -161,9 +161,9 @@ such as -f or --since 1h]`, `start`, `stop`, `restart`, `https [on|off]`, `hosts
 `uninstall [--delete-data]`, `agent …`, `help`. `--yes` answers the confirmations of `update`,
 `rollback`, `restore`, `uninstall` and `agent` (`restore` and `rollback` still print what they
 will replace). The helper always manages the install it
-sits in (`accession --dir PATH COMMAND` for another one). A container someone made again by hand
+sits in (`slipcase --dir PATH COMMAND` for another one). A container someone made again by hand
 with `docker compose up` in the install directory (same project and name, from this directory,
-an Accession image) is recorded again, with one line saying so; any other container is a
+a Slipcase image) is recorded again, with one line saying so; any other container is a
 conflict, as above.
 
 The image is public: nothing needs a registry login. If a pull says `unauthorized` or `denied`,
@@ -176,37 +176,37 @@ installer-made install, take a backup with the old one, install anew, and restor
 into the new one. The old directory stays as it was until you delete it.
 
 ```sh
-cd ~/accession                                              # the hand-made install
-grep COMPOSE_PROJECT_NAME .env; docker compose ls           # note its project name (here: accession)
-docker compose exec accession accession-admin backup        # prints: backup written: /backups/NAME.zip
+cd ~/slipcase                                              # the hand-made install
+grep COMPOSE_PROJECT_NAME .env; docker compose ls           # note its project name (here: slipcase)
+docker compose exec slipcase slipcase-admin backup        # prints: backup written: /backups/NAME.zip
 docker compose down                                         # frees the name; data/, backups/ and volumes stay
-cd ~ && mv accession accession-by-hand                      # only if the new install goes to ~/accession
+cd ~ && mv slipcase slipcase-by-hand                      # only if the new install goes to ~/slipcase
 
-curl -fsSL https://github.com/Elemental-Development-Engineering/Accession/releases/latest/download/install.sh | sh -s -- --yes
-cp ~/accession-by-hand/backups/NAME.zip ~/accession/backups/
-~/accession/accession restore NAME.zip                      # type restore; then sign in with your old account
+curl -fsSL https://github.com/Elemental-Development-Engineering/Slipcase/releases/latest/download/install.sh | sh -s -- --yes
+cp ~/slipcase-by-hand/backups/NAME.zip ~/slipcase/backups/
+~/slipcase/slipcase restore NAME.zip                      # type restore; then sign in with your old account
 ```
 
 The restore migrates the catalog to the new version when the backup is older. Agents need new
-secrets afterwards (`accession agent rotate NAME`). On Docker Desktop with the old catalog in
+secrets afterwards (`slipcase agent rotate NAME`). On Docker Desktop with the old catalog in
 `data/`, the new install keeps it in a Docker volume instead (step 1a), which is the point. If the
-old install used other ports (`ACCESSION_HTTP_PORT`, `ACCESSION_HTTPS_PORT` in its `.env`), give
+old install used other ports (`SLIPCASE_HTTP_PORT`, `SLIPCASE_HTTPS_PORT` in its `.env`), give
 the same ones to the installer: `… | sh -s -- --yes --port 8090 --https-port 8444`.
 
 **An install made by a pre-release installer, or an installer-made install that lost its
-record** (no `accession.record` in its directory) moves the same way. Its helper refuses it, so
+record** (no `slipcase.record` in its directory) moves the same way. Its helper refuses it, so
 take the backup with the app's own command, from its directory (its project name is
 `COMPOSE_PROJECT_NAME` in its `.env`):
 
 ```sh
-cd ~/accession
-docker compose exec accession accession-admin backup     # running: prints backup written: /backups/NAME.zip
-docker compose run --rm --no-deps accession accession-admin backup   # stopped: the same, in a one-off container
+cd ~/slipcase
+docker compose exec slipcase slipcase-admin backup     # running: prints backup written: /backups/NAME.zip
+docker compose run --rm --no-deps slipcase slipcase-admin backup   # stopped: the same, in a one-off container
 ```
 
 then follow the lines above from `docker compose down`.
 
-**Docker Desktop with the catalog already in a named volume** (step 1a: `<project>_accession-data`):
+**Docker Desktop with the catalog already in a named volume** (step 1a: `<project>_slipcase-data`):
 `docker compose down` leaves that volume, so the new install of the same name stops on it and
 offers three commands. Either take `--use-existing-data` (the new install takes over that very
 catalog after backing it up and checking it; then there is nothing to restore, so skip the `cp`
@@ -217,31 +217,31 @@ the `docker volume rm` it also prints unless you mean it: that volume *is* your 
 `.env`, lines such as `TRUSTED_PROXIES`, `TLS_CERT_FILE`/`TLS_KEY_FILE`, `BACKUP_RETENTION`, mail
 settings or names you added to `HTTPS_HOSTS` (compare with `.env.example`); from the old
 `compose.override.yaml`, another `backups` mount (a NAS share) or anything else you added. Put
-them into the new install's `.env` and `compose.override.yaml`, then `~/accession/accession
+them into the new install's `.env` and `compose.override.yaml`, then `~/slipcase/slipcase
 restart`.
 
 **Going back** to the hand-made install: remove the new one first, which keeps its data
-(`~/accession/accession uninstall`; it frees the container name), then start the old one under its
-old project name from its directory: `cd ~/accession-by-hand && docker compose -p accession up -d`
+(`~/slipcase/slipcase uninstall`; it frees the container name), then start the old one under its
+old project name from its directory: `cd ~/slipcase-by-hand && docker compose -p slipcase up -d`
 (after the `mv`, its directory name is no longer its project name: without `-p` Compose would use a
 new name, and on Docker Desktop a new, empty volume). Once the new install is right, delete
-`~/accession-by-hand`. After `--use-existing-data` the new version may have migrated that very
+`~/slipcase-by-hand`. After `--use-existing-data` the new version may have migrated that very
 catalog, which the old version cannot open: first copy the backup the new install kept before it
-started (`~/accession/backups/…-kept-pre-update.zip`, `accession status` lists it) into the old
-`backups/`, restore it with the old version (`cd ~/accession-by-hand && docker compose -p accession
-run --rm accession accession-admin restore /backups/NAME --force`), then start it as above.
+started (`~/slipcase/backups/…-kept-pre-update.zip`, `slipcase status` lists it) into the old
+`backups/`, restore it with the old version (`cd ~/slipcase-by-hand && docker compose -p slipcase
+run --rm slipcase slipcase-admin restore /backups/NAME --force`), then start it as above.
 
 ### 1. By hand: the compose file
 
 `compose.yaml` runs as-is in a directory that holds it plus `data/` and `backups/` owned by the
 user the container runs as (`PUID`:`PGID`, default 1000:1000). Every host-specific value has a
 default and can be set in an optional `.env` beside it (`.env.example` lists them in its first
-block): `PUID`, `PGID`, `ACCESSION_BIND` (0.0.0.0, or 127.0.0.1 for this host only),
-`ACCESSION_HTTP_PORT` (8080), `ACCESSION_HTTPS_PORT` (8443) and `HTTPS_HOSTS`.
+block): `PUID`, `PGID`, `SLIPCASE_BIND` (0.0.0.0, or 127.0.0.1 for this host only),
+`SLIPCASE_HTTP_PORT` (8080), `SLIPCASE_HTTPS_PORT` (8443) and `HTTPS_HOSTS`.
 
 ```sh
-mkdir -p ~/accession/backups && mkdir -m 0700 ~/accession/data && cd ~/accession
-BASE=https://github.com/Elemental-Development-Engineering/Accession/releases/download/v1.0.0
+mkdir -p ~/slipcase/backups && mkdir -m 0700 ~/slipcase/data && cd ~/slipcase
+BASE=https://github.com/Elemental-Development-Engineering/Slipcase/releases/download/v1.0.0
 curl -fsSLO "$BASE/compose.yaml" && curl -fsSLO "$BASE/SHA256SUMS" && sha256sum --ignore-missing -c SHA256SUMS
 printf 'PUID=%s\nPGID=%s\n' "$(id -u)" "$(id -g)" > .env && chmod 0600 .env
 docker compose up -d
@@ -261,16 +261,16 @@ Skip this on a Linux host. The installer does it for a new install on Docker Des
 an install whose `data/` already holds a catalog on its bind mount (moving it is a restore into a
 new install, section 6). On macOS and Windows, keep `compose.yaml` as shipped and add a
 `compose.override.yaml` next to it (compose merges it automatically; the `/data` mount is
-replaced by target path). The volume is then called `<project>_accession-data`
-(`accession_accession-data` for an install in `~/accession`):
+replaced by target path). The volume is then called `<project>_slipcase-data`
+(`slipcase_slipcase-data` for an install in `~/slipcase`):
 
 ```yaml
 services:
-  accession:
+  slipcase:
     volumes:
-      - accession-data:/data
+      - slipcase-data:/data
 volumes:
-  accession-data: {}
+  slipcase-data: {}
 ```
 
 Docker resets the ownership of an *empty* named volume to that of the image's `/data` (65532) on
@@ -279,7 +279,7 @@ first start (use your `PUID:PGID` if you set them; the `mkdir` matters because a
 already contains `/data/db` is no longer empty and keeps the ownership you set):
 
 ```sh
-docker run --rm --user 0 --entrypoint sh -v accession_accession-data:/data \
+docker run --rm --user 0 --entrypoint sh -v slipcase_slipcase-data:/data \
   "$(awk '/image:/ {print $2}' compose.yaml)" \
   -c 'mkdir -p -m 700 /data/db && chown -R 1000:1000 /data && chmod 700 /data'
 ```
@@ -309,35 +309,35 @@ one candidate to the next is the same as any upgrade (section 5).
 
 ### 3. Start
 
-The installer starts the app and waits for it (`~/accession/accession status` shows the state
-later). By hand, in the install directory (8080 is the default `ACCESSION_HTTP_PORT`):
+The installer starts the app and waits for it (`~/slipcase/slipcase status` shows the state
+later). By hand, in the install directory (8080 is the default `SLIPCASE_HTTP_PORT`):
 
 ```sh
 docker compose up -d
 docker compose ps
-curl -fs --retry 60 --retry-delay 1 --retry-all-errors http://127.0.0.1:8080/readyz || echo "not ready after a minute: see docker compose logs accession"   # waits for start-up; 503 after that names what is missing
-docker compose logs accession | grep "ACCESSION SETUP CODE"
+curl -fs --retry 60 --retry-delay 1 --retry-all-errors http://127.0.0.1:8080/readyz || echo "not ready after a minute: see docker compose logs slipcase"   # waits for start-up; 503 after that names what is missing
+docker compose logs slipcase | grep "SLIPCASE SETUP CODE"
 ```
 
 "healthy" in `docker compose ps` only means the process answers `/healthz`. The check that
 matters is `/readyz` (database, migrations and storage). If the data directory is not writable by
 the container UID the app exits non-zero at startup with a log line naming the path, the UID:GID
-it runs as and the `chown` command that fixes it (`docker compose logs accession`); the container
+it runs as and the `chown` command that fixes it (`docker compose logs slipcase`); the container
 then restarts in a loop until the ownership is corrected. If storage fails later, `/readyz`
 returns 503 with a storage-specific error code in the body.
 
 ### 4. Claim the instance
 
 While no user exists, each boot makes a one-time setup code. The installer prints the setup link
-with the code in it (and a QR code of it); `~/accession/accession setup-link` prints them again
+with the code in it (and a QR code of it); `~/slipcase/slipcase setup-link` prints them again
 until setup is done. By hand, the code and a link template are in the log:
 
 ```sh
-docker compose logs accession | grep "ACCESSION SETUP CODE"
-# ==== ACCESSION SETUP CODE: 7KQ2-M9XA-4VTD ==== ... or open <address>/setup#code=7KQ2-M9XA-4VTD ...
+docker compose logs slipcase | grep "SLIPCASE SETUP CODE"
+# ==== SLIPCASE SETUP CODE: 7KQ2-M9XA-4VTD ==== ... or open <address>/setup#code=7KQ2-M9XA-4VTD ...
 ```
 
-Replace `<address>` with the address you open Accession at, for example
+Replace `<address>` with the address you open Slipcase at, for example
 `http://192.168.1.20:8080/setup#code=7KQ2-M9XA-4VTD`.
 The setup page opens with the code already filled in. The code travels in the part after `#`,
 which the browser never sends to the server, and the page removes it from the address bar once
@@ -360,7 +360,7 @@ the library.
 Alternative without the browser wizard:
 
 ```sh
-docker compose exec accession accession-admin create-admin --base-url https://accession.example.net
+docker compose exec slipcase slipcase-admin create-admin --base-url https://slipcase.example.net
 ```
 
 Without `--base-url` the base URL is derived from the first administrator login made from a
@@ -376,58 +376,58 @@ non-loopback address, or can be set later (section 8, `set-base-url`).
    and widen scopes after acceptance tests.
 4. Take and verify an initial backup (section 6) before serious inventory entry.
 
-### 2a. Agent tokens and `accessionctl`
+### 2a. Agent tokens and `slipcasectl`
 
 **One command, on the server.** For an agent that runs on the same computer under its own
 account (the reference setup: Hermes as the Unix account `hermes`, the agent named `malcador`):
 
 ```sh
-~/accession/accession agent add malcador --user hermes
+~/slipcase/slipcase agent add malcador --user hermes
 ```
 
 In order, it stops with one sentence and the fixing command when a step fails:
 
-1. refuses while setup is pending (finish it first: `~/accession/accession setup-link`);
+1. refuses while setup is pending (finish it first: `~/slipcase/slipcase setup-link`);
 2. checks, as `hermes` (through `sudo -H -u hermes`; the helper itself never runs as root and
    asks for sudo only for these steps), that the account is isolated: not in the `docker` group,
    cannot use Docker, cannot read the install's `data/` or `.env`, has no passwordless sudo, and
    is not the UID the container runs as. It names each failed check and its fix, and creates
    nothing until they pass (`--skip-isolation-check` accepts the risk);
-3. creates the agent and its token with `accession-admin tokens create` (sponsor: the only
+3. creates the agent and its token with `slipcase-admin tokens create` (sponsor: the only
    administrator, or `--sponsor USERNAME`); `--access` picks the scopes: `read`
    (`catalog:read`), `propose` (the default: `catalog:read` + `proposals:write`, so it reads and
    its changes wait for a person in Review) or `write` (`catalog:read` + `catalog:write` +
    `proposals:write`). Narrow or widen it later with `agent access` (below), in Settings → Agents or with `tokens scopes`;
-4. turns MCP on (`accession-admin mcp on`) unless `MCP_ENABLED` in `.env` decides it;
-5. hands the token over through a pipe only: `hermes`'s `~/.config/accession/token` (with
-   `ACCESSION_URL` in `~/.config/accession/env`) and, when `~hermes/.hermes` exists (or
-   `--hermes`), `ACCESSION_TOKEN` in `~/.hermes/.env`, keeping that file's other lines; all mode
+4. turns MCP on (`slipcase-admin mcp on`) unless `MCP_ENABLED` in `.env` decides it;
+5. hands the token over through a pipe only: `hermes`'s `~/.config/slipcase/token` (with
+   `SLIPCASE_URL` in `~/.config/slipcase/env`) and, when `~hermes/.hermes` exists (or
+   `--hermes`), `SLIPCASE_TOKEN` in `~/.hermes/.env`, keeping that file's other lines; all mode
    `0600`. The secret is never on screen, in a command line, in shell history or in a file anyone
    else can read;
-6. installs the agent skill into `~/.hermes/skills/accession` (or `--skills-dir DIR`) and
-   `accessionctl` of the server's own version, both shipped in the image
-   (`accession-admin clients export`), so nothing comes from PyPI or GitHub: with `uv`, else
-   `pipx`, else a venv in `~/.local/share/accession/venv` (needs Python 3.12; skip with
+6. installs the agent skill into `~/.hermes/skills/slipcase` (or `--skills-dir DIR`) and
+   `slipcasectl` of the server's own version, both shipped in the image
+   (`slipcase-admin clients export`), so nothing comes from PyPI or GitHub: with `uv`, else
+   `pipx`, else a venv in `~/.local/share/slipcase/venv` (needs Python 3.12; skip with
    `--no-cli`; MCP over HTTP does not need the CLI). It offers to install `uv` only on a
    terminal, and the default is no;
-7. checks the connection as `hermes` at `http://127.0.0.1:<port>` (`accessionctl auth check`
+7. checks the connection as `hermes` at `http://127.0.0.1:<port>` (`slipcasectl auth check`
    and the MCP bridge, or `curl`), and prints one line;
 8. prints the `mcp_servers` block for `~/.hermes/config.yaml` (from `tokens snippet`, with the
    loopback URL, no secret in it). Merging it and restarting Hermes is the one step left to you;
    the helper never edits that file.
 
 Without `--user` (an agent on another machine, or one you set up yourself) the token goes into
-`~/accession/agents/<name>.env` (mode `0600`, `ACCESSION_URL` and `ACCESSION_TOKEN`) for you to
+`~/slipcase/agents/<name>.env` (mode `0600`, `SLIPCASE_URL` and `SLIPCASE_TOKEN`) for you to
 hand on; `--url` sets the address in it (default: the Tailscale or network address). Afterwards:
 
 ```sh
-~/accession/accession agent list              # agents, access, last used, whether MCP is on
-~/accession/accession agent check malcador    # isolation and connection again
-~/accession/accession agent rotate malcador   # a new secret, delivered the same way
-~/accession/accession agent access malcador write   # read | propose | write: new scopes, same
+~/slipcase/slipcase agent list              # agents, access, last used, whether MCP is on
+~/slipcase/slipcase agent check malcador    # isolation and connection again
+~/slipcase/slipcase agent rotate malcador   # a new secret, delivered the same way
+~/slipcase/slipcase agent access malcador write   # read | propose | write: new scopes, same
                                               # secret; prints the block with the new tool list
                                               # (replace it in config.yaml, restart the agent)
-~/accession/accession agent remove malcador   # revoke (type the name); --purge also deletes
+~/slipcase/slipcase agent remove malcador   # revoke (type the name); --purge also deletes
                                               # the token file, skill and CLI from hermes
 ```
 
@@ -438,26 +438,26 @@ exceed the sponsor's own permissions) and may be limited to named people (**gran
 never be `admin` and can never approve proposals. Start with `catalog:read` and widen it once
 that works; `docs/agent-guide.md` says what each scope allows.
 
-**In the browser (admins):** Settings → Agents → create the token. The secret (`acc_...`) is shown
+**In the browser (admins):** Settings → Agents → create the token. The secret (`slp_...`) is shown
 **once**; the page then offers ready-made connection snippets for Hermes, generic MCP clients and
 the CLI, built from your base URL, and rotate and revoke buttons.
 
-**On the host** the same with `accession-admin` (run inside the container, as the app's user):
+**On the host** the same with `slipcase-admin` (run inside the container, as the app's user):
 
 ```sh
-docker compose exec -T accession accession-admin tokens create \
+docker compose exec -T slipcase slipcase-admin tokens create \
   --name malcador --sponsor <your-username> --scope catalog:read --json | jq -r .token
 # later, once read access is proven (or edit the scopes in Settings → Agents):
 #   ... tokens create --name malcador-rw --sponsor <your-username> --scope catalog:read --scope catalog:write
-docker compose exec accession accession-admin tokens list
-docker compose exec accession accession-admin tokens revoke malcador
+docker compose exec slipcase slipcase-admin tokens list
+docker compose exec slipcase slipcase-admin tokens revoke malcador
 ```
 
 `--sponsor` is an existing username (default: the only active administrator). `--scope` is
 repeatable and required. Optional: `--grant PERSON[:view|edit]`, `--default-person`,
 `--expires-in-days N` or `--expires-at ISO8601`, `--description`, `--json`, `--token-only` (only
 the secret on stdout, for a pipe; the summary goes to stderr), and `--dry-run` to validate only. Check the options for your version with
-`docker compose exec accession accession-admin tokens create --help`.
+`docker compose exec slipcase slipcase-admin tokens create --help`.
 
 **Rotate, change scopes, print the connection config.** These run the same commands as the
 Settings → Agents buttons and the REST routes, and are audited as `system:admin-cli`. A token is
@@ -465,35 +465,35 @@ named by its name, id or public id.
 
 ```sh
 # New secret; the old one stops working on its next request. Straight into a 0600 file:
-docker compose exec -T accession accession-admin tokens rotate malcador --token-only \
-  | install -m 0600 /dev/stdin ~/.config/accession/token
+docker compose exec -T slipcase slipcase-admin tokens rotate malcador --token-only \
+  | install -m 0600 /dev/stdin ~/.config/slipcase/token
 
 # Show, replace, widen or narrow the scopes (same rules as the API: never admin, never
 # proposals:approve, nothing the sponsor does not hold; the secret is unchanged)
-docker compose exec accession accession-admin tokens scopes malcador
-docker compose exec accession accession-admin tokens scopes malcador --set catalog:read,catalog:write
-docker compose exec accession accession-admin tokens scopes malcador --add activity:read
-docker compose exec accession accession-admin tokens scopes malcador --remove catalog:write
+docker compose exec slipcase slipcase-admin tokens scopes malcador
+docker compose exec slipcase slipcase-admin tokens scopes malcador --set catalog:read,catalog:write
+docker compose exec slipcase slipcase-admin tokens scopes malcador --add activity:read
+docker compose exec slipcase slipcase-admin tokens scopes malcador --remove catalog:write
 
 # The Hermes config entries (url, headers, tools.include) for the token's scopes; never the secret
-docker compose exec accession accession-admin tokens snippet malcador
-docker compose exec accession accession-admin tokens snippet malcador --format json   # as the endpoint
+docker compose exec slipcase slipcase-admin tokens snippet malcador
+docker compose exec slipcase slipcase-admin tokens snippet malcador --format json   # as the endpoint
 # Only the HTTP entry, for the address the agent really uses (wins over the base URL)
-docker compose exec accession accession-admin tokens snippet malcador --agent-url http://127.0.0.1:8080 --format hermes-http
+docker compose exec slipcase slipcase-admin tokens snippet malcador --agent-url http://127.0.0.1:8080 --format hermes-http
 
 # MCP on or off without the browser (the Settings switch; MCP_ENABLED in .env wins over it)
-docker compose exec accession accession-admin mcp status
-docker compose exec accession accession-admin mcp on
+docker compose exec slipcase slipcase-admin mcp status
+docker compose exec slipcase slipcase-admin mcp on
 
-# The accessionctl wheel, its dependency wheels (for the image's Python 3.12 and CPU) and the
+# The slipcasectl wheel, its dependency wheels (for the image's Python 3.12 and CPU) and the
 # agent skill, shipped in the image: unpack them anywhere, no PyPI or GitHub needed
-mkdir -p ~/accession-clients && docker compose exec -T accession accession-admin clients export \
-  | tar -x -C ~/accession-clients
+mkdir -p ~/slipcase-clients && docker compose exec -T slipcase slipcase-admin clients export \
+  | tar -x -C ~/slipcase-clients
 ```
 
 `snippet` prints exactly what Settings → Agents shows: `tools.include` is built from the token's
-current scopes, and the token is only the `${ACCESSION_TOKEN}` placeholder. It needs a base URL
-(`accession-admin set-base-url`, or `--base-url URL` for one run). `create` and `rotate` also take
+current scopes, and the token is only the `${SLIPCASE_TOKEN}` placeholder. It needs a base URL
+(`slipcase-admin set-base-url`, or `--base-url URL` for one run). `create` and `rotate` also take
 `--out FILE` (a **new** file, mode `0600`; an existing file is never overwritten), but the file is
 written inside the container, so use it only with a path on a mounted volume; the pipe above is
 the usual way.
@@ -503,34 +503,34 @@ so it cannot be shown again; if you lose it, `tokens rotate`. Write it straight 
 of copying it around, by piping the command into the file:
 
 ```sh
-install -d -m 0700 ~/.config/accession
-docker compose exec -T accession accession-admin tokens create --name ci --sponsor <your-username> \
-  --scope catalog:read --token-only | install -m 0600 /dev/stdin ~/.config/accession/token
+install -d -m 0700 ~/.config/slipcase
+docker compose exec -T slipcase slipcase-admin tokens create --name ci --sponsor <your-username> \
+  --scope catalog:read --token-only | install -m 0600 /dev/stdin ~/.config/slipcase/token
 ```
 
-**The CLI.** `accessionctl` talks to the REST API with a token; it never opens the database. Install
+**The CLI.** `slipcasectl` talks to the REST API with a token; it never opens the database. Install
 it on any machine that can reach the server, from the release tag you run (or from PyPI, once
-V-07 is done: `uv tool install accessionctl==1.0.0`):
+V-07 is done: `uv tool install slipcasectl==1.0.0`):
 
 ```sh
-uv tool install "git+https://github.com/Elemental-Development-Engineering/Accession@v1.0.0#subdirectory=clients/accessionctl"
-export ACCESSION_URL=https://accession.example.net
-accessionctl auth check --token-file ~/.config/accession/token    # or ACCESSION_TOKEN in the environment
-accessionctl search "some title" --token-file ~/.config/accession/token
-accessionctl --help                                               # every command and the exit codes
+uv tool install "git+https://github.com/Elemental-Development-Engineering/Slipcase@v1.0.0#subdirectory=clients/slipcasectl"
+export SLIPCASE_URL=https://slipcase.example.net
+slipcasectl auth check --token-file ~/.config/slipcase/token    # or SLIPCASE_TOKEN in the environment
+slipcasectl search "some title" --token-file ~/.config/slipcase/token
+slipcasectl --help                                               # every command and the exit codes
 ```
 
-The token comes from `ACCESSION_TOKEN` or `--token-file PATH`, never from a flag value. Exit codes:
+The token comes from `SLIPCASE_TOKEN` or `--token-file PATH`, never from a flag value. Exit codes:
 0 success, 2 usage, 3 auth (401/403), 4 not found, 5 conflict, 6 validation, 7 review required,
-8 server error or unreachable, 9 rate limited. From a checkout, `cd clients/accessionctl && uv run
-accessionctl --help` also works.
+8 server error or unreachable, 9 rate limited. From a checkout, `cd clients/slipcasectl && uv run
+slipcasectl --help` also works.
 
 ### 2b. Connecting an MCP agent (HTTP or stdio)
 
-**One command, on the server:** `~/accession/accession agent add <name> --user <account>` (2a)
+**One command, on the server:** `~/slipcase/slipcase agent add <name> --user <account>` (2a)
 does everything below for an agent on the same computer, checks it, and prints the Hermes
 `mcp_servers` block with the loopback URL; you merge that block into `~/.hermes/config.yaml` and
-restart Hermes. It never edits that file. `~/accession/accession agent check <name>` repeats the
+restart Hermes. It never edits that file. `~/slipcase/slipcase agent check <name>` repeats the
 checks at any time. Note that through Docker's published port the server sees a same-host agent
 as the Docker gateway (Linux) or Docker Desktop's VM address (macOS), not as loopback, so it logs
 its "agent token used over plain HTTP" warning once a day per token; the traffic itself never
@@ -538,43 +538,43 @@ leaves the computer.
 
 **By hand.** Enable MCP first (Settings → `mcp_enabled`, or `MCP_ENABLED=true`) and issue a token as in 2a.
 Run the agent under **its own unprivileged account**: not in the `docker` group, no read access
-to the data directory, no `accession-admin`. It needs only the token and network access to the
+to the data directory, no `slipcase-admin`. It needs only the token and network access to the
 server URL. Keep the token in a mode `0600` file owned by that account (for Hermes,
 `~/.hermes/.env`), never in a config file under version control or on a command line.
 
 **HTTP (preferred).** The agent connects straight to `/mcp`. Same host: use loopback
 (`http://127.0.0.1:8080/mcp`); from elsewhere, HTTPS only. Hermes (`~/.hermes/config.yaml`; Hermes
-fills `${ACCESSION_TOKEN}` from its env file when it connects). The `tools.include` allowlist depends on the token's scopes
+fills `${SLIPCASE_TOKEN}` from its env file when it connects). The `tools.include` allowlist depends on the token's scopes
 (write and proposal tools appear only for tokens that hold those scopes; `docs/agent-guide.md`
 has the scope-to-tool table), so take it from the token's generated snippet
-(`accession-admin tokens snippet <name>`, or Settings -> Agents):
+(`slipcase-admin tokens snippet <name>`, or Settings -> Agents):
 
 ```yaml
 mcp_servers:
-  accession:
+  slipcase:
     url: "http://127.0.0.1:8080/mcp"
     headers:
-      Authorization: "Bearer ${ACCESSION_TOKEN}"
+      Authorization: "Bearer ${SLIPCASE_TOKEN}"
     tools:
       # The tools this token's scopes allow; copy the list from Settings -> Agents -> Snippets.
       # A catalog:read + activity:read token gets these seven:
       include: [catalog_search, catalog_get_work, catalog_get_release, catalog_get_holding, catalog_get_reference_data, catalog_query_activity, catalog_resolve_barcode]
 ```
 
-**stdio (for clients that can only launch a command).** `accessionctl mcp` is a local MCP server
-that forwards every request to `<ACCESSION_URL>/mcp` with the token, so the agent sees exactly
-the server's tools and the server enforces every rule. Install `accessionctl` (2a) **as the
+**stdio (for clients that can only launch a command).** `slipcasectl mcp` is a local MCP server
+that forwards every request to `<SLIPCASE_URL>/mcp` with the token, so the agent sees exactly
+the server's tools and the server enforces every rule. Install `slipcasectl` (2a) **as the
 agent's account** (`uv tool install` puts it in `~/.local/bin`), then point the client at it.
 The token comes from the environment or a token file, never from `args`. Hermes:
 
 ```yaml
 mcp_servers:
-  accession:
-    command: "/home/malcador/.local/bin/accessionctl"
+  slipcase:
+    command: "/home/malcador/.local/bin/slipcasectl"
     args: ["mcp"]
     env:
-      ACCESSION_URL: "http://127.0.0.1:8080"
-      ACCESSION_TOKEN: "${ACCESSION_TOKEN}"
+      SLIPCASE_URL: "http://127.0.0.1:8080"
+      SLIPCASE_TOKEN: "${SLIPCASE_TOKEN}"
     tools:
       # The tools this token's scopes allow; copy the list from Settings -> Agents -> Snippets.
       # A catalog:read + activity:read token gets these seven:
@@ -582,18 +582,18 @@ mcp_servers:
 ```
 
 To keep the token out of the client's config entirely, use a token file instead of the `env`
-token: `args: ["mcp", "--token-file", "/home/malcador/.config/accession/token"]` (one line, the
+token: `args: ["mcp", "--token-file", "/home/malcador/.config/slipcase/token"]` (one line, the
 token only, `chmod 600`). A generic MCP JSON client takes the same values:
 
 ```json
-{ "mcpServers": { "accession": {
-    "command": "/home/malcador/.local/bin/accessionctl",
-    "args": ["mcp", "--token-file", "/home/malcador/.config/accession/token"],
-    "env": { "ACCESSION_URL": "http://127.0.0.1:8080" } } } }
+{ "mcpServers": { "slipcase": {
+    "command": "/home/malcador/.local/bin/slipcasectl",
+    "args": ["mcp", "--token-file", "/home/malcador/.config/slipcase/token"],
+    "env": { "SLIPCASE_URL": "http://127.0.0.1:8080" } } } }
 ```
 
-Check the bridge by hand, as the agent's account: `ACCESSION_URL=... accessionctl mcp
---token-file ~/.config/accession/token </dev/null` exits at once with `0` when it connected, or
+Check the bridge by hand, as the agent's account: `SLIPCASE_URL=... slipcasectl mcp
+--token-file ~/.config/slipcase/token </dev/null` exits at once with `0` when it connected, or
 prints the server's error and exits non-zero (3 = token rejected, 4 = MCP disabled, 8 = server
 unreachable). Logs go to stderr (`--verbose` adds one line per request); stdout carries only the
 protocol. Both transports share the `/mcp` limits: 1 MiB per request and 300 requests per token
@@ -639,7 +639,7 @@ AI_ALLOW_PRIVATE_ENDPOINT=true
 
 ### 2d. Metadata providers and their keys
 
-Accession looks up book and film data only when an admin switches a provider on, and only to
+Slipcase looks up book and film data only when an admin switches a provider on, and only to
 suggest: it never invents an edition or a disc pressing. Nothing is sent to a provider until you
 enable it. The setup form (section 2 step 4) offers Open Library, ticked by default; everything
 else is switched on in Settings → Metadata sources.
@@ -647,7 +647,7 @@ else is switched on in Settings → Metadata sources.
 | Provider | Covers | Key | Enable |
 |---|---|---|---|
 | Open Library | books (ISBN lookup, covers) | none | The setup form, Settings → Metadata sources, or `PROVIDERS_ENABLED=openlibrary`. Set `OPENLIBRARY_CONTACT` (an email or URL) so Open Library can reach you if your install misbehaves. |
-| TMDB | films and TV (Work-level data and artwork) | **your own** (none ships with Accession) | Create a free account at themoviedb.org, then its Settings → API page (https://www.themoviedb.org/settings/api): copy the "API Read Access Token" (starts `eyJ`) or the v3 "API Key". Paste it into Accession's Settings → Metadata sources → "TMDB API key": saving tries the key with TMDB (a refused key is not stored) and switches TMDB on. No `.env` edit and no restart: the next lookup uses it. |
+| TMDB | films and TV (Work-level data and artwork) | **your own** (none ships with Slipcase) | Create a free account at themoviedb.org, then its Settings → API page (https://www.themoviedb.org/settings/api): copy the "API Read Access Token" (starts `eyJ`) or the v3 "API Key". Paste it into Slipcase's Settings → Metadata sources → "TMDB API key": saving tries the key with TMDB (a refused key is not stored) and switches TMDB on. No `.env` edit and no restart: the next lookup uses it. |
 
 Saving first checks the shape (a 32-character v3 key or a v4 token), then tries the key with one
 request to TMDB (`GET /3/configuration`, at most 5 seconds). There are three outcomes:
@@ -680,7 +680,7 @@ docker compose up -d  # re-reads .env
   restore never touches it, so the same holds for a key in `.env`. After a restore onto a new
   host, paste the key again (or copy `.env`). Keep it in your password manager too. A database
   file copied by hand (`db/catalog.sqlite3`) does not contain it either.
-- TMDB's terms require crediting TMDB; Accession shows the credit under "About data sources".
+- TMDB's terms require crediting TMDB; Slipcase shows the credit under "About data sources".
 - `PROVIDERS_OFFLINE=true` is a kill switch: no outbound provider request at all; answers come
   from the local cache. A provider outage never blocks manual entry (`docs/resilience.md`).
 - Setting `PROVIDERS_ENABLED` locks the on/off switches in Settings; leave it unset to manage them
@@ -690,26 +690,26 @@ docker compose up -d  # re-reads .env
 
 ## 3. Network profiles
 
-Accession never requests certificates from anywhere, opens no ports on your router, and must
+Slipcase never requests certificates from anywhere, opens no ports on your router, and must
 not be exposed broadly to the internet. Inside the container it listens on HTTP `PORT` (8080)
 and, by default, on HTTPS 8443 with a certificate it makes itself (Profile 0). `compose.yaml`
-publishes both on every network interface of the host (`ACCESSION_BIND=0.0.0.0`), so the app
-answers on your home network out of the box; `ACCESSION_BIND=127.0.0.1` (installer:
+publishes both on every network interface of the host (`SLIPCASE_BIND=0.0.0.0`), so the app
+answers on your home network out of the box; `SLIPCASE_BIND=127.0.0.1` (installer:
 `--local-only`) keeps it to the host itself, for Profile 2 or a single-computer install. Nothing
 is reachable from the internet unless your router forwards a port, which you should never do.
 
 ### Profile 0: built-in HTTPS, automatic (the default)
 
-Nothing to set up. On first start Accession makes its own certificate in `/data/tls/` and also
+Nothing to set up. On first start Slipcase makes its own certificate in `/data/tls/` and also
 answers over HTTPS on container port **8443**, beside plain HTTP on 8080. The installer and the
-published `compose.yaml` (§2) already publish both: HTTPS on host port `ACCESSION_HTTPS_PORT`
+published `compose.yaml` (§2) already publish both: HTTPS on host port `SLIPCASE_HTTPS_PORT`
 (default 8443), which compose also hands to the app as `PUBLISHED_HTTPS_PORT`, and the
 installer writes this computer's LAN address and host name into `HTTPS_HOSTS`. The installer's
-summary and `./accession status` show the result as "Secure (built in): https://…".
+summary and `./slipcase status` show the result as "Secure (built in): https://…".
 
-On a phone, open Accession at its usual `http://` address and tap **Scan**: the notice there
+On a phone, open Slipcase at its usual `http://` address and tap **Scan**: the notice there
 offers **Switch to the secure address** (`https://<same address>:8443`). The browser warns once,
-because the certificate was made by your own Accession server rather than a public authority:
+because the certificate was made by your own Slipcase server rather than a public authority:
 
 - iPhone and iPad (Safari): **Show Details**, then **visit this website**, then confirm;
 - Android (Chrome): **Advanced**, then **Proceed to … (unsafe)**.
@@ -722,22 +722,22 @@ it does not warn again until the certificate is replaced.
   upgrades in `/data/tls/` (key `0600`). It names `localhost`, `127.0.0.1`, `::1`, the container
   host name and everything in `HTTPS_HOSTS`. Put the names and addresses phones will use there
   (the installer fills it in), e.g. `HTTPS_HOSTS=nas.lan,192.168.1.20`; the app also answers to
-  every valid entry, on both ports, with no other setting. Accession makes a new
+  every valid entry, on both ports, with no other setting. Slipcase makes a new
   certificate only when the file is missing or damaged, 30 days before it expires, or when
   `HTTPS_HOSTS` gains a name it does not cover; phones then warn once more.
 - **Check it is yours.** The log prints its SHA-256 fingerprint at every start
-  (`docker compose logs accession | grep "certificate SHA-256"`), and
-  `accession-admin doctor` shows it too. On the phone, the warning page's details (Safari: "View
+  (`docker compose logs slipcase | grep "certificate SHA-256"`), and
+  `slipcase-admin doctor` shows it too. On the phone, the warning page's details (Safari: "View
   Certificate"; Chrome: tap the "Not secure" label, then the certificate) show the same
   fingerprint. Compare a few groups of digits before you proceed the first time.
 - **Other ports.** If host port 8443 is taken, the installer picks the next free one; by hand,
-  set `ACCESSION_HTTPS_PORT=9443` in `.env` (with your own compose file, publish `"9443:8443"`
+  set `SLIPCASE_HTTPS_PORT=9443` in `.env` (with your own compose file, publish `"9443:8443"`
   and set `PUBLISHED_HTTPS_PORT=9443` so the app links to the right address). `HTTPS_PORT`
   changes the port inside the container (rarely needed).
 - **Turning it off.** `AUTO_HTTPS=false` serves plain HTTP only. Supplying your own certificate
   (Profile 3) also turns it off.
 - **Never blocks start-up.** If the certificate cannot be written or port 8443 is in use, the log
-  shows one warning (`automatic HTTPS is off: …`) and Accession keeps serving HTTP.
+  shows one warning (`automatic HTTPS is off: …`) and Slipcase keeps serving HTTP.
 - **Backups.** The certificate and its key are never in a backup archive or export, and a
   restore leaves them alone, so phones keep trusting the server after a restore. A restore onto
   another machine gets that machine's own certificate.
@@ -749,20 +749,20 @@ have one: no warning, and protection from the very first visit (`docs/security.m
 ### Profile 1: reverse proxy container on the same Docker network
 
 Caddy, Traefik, Nginx Proxy Manager and similar. Keep `compose.yaml` as shipped. Set
-`ACCESSION_BIND=127.0.0.1` in `.env` so the published ports answer on the host only (the proxy is
+`SLIPCASE_BIND=127.0.0.1` in `.env` so the published ports answer on the host only (the proxy is
 then the way in from the network), attach the service to the proxy's network in
-`compose.override.yaml`, and point the proxy at `accession:8080`:
+`compose.override.yaml`, and point the proxy at `slipcase:8080`:
 
 ```yaml
 services:
-  accession:
+  slipcase:
     networks: [default, proxy]
 networks:
   proxy:
     external: true
 ```
 
-Caddy example: `accession.example.net { reverse_proxy accession:8080 }`.
+Caddy example: `slipcase.example.net { reverse_proxy slipcase:8080 }`.
 
 - The proxy **must preserve the browser's `Host` header** (nginx: `proxy_set_header Host $host;`).
 - Set `TRUSTED_PROXIES` in `.env` to the proxy container's address or the network CIDR (find it
@@ -771,22 +771,22 @@ Caddy example: `accession.example.net { reverse_proxy accession:8080 }`.
   throttling and logs and correct HTTPS detection for the `Secure` cookie flag.
 - Open the setup link through the proxy's address, so that becomes the base URL. If you set up
   at another address first, add the proxy's name under **Settings → Other addresses** (or make it
-  the address in **Settings → Address**, or set `BASE_URL=https://accession.example.net`).
+  the address in **Settings → Address**, or set `BASE_URL=https://slipcase.example.net`).
 
 ### Profile 2: host proxy or Tailscale Serve
 
 A proxy running on the host (or `tailscale serve`) forwards to `http://127.0.0.1:<http port>`.
-Set `ACCESSION_BIND=127.0.0.1` in `.env` (installer: `--local-only`) if the app should answer
+Set `SLIPCASE_BIND=127.0.0.1` in `.env` (installer: `--local-only`) if the app should answer
 only through the proxy; leave it to keep the plain and built-in addresses on your home network
 too.
 
 **Tailscale, the easy way.** When Tailscale is logged in with HTTPS certificates on for the
-tailnet, the installer offers to do this, and `~/accession/accession https` does it later
+tailnet, the installer offers to do this, and `~/slipcase/slipcase https` does it later
 (`https off` undoes it): it runs `tailscale serve` on a free tailnet HTTPS port and registers the
-`….ts.net` name with the app (an "other address", so it answers there even if you set Accession
+`….ts.net` name with the app (an "other address", so it answers there even if you set Slipcase
 up at another address first; `https off` removes it again). It does not set `TRUSTED_PROXIES`
 (optional, below), so the app needs no restart; an earlier installer's entry
-(`ACCESSION_TRUSTED_PEER` in `.env`) is removed the next time it runs.
+(`SLIPCASE_TRUSTED_PEER` in `.env`) is removed the next time it runs.
 
 By hand, tailnet-only (not Funnel):
 
@@ -800,18 +800,18 @@ and the sign-in throttle see the proxy's address for every visitor, and sessions
 cookie rather than the `Secure` `__Host-` one (the tailnet or the proxy's TLS still encrypts the
 connection). With it, set to the address below, the app reads the visitor and `https` from the
 proxy's headers; but Docker's port forwarding can deliver requests from your network from that
-same gateway address, so trust it only with `ACCESSION_BIND=127.0.0.1` (`--local-only`).
+same gateway address, so trust it only with `SLIPCASE_BIND=127.0.0.1` (`--local-only`).
 
 Host proxies reach the container from the Docker bridge gateway of the install's Compose project
-(`<project>_default`; `accession_default` for `~/accession`), not from `127.0.0.1`. To trust it:
+(`<project>_default`; `slipcase_default` for `~/slipcase`), not from `127.0.0.1`. To trust it:
 
 ```sh
-docker network inspect accession_default --format '{{(index .IPAM.Config 0).Gateway}}'
+docker network inspect slipcase_default --format '{{(index .IPAM.Config 0).Gateway}}'
 # e.g. 172.18.0.1  ->  TRUSTED_PROXIES=172.18.0.1 in .env, then: docker compose up -d
 ```
 
-Open the setup link at the `ts.net` address; if Accession is already set up, add that name under
-Settings → Other addresses (or `accession-admin hosts add`, below).
+Open the setup link at the `ts.net` address; if Slipcase is already set up, add that name under
+Settings → Other addresses (or `slipcase-admin hosts add`, below).
 
 ### Profile 3: LAN with built-in TLS (your own certificate)
 
@@ -821,7 +821,7 @@ and key (section 4), mount them read-only, and publish on the LAN address only. 
 
 ```yaml
 services:
-  accession:
+  slipcase:
     ports:
       - "192.168.1.10:8443:8443"      # your LAN IP; not 0.0.0.0
     volumes:
@@ -832,9 +832,9 @@ services:
 
 ```ini
 PORT=8443
-TLS_CERT_FILE=/certs/accession.crt
-TLS_KEY_FILE=/certs/accession.key
-BASE_URL=https://accession.lan:8443
+TLS_CERT_FILE=/certs/slipcase.crt
+TLS_KEY_FILE=/certs/slipcase.key
+BASE_URL=https://slipcase.lan:8443
 ```
 
 The key must be readable by the container UID. Restrict access with the host firewall to the LAN
@@ -842,7 +842,7 @@ or Tailscale interface. **Never forward the port from your router.**
 
 ### Host allowlist and `BASE_URL`
 
-Once the first account exists (or a base URL is configured), Accession answers to these
+Once the first account exists (or a base URL is configured), Slipcase answers to these
 addresses, each on any port, with no other configuration:
 
 - the host of the base URL, if one is configured;
@@ -857,21 +857,21 @@ addresses, each on any port, with no other configuration:
 
 Any other name, for example a proxy name that is not the base URL, needs adding under Settings
 → Other addresses, or from the host with
-`docker compose exec accession accession-admin hosts add NAME` (also `hosts list` and
+`docker compose exec slipcase slipcase-admin hosts add NAME` (also `hosts list` and
 `hosts remove NAME`; same checks and audit as Settings). The installer does this for the
 Tailscale name it sets up. Signing in and saving work from every one of these addresses:
 the app checks that a change comes from the page on the address the browser is using. A session
 started on a plain `http://` address works there, and also on the `https://` address of the same
 host (cookies are not separated by port). A session started on an `https://` address uses its own
-cookie, `__Host-accession_session`, marked `Secure`, so it never reaches a plain-HTTP page and
+cookie, `__Host-slipcase_session`, marked `Secure`, so it never reaches a plain-HTTP page and
 never stops you signing in over `http://` in the same browser. Signing out on the `https://`
 address signs that browser out of both.
 
 A browser that opens a blocked address sees a short page saying so (status 400); scripts get the
 `400 HOST_NOT_ALLOWED` JSON error. Until the first account exists, the check is relaxed so the
-wizard works through any proxy hostname or LAN IP, and `accession-admin doctor` warns while that
+wizard works through any proxy hostname or LAN IP, and `slipcase-admin doctor` warns while that
 lasts; it ends with the claim even when setup stored no base URL (for example a setup on
-`http://localhost`). A wrong or lost value is recoverable with `accession-admin set-base-url URL` or the
+`http://localhost`). A wrong or lost value is recoverable with `slipcase-admin set-base-url URL` or the
 `BASE_URL` env var.
 
 ## 4. HTTPS on phones
@@ -899,7 +899,7 @@ Profile 0); check the fingerprint and accept it again.
 
 **Plain-HTTP fallback.** Over `http://` on the LAN the scanner screen offers photo capture: the
 phone's camera app takes a picture of the barcode and it is decoded on the device. Typing the
-number always works. Over plain HTTP the session cookie (`accession_session`) lacks `Secure` (a
+number always works. Over plain HTTP the session cookie (`slipcase_session`) lacks `Secure` (a
 browser would refuse it), and `doctor` and the diagnostics page warn. Keep it to a trusted LAN.
 
 ## 5. Upgrades
@@ -908,13 +908,13 @@ An upgrade is: back up, fetch the new release's files, change the pinned tag, pu
 With the installer's helper it is one command, and one more to go back:
 
 ```sh
-~/accession/accession update        # or: update --version 1.0.1 (a side-loaded bundle: --bundle DIR)
-~/accession/accession rollback      # only if the new version is not right: back to the old one
+~/slipcase/slipcase update        # or: update --version 1.0.1 (a side-loaded bundle: --bundle DIR)
+~/slipcase/slipcase rollback      # only if the new version is not right: back to the old one
 ```
 
 `update` downloads the release, checks it against its `SHA256SUMS` and gets the image before it
-changes anything. Then it takes a full backup that the app keeps (`accession-admin backup --keep
-pre-update`: named `accession-backup-…-kept-pre-update.zip`, never counted or pruned by retention,
+changes anything. Then it takes a full backup that the app keeps (`slipcase-admin backup --keep
+pre-update`: named `slipcase-backup-…-kept-pre-update.zip`, never counted or pruned by retention,
 and never deleted, moved or pruned by the helper) and says where; the helper takes the archive's
 name and place from the app's answer, so it is found with `BACKUP_DIR` set too. If the backup fails,
 the update stops there: the install's files, its version and its catalog are as they were. A
@@ -926,7 +926,7 @@ update never moves a port). It keeps the old file as
 overwritten), replaces `compose.yaml`, `.env.example` and the helper, keeps `.env`, the catalog,
 `backups/` and `compose.override.yaml`, starts the new version and waits for it. The same version
 again says "Already on X" and changes nothing that matters; an older version is refused unless
-you add `--force` (a schema downgrade is not supported: use `rollback`). `accession status` lists
+you add `--force` (a schema downgrade is not supported: use `rollback`). `slipcase status` lists
 every kept backup with its size and the one command that removes it; only you remove one.
 
 `rollback` checks that the backup from before the update is there and whole (`restore
@@ -937,22 +937,22 @@ needs are on this computer, then the app stops and Docker must say that it stopp
 copy** of the catalog as it is then, made by a one-off container of the version whose catalog it
 is (kept by the app, `…-kept-pre-rollback.zip`, so what was added while it waited for you is in
 it; asked again with the same token, the app returns the one it made); (3) `compose.yaml.before-<old>`
-goes back in place; (4) `accession-admin restore … --no-migrate --op TOKEN --json` in a one-off
+goes back in place; (4) `slipcase-admin restore … --no-migrate --op TOKEN --json` in a one-off
 container in the foreground; (5) the old version starts. What the restore did is never guessed:
 its exit status says it (0 done, with any problems the archive itself declares shown as warnings;
 75 the catalog is in use; 76 refused before it touched anything, so step 3 is put back, the
 version you had starts again as it was, and the helper says that nothing was changed and the
 safety copy was not needed; 77 started and not finished), and anything else is asked of
-the app's restore journal (`accession-admin restore --status`). Ctrl-C before the restore puts the
-newer version back in place with its catalog as it was, and leaves it stopped (`accession start`
+the app's restore journal (`slipcase-admin restore --status`). Ctrl-C before the restore puts the
+newer version back in place with its catalog as it was, and leaves it stopped (`slipcase start`
 starts it); during it, the helper waits for the restore and then says what it did. It
 prints where the safety copy is and how to return to it: `update --version <newer>`, then
-`accession restore <safety copy>`. Agent tokens need rotating afterwards (below), and the helper
+`slipcase restore <safety copy>`. Agent tokens need rotating afterwards (below), and the helper
 stays the newer one.
 
-`accession restore NAME` puts the catalog from a kept backup (`status` lists them) or from an
+`slipcase restore NAME` puts the catalog from a kept backup (`status` lists them) or from an
 archive in `backups/` back, with the version installed now (an older archive is migrated). It is
-the same guarded restore: the archive is checked (one written by a newer Accession than the one
+the same guarded restore: the archive is checked (one written by a newer Slipcase than the one
 installed is refused here, before anything stops), you type `restore`, the app stops, the catalog
 as it is is kept first (`…-kept-pre-restore.zip`), then the restore, then the start.
 
@@ -962,7 +962,7 @@ that would open the catalog refuses (`76`, `restore_unfinished`); only `restore`
 `doctor`, `qr` and `clients` run. With the app not up, the helper asks the app's journal before
 it changes anything, so `status`, `start`, `update`, `rollback` and every command that needs
 the app (`backup`, `hosts`, `agent …`, `setup-link`, `https on`) say so and print the way out
-instead of "start it": `accession restore NAME` with a whole backup (`status` lists those in
+instead of "start it": `slipcase restore NAME` with a whole backup (`status` lists those in
 `backups/`), or `--finish`/`--undo` of an operation of its own. No safety copy can be made of a
 part-restored catalog, so that restore makes none and says so; whatever was set aside before the
 interrupted restore is kept in the folder(s) the app lists after the restore (`status` and
@@ -979,36 +979,36 @@ install goes on, `restore` included, until it can be read; this holds with the a
 Asking never creates anything: a missing catalog volume, network or image is reported, never made
 or downloaded. A missing network alone (after `docker compose down`) is said plainly: `start` makes
 it again. A missing image is said with the way back: an install from the registry downloads it on
-`start`; a side-loaded one never goes to the network: `accession update --bundle DIR` with the
+`start`; a side-loaded one never goes to the network: `slipcase update --bundle DIR` with the
 installed version's bundle (or that bundle's `install.sh`) loads its image, checksums verified,
 before anything else. A newer bundle is refused there, before anything changes: the backup it makes
 first needs the installed version's image, so load that bundle first, or add `--no-backup`
 (no backup is made, and rollback cannot undo that update).
 An app version older than the restore journal keeps none, so there is nothing to ask it.
 
-When another Accession container uses the same catalog (section 8, "One server per catalog"), the
+When another Slipcase container uses the same catalog (section 8, "One server per catalog"), the
 app refuses with exit status `75`: a rollback's or restore's restore then restores nothing, and a
 start or update never becomes ready. The helper shows the app's message, says so at once (instead
 of waiting for its timeout), and keeps the unfinished rollback, restore or update with its two
 ways out; stop the other container, then `--finish` (or `--undo`).
 
 Kept archives are files in the backup directory; the app's Settings → Backups page lists the
-backups it made on its schedule or by its button, not the kept ones: `accession status` lists
-those (and `accession-admin backup --list-kept`).
+backups it made on its schedule or by its button, not the kept ones: `slipcase status` lists
+those (and `slipcase-admin backup --list-kept`).
 
-An update or a rollback writes each step into `accession.record` before taking it. One that did
+An update or a rollback writes each step into `slipcase.record` before taking it. One that did
 not finish (stopped, killed, Docker or the computer restarted, the restore failed) leaves that
 step there: every command that changes the install, and the installer, then stop and print what
 was under way, since when, and the two ways out, each with the backup's date and what it would
-lose: `accession update --finish` or `--undo`, `accession rollback --finish` or `--undo`
-(`accession restore --finish` or `--undo`); each acts only on its own kind of operation, and with
+lose: `slipcase update --finish` or `--undo`, `slipcase rollback --finish` or `--undo`
+(`slipcase restore --finish` or `--undo`); each acts only on its own kind of operation, and with
 nothing unfinished says so. `--finish` runs the five steps again (one safety copy per operation).
 `--undo` asks the app's journal: if this operation's restore never touched the catalog,
 `compose.yaml` goes back and that version starts; if it did, the safety copy is checked and then
 restored with the version the operation began with (a guarded restore with a token of its own,
 which keeps a copy of the catalog first only when the journal says it is whole). While a restore
 of the catalog is unfinished the app itself refuses to start (exit status `77`; the helper shows
-the app's line, `Accession did not start: a restore into …`, at once) and to back it up. Before
+the app's line, `Slipcase did not start: a restore into …`, at once) and to back it up. Before
 the restore has started, `backup` still works.
 `status` and `doctor` show it first. Read the changelog first, and check afterwards (step 6 below). By
 hand, the same steps:
@@ -1020,9 +1020,9 @@ hand, the same steps:
    host for a large upgrade.
 
    ```sh
-   cd ~/accession                                                # the install directory
+   cd ~/slipcase                                                # the install directory
    grep 'image:' compose.yaml                                    # the tag you can go back to
-   docker compose exec accession accession-admin backup          # note the archive name it prints
+   docker compose exec slipcase slipcase-admin backup          # note the archive name it prints
    ```
 
 3. **Fetch the new release's files** (the same download as the install, section 2, step 1), keeping
@@ -1030,7 +1030,7 @@ hand, the same steps:
 
    ```sh
    NEW=v1.0.1
-   BASE=https://github.com/Elemental-Development-Engineering/Accession/releases/download/$NEW
+   BASE=https://github.com/Elemental-Development-Engineering/Slipcase/releases/download/$NEW
    cp compose.yaml "compose.yaml.before-$NEW"                    # rollback copy
    curl -fsSL -o compose.yaml.new "$BASE/compose.yaml"
    curl -fsSL -o .env.example.new "$BASE/.env.example"
@@ -1049,7 +1049,7 @@ hand, the same steps:
    ```sh
    docker compose pull
    docker compose up -d
-   docker compose logs --tail 50 accession
+   docker compose logs --tail 50 slipcase
    ```
 
 5. With `AUTO_MIGRATE=true` (default) the app snapshots the database
@@ -1060,16 +1060,16 @@ hand, the same steps:
    again (`migrate` refuses, exit `75`, while the app is running):
 
    ```sh
-   docker compose stop accession
-   docker compose run --rm accession accession-admin migrate
-   docker compose start accession
+   docker compose stop slipcase
+   docker compose run --rm slipcase slipcase-admin migrate
+   docker compose start slipcase
    ```
 
-6. **Verify:** `~/accession/accession status` (or `docker compose ps`) shows it running and
+6. **Verify:** `~/slipcase/slipcase status` (or `docker compose ps`) shows it running and
    healthy, `curl -fsS http://127.0.0.1:8080/readyz` returns 200, and
    `curl -fsS http://127.0.0.1:8080/api/v1/version` shows the new `app_version` (use your
-   `ACCESSION_HTTP_PORT` if it is not 8080). Open the app and a Work with photos. Agents using the
-   HTTP `/mcp` endpoint need nothing; an agent that runs `accessionctl mcp` (stdio) should be
+   `SLIPCASE_HTTP_PORT` if it is not 8080). Open the app and a Work with photos. Agents using the
+   HTTP `/mcp` endpoint need nothing; an agent that runs `slipcasectl mcp` (stdio) should be
    upgraded to the same tag (section 2a) and its tool allowlist re-checked against Settings →
    Agents (new releases can add tools).
 
@@ -1083,12 +1083,12 @@ exactly this (api-contract §15.5).
 
 **Rollback after a successful upgrade.** A schema downgrade is not supported. To go back, put the
 previous image tag back and restore the pre-upgrade archive **without migrating** (section 6,
-"Restore"). After a helper `update`, `~/accession/accession rollback` runs exactly this. By hand:
+"Restore"). After a helper `update`, `~/slipcase/slipcase rollback` runs exactly this. By hand:
 
 ```sh
-docker compose stop accession
+docker compose stop slipcase
 mv compose.yaml.before-$NEW compose.yaml                   # the previous tag (helper: compose.yaml.before-<old version>)
-docker compose run --rm accession accession-admin restore /backups/accession-backup-<time>-<id>.zip --force --no-migrate
+docker compose run --rm slipcase slipcase-admin restore /backups/slipcase-backup-<time>-<id>.zip --force --no-migrate
 docker compose up -d
 ```
 
@@ -1098,10 +1098,10 @@ restore also leaves every **agent token** without a working secret: rotate each 
 
 ## 6. Backup, restore and export
 
-Accession writes **full backup archives**: one zip per backup holding a consistent database
+Slipcase writes **full backup archives**: one zip per backup holding a consistent database
 snapshot, every photo the catalog references, a `manifest.json` with a SHA-256 for every file,
 and a JSON plus CSV export of the same data (api-contract §15.3). Archives are written atomically
-to `/backups` (`BACKUP_DIR`) and named `accession-backup-<YYYYMMDDTHHMMSSZ>-<id>.zip`. If
+to `/backups` (`BACKUP_DIR`) and named `slipcase-backup-<YYYYMMDDTHHMMSSZ>-<id>.zip`. If
 `/backups` is not mounted or not writable, they go to `/data/backups` and Settings warns.
 
 **What is not in an archive:** `/data/secrets/`, the automatic HTTPS certificate and key
@@ -1112,7 +1112,7 @@ being as private as the data directory: it is written `0600`, and off-host copie
 
 **Record each archive's SHA-256 off the host.** The checksums inside an archive detect damage
 (a bad disk, a truncated copy), not tampering: anyone who can write `/backups` can change an
-archive and its manifest together. `accession-admin backup` prints the whole file's SHA-256, and
+archive and its manifest together. `slipcase-admin backup` prints the whole file's SHA-256, and
 Settings → Backups shows it with a **Copy** button. Keep it somewhere the backup location's users
 cannot write (a password manager entry, a note on another machine), and restore with
 `--expect-sha256 <that hash>` (section "Restore"). This matters most when `/backups` is a shared
@@ -1122,22 +1122,22 @@ or writable NAS folder.
 
 - **Settings → Backups → Back up now** (admins). The page shows the last backup, its size, time
   and SHA-256, any failure, the destination, the schedule and the archives present.
-- **CLI**, safe while the app runs: `~/accession/accession backup`, or in the install directory:
+- **CLI**, safe while the app runs: `~/slipcase/slipcase backup`, or in the install directory:
 
   ```sh
-  docker compose exec accession accession-admin backup            # writes one archive, prints a summary
-  docker compose exec accession accession-admin backup --dry-run  # size estimate and what retention would prune
-  docker compose exec accession accession-admin backup --keep before-move   # a kept archive (below)
-  docker compose exec accession accession-admin backup --list-kept          # kept archives, size and date
-  docker compose exec accession accession-admin backup --mark-kept NAME.zip --keep KIND
+  docker compose exec slipcase slipcase-admin backup            # writes one archive, prints a summary
+  docker compose exec slipcase slipcase-admin backup --dry-run  # size estimate and what retention would prune
+  docker compose exec slipcase slipcase-admin backup --keep before-move   # a kept archive (below)
+  docker compose exec slipcase slipcase-admin backup --list-kept          # kept archives, size and date
+  docker compose exec slipcase slipcase-admin backup --mark-kept NAME.zip --keep KIND
   ```
 
-  A **kept archive** (`accession-backup-…-kept-KIND.zip`, KIND like `pre-update`: lowercase
+  A **kept archive** (`slipcase-backup-…-kept-KIND.zip`, KIND like `pre-update`: lowercase
   letters, digits and `-`) is never counted or pruned by retention, and writing one prunes nothing;
   it stays until you delete it. `--mark-kept` keeps an existing archive of this instance (a rename
   next to it; another instance's archive in a shared backup directory is refused). `--mark-kept`
   and `--list-kept` work without the database (`--json` for a machine-readable answer). The
-  installer's helper keeps its rollback points this way and lists them in `accession status`.
+  installer's helper keeps its rollback points this way and lists them in `slipcase status`.
 
   **Kept archives are full copies of the catalog, every photo included, and nothing ever
   removes them**: retention does not count or prune them, and **Settings → Backups does not show
@@ -1145,12 +1145,12 @@ or writable NAS folder.
   ones you no longer need:
 
   ```sh
-  docker compose exec accession accession-admin backup --list-kept   # name, kind, date, size
-  docker compose run --rm --no-deps --entrypoint sh accession -c 'rm "/backups/$1"' sh accession-backup-<time>-<id>-kept-<kind>.zip
+  docker compose exec slipcase slipcase-admin backup --list-kept   # name, kind, date, size
+  docker compose run --rm --no-deps --entrypoint sh slipcase -c 'rm "/backups/$1"' sh slipcase-backup-<time>-<id>-kept-<kind>.zip
   ```
 
-  (On an install made by the installer, `accession status` lists them too, and `/backups` is
-  `~/accession/backups` on the host.) Keep the newest one from before an update until you are
+  (On an install made by the installer, `slipcase status` lists them too, and `/backups` is
+  `~/slipcase/backups` on the host.) Keep the newest one from before an update until you are
   sure you will not roll back.
 
 - **API:** `POST /api/v1/admin/backups` (admin; `?dry_run=true` for the plan), then poll the
@@ -1159,7 +1159,7 @@ or writable NAS folder.
 While the snapshot is taken (usually well under a second), a new write never waits: it gets an
 immediate `503 MAINTENANCE_IN_PROGRESS` with `Retry-After`, and nothing is stored. (Writes that
 were already running finish first; the backup waits for them.) Reads continue. The web app
-retries such a change once by itself after `Retry-After`; `accessionctl` and other API clients
+retries such a change once by itself after `Retry-After`; `slipcasectl` and other API clients
 show the message, so retry the write after a few seconds (the same `Idempotency-Key` never
 duplicates it).
 
@@ -1171,10 +1171,10 @@ duplicates it).
 | `BACKUP_RETENTION` | `7` | Archives to keep (1–1000). After each backup, older archives beyond this count are deleted. |
 
 Both are environment settings, shown read-only in Settings. **Retention deletes only this
-instance's archives:** a file is removed only if its name matches `accession-backup-*.zip` and its
+instance's archives:** a file is removed only if its name matches `slipcase-backup-*.zip` and its
 manifest confirms that this installation (its `/data/instance-id`) wrote it under that name.
 Anything else in `/backups` is never touched, including your own copies, renamed archives,
-archives of another Accession instance sharing the folder (a restore drill, a second household)
+archives of another Slipcase instance sharing the folder (a restore drill, a second household)
 and pre-migration snapshots. That makes a shared NAS folder safe to use. Pre-migration and
 `snapshot` files are never pruned automatically; delete them yourself when you no longer need them.
 
@@ -1187,14 +1187,14 @@ are treated as not this instance's), and archives of an installation whose `/dat
 **A damaged `/data/instance-id` never stops a backup.** If the file is corrupt or unreadable (the
 wrong owner or mode, a disk fault), the backup is still written and verified, but without an
 `instance_id`, and retention pruning is **skipped for that run**: Settings shows `BACKUP_PRUNE_FAILED`
-with the reason, `accession-admin backup` prints it as a warning, `backup --dry-run` (and the
-dry-run API) reports it as a warning, and `accession-admin doctor` prints an `instance_id` line that
+with the reason, `slipcase-admin backup` prints it as a warning, `backup --dry-run` (and the
+dry-run API) reports it as a warning, and `slipcase-admin doctor` prints an `instance_id` line that
 names the file. An archive without an id is never pruned, so nothing is lost, but the archives pile up
 until you fix it. To fix it, stop the app, then either repair the file's owner and mode (the
 container user, `0600`) or **delete it**; the next backup makes a new id. `data/` is private to the
 container's user, so do either inside the container, for example
-`docker compose run --rm --no-deps --entrypoint sh accession -c 'rm /data/instance-id'`. Delete it only if no
-other Accession instance shares `/backups`: the archives the old id wrote are then no longer this
+`docker compose run --rm --no-deps --entrypoint sh slipcase -c 'rm /data/instance-id'`. Delete it only if no
+other Slipcase instance shares `/backups`: the archives the old id wrote are then no longer this
 instance's, so they are no longer pruned automatically (delete them by hand when you no longer
 want them). Archives written while the file was damaged carry no id and are treated the same way.
 
@@ -1212,7 +1212,7 @@ A backup on the same disk as `/data` does not survive that disk (Settings warns
 - **Copy archives off the host** after each backup, for example with a nightly cron entry on the host:
 
   ```sh
-  rsync -a --ignore-existing ~/accession/backups/accession-backup-*.zip nas:/volume1/accession/
+  rsync -a --ignore-existing ~/slipcase/backups/slipcase-backup-*.zip nas:/volume1/slipcase/
   ```
 
   Encrypt the copy if it leaves your network (`restic`, `borg` or `age` all work; the archive is a
@@ -1222,20 +1222,20 @@ A backup on the same disk as `/data` does not survive that disk (Settings warns
 
 Restore replaces the catalog with the archive's content. Run it with the app **stopped**: a
 restore refuses to run while a server uses the catalog, and a server refuses to start during a
-restore (both say "another Accession server or a restore is using the catalog" and exit `75`;
+restore (both say "another Slipcase server or a restore is using the catalog" and exit `75`;
 section 8, "One server per catalog").
 
 ```sh
 # 1. Check the archive without touching anything; SHA is the hash you recorded at backup time
 SHA=<the 64-digit SHA-256 recorded when the backup was made>
-docker compose run --rm accession accession-admin restore /backups/accession-backup-<time>-<id>.zip --verify-only --expect-sha256 "$SHA"
+docker compose run --rm slipcase slipcase-admin restore /backups/slipcase-backup-<time>-<id>.zip --verify-only --expect-sha256 "$SHA"
 
 # 2. Optional: a last backup of the current state, in case you want it back
-docker compose exec accession accession-admin backup
+docker compose exec slipcase slipcase-admin backup
 
 # 3. Stop, restore, start
-docker compose stop accession
-docker compose run --rm accession accession-admin restore /backups/accession-backup-<time>-<id>.zip --force --expect-sha256 "$SHA"
+docker compose stop slipcase
+docker compose run --rm slipcase slipcase-admin restore /backups/slipcase-backup-<time>-<id>.zip --force --expect-sha256 "$SHA"
 docker compose up -d
 ```
 
@@ -1260,7 +1260,7 @@ missing or damaged (the backup found them so) are reported as warnings: the rest
 | `75` | A server or another restore is using the catalog. Nothing changed (`code: catalog_in_use` in `--json`). |
 | `76` | Refused, nothing changed (`code` in `--json`): the archive cannot be read or fails verification, or `--expect-sha256` does not match (`archive_invalid`); its schema is newer than this version (`schema_unknown`); a catalog exists and `--force` was not given (`catalog_exists`); another restore did not finish and `--force` was not given (`restore_unfinished`); a bad argument (`bad_argument`), the same `--op` with another archive (`op_mismatch`); not enough space (`disk_full`); `/data` cannot be prepared or the journal cannot be written (`cannot_prepare`); a migration or check of the staged catalog failed (`migration_failed`, `check_failed`); a rename failed and everything was put back (`rolled_back`); Ctrl-C, `docker stop` or a closed terminal before the replacement began: it cleans up and stops (`cancelled`). |
 | `77` | The restore started replacing the catalog and did not finish (`code: incomplete`): it was killed (`kill -9`, `docker kill`, a crashed host) or the power failed; or a rename failed and putting everything back failed too; or the restored catalog is in place but the journal could not be marked completed (or the restore journal says `started` and could not be put back). Ctrl-C during the replacement is not one of these: it waits until the restore has completed, then exits `0`. The app will not start until a restore completes: run the same restore again, or restore another backup. |
-| other | Unknown: ask `accession-admin restore --status`. |
+| other | Unknown: ask `slipcase-admin restore --status`. |
 
 `--json` prints one JSON object on stdout (human text goes to stderr): `result` (`completed`,
 `refused` or `incomplete`), `touched`, `archive`, `op`, `warnings` (plain strings), `code` and
@@ -1273,10 +1273,10 @@ indent, sorted keys, one key a line, UTF-8) is fixed: scripts may read it line b
 
 **The restore journal** (`/data/locks/restore-journal.json`) records the last restore: `started`
 is written just before the first rename, `completed` once the new catalog is safely in place.
-`accession-admin restore --status [--json]` prints it (`none`, `started` or `completed`, with the
+`slipcase-admin restore --status [--json]` prints it (`none`, `started` or `completed`, with the
 archive, times and warnings); it takes no lock and needs no database, so it works while the app
 runs. While it says `started`, the app refuses to start (one line, exit `77`, after the same
-5-second pause as "One server per catalog"), and so does every `accession-admin` command that
+5-second pause as "One server per catalog"), and so does every `slipcase-admin` command that
 would open the half-restored catalog (exit `76`, the same line; `--json`: `code:
 restore_unfinished`): `backup` (all but `--list-kept`), `migrate`, `restore-snapshot`,
 `snapshot`, `export`, `reindex`, `create-admin`, `reset-password`, `set-base-url`, `hosts`,
@@ -1292,7 +1292,7 @@ says `readable: false` and why (`unreadable`), and what kind of problem it is
 - `permission`: the file, or `/data/locks/` itself, cannot be opened (its owner or mode changed).
   Give the data directory back to the container's user (for `data/`, `sudo chown -R PUID:PGID
   data`; for a Docker volume, the one-time `chown` of section 2, step 1a), then check with
-  `docker compose run --rm --no-deps accession accession-admin restore --status` (from the
+  `docker compose run --rm --no-deps slipcase slipcase-admin restore --status` (from the
   compose directory; every admin command the messages give is in this form, runnable as
   printed): once the journal can be read, it says whether a restore was
   cut off. With no `.restore-previous-*` folder in `/data` it is not a sign of one. Until then
@@ -1309,8 +1309,8 @@ folder, the way forward in order: for `permission`, fixing the ownership (the `c
 journal's line, said there once) and `restore --status` again first; if the journal still cannot
 be read, the command that copies the folder into `backups/` (below); for `obstructed`, the
 command that removes what is in the journal's way; then the restore of a backup by hand (`docker
-compose run --rm accession accession-admin restore /backups/NAME --force`, with the app stopped;
-NAME is one of the archives `docker compose run --rm --no-deps --entrypoint sh accession -c 'ls
+compose run --rm slipcase slipcase-admin restore /backups/NAME --force`, with the app stopped;
+NAME is one of the archives `docker compose run --rm --no-deps --entrypoint sh slipcase -c 'ls
 /backups'` lists, which every message naming `/backups/NAME` also says). That restore is a
 takeover (below): it keeps the catalog in place, and every set-aside one, as
 `/data/.restore-kept-<id>`, and deletes neither. The restore's own refusals say the same (a
@@ -1361,9 +1361,9 @@ command with `disk_full` and nothing changed; one that fills up during the resto
 failed) after it began replacing the catalog, the restore journal still says `started`: the app
 refuses to start (exit `77`, in a restart loop that `docker compose stop` ends at once) and says
 so in one line. **The way out is the journal's: run the same restore again, or restore another
-backup**; with the installer's helper, `accession rollback --finish` or `--undo` (after an
-update), or `accession restore NAME`; by hand, with the app stopped,
-`docker compose run --rm accession accession-admin restore /backups/NAME --force`. A restore that
+backup**; with the installer's helper, `slipcase rollback --finish` or `--undo` (after an
+update), or `slipcase restore NAME`; by hand, with the app stopped,
+`docker compose run --rm slipcase slipcase-admin restore /backups/NAME --force`. A restore that
 completes also removes the scratch directories the interrupted ones left. Until then:
 
 - **Do not delete `/data/.restore-previous-<id>/`, and do not move anything back by hand.** It
@@ -1389,9 +1389,9 @@ completes also removes the scratch directories the interrupted ones left. Until 
   there) rather than put a second copy inside the first:
 
   ```sh
-  docker compose run --rm --no-deps --entrypoint sh accession -c 'mkdir -m 700 /backups/catalog-before-restore-<id> && cp -a /data/.restore-previous-<id>/. /backups/catalog-before-restore-<id>/'
+  docker compose run --rm --no-deps --entrypoint sh slipcase -c 'mkdir -m 700 /backups/catalog-before-restore-<id> && cp -a /data/.restore-previous-<id>/. /backups/catalog-before-restore-<id>/'
   ```
-- App start-up and `accession-admin doctor` (a `restore_journal` FAIL line with the way out,
+- App start-up and `slipcase-admin doctor` (a `restore_journal` FAIL line with the way out,
   said once, and a `restore_leftover` one for each directory) print exactly this and nothing
   else: that copy command is the only one, there is none to move or delete files, and the
   catalog is not checked
@@ -1420,7 +1420,7 @@ and so do `restore --status` and every later restore. `doctor` shows each as a `
 it once you no longer want it:
 
 ```sh
-docker compose run --rm --no-deps --entrypoint sh accession -c 'cd /data && rm -rf .restore-kept-<id>'
+docker compose run --rm --no-deps --entrypoint sh slipcase -c 'cd /data && rm -rf .restore-kept-<id>'
 ```
 
 It never offers to put it back: it may be a newer version's catalog, which this version cannot
@@ -1429,7 +1429,7 @@ open.
 An image older than this change, continuing a takeover begun by a newer one, does not know about
 kept folders: it follows its own rules (it may clear away a set-aside folder this version would
 keep, and the next restore no longer knows what a kept folder was). The installer's helper runs
-the installed image, except `accession rollback`, which runs the previous one: so this matters
+the installed image, except `slipcase rollback`, which runs the previous one: so this matters
 when a takeover is continued after rolling back to an image from before this change, or when you
 run an older image yourself.
 
@@ -1439,7 +1439,7 @@ restore could not clear something away (it says so in its warnings). A completed
 leaves a `.restore-previous-*` of its own, so a restore that begins with one there and no
 unfinished restore recorded is a takeover: it keeps that folder, and the catalog in place, as
 `/data/.restore-kept-<id>/` and deletes neither. Then app start-up (a log
-warning) and `accession-admin doctor` (a `FAIL` line for a set-aside catalog, so the exit status
+warning) and `slipcase-admin doctor` (a `FAIL` line for a set-aside catalog, so the exit status
 is `1`) report each one, and print the exact commands for what it actually holds, one per line:
 
 - `/data/.restore-previous-<id>/` holds a catalog (or part of one) that a restore set aside. It
@@ -1454,8 +1454,8 @@ is `1`) report each one, and print the exact commands for what it actually holds
   ```sh
   PREV=".restore-previous-<id>"                      # the directory name doctor printed
   (
-    cd ~/accession || exit 1                         # the compose directory
-    docker compose run --rm --no-deps --entrypoint sh accession -c 'set -e; cd /data || exit 1; rm -rf "$1"' sh "$PREV"
+    cd ~/slipcase || exit 1                         # the compose directory
+    docker compose run --rm --no-deps --entrypoint sh slipcase -c 'set -e; cd /data || exit 1; rm -rf "$1"' sh "$PREV"
   )
   ```
 
@@ -1469,9 +1469,9 @@ is `1`) report each one, and print the exact commands for what it actually holds
   PREV=".restore-previous-<id>"                      # the directory name doctor printed
   (
     set -e
-    cd ~/accession || exit 1                         # the compose directory
-    docker compose stop accession
-    docker compose run --rm --no-deps --entrypoint sh accession -c '
+    cd ~/slipcase || exit 1                         # the compose directory
+    docker compose stop slipcase
+    docker compose run --rm --no-deps --entrypoint sh slipcase -c '
       set -e
       cd /data || exit 1
       mkdir -m 700 .restore-undone
@@ -1481,7 +1481,7 @@ is `1`) report each one, and print the exact commands for what it actually holds
       rmdir "$1"
     ' sh "$PREV"
     docker compose up -d
-    docker compose exec accession accession-admin doctor
+    docker compose exec slipcase slipcase-admin doctor
   )
   ```
 
@@ -1491,7 +1491,7 @@ is `1`) report each one, and print the exact commands for what it actually holds
     the restored `images` aside and move only the originals back; they never touch `db/`. Do not
     use the block above for this: it would move the original database out of the way and fail.
   - **Empty**: nothing is left to recover. `doctor` warns (not fails); remove it with
-    `docker compose run --rm --no-deps --entrypoint sh accession -c 'cd /data && rmdir "$1"' sh "$PREV"`.
+    `docker compose run --rm --no-deps --entrypoint sh slipcase -c 'cd /data && rmdir "$1"' sh "$PREV"`.
 
   `doctor`'s list is built from what the directory actually holds. (A rollback that failed,
   exit `77`, leaves the journal `started`: its way out applies, above, not these commands.)
@@ -1517,22 +1517,22 @@ is `1`) report each one, and print the exact commands for what it actually holds
   then put the new secret in the agent's configuration:
 
   ```sh
-  docker compose exec accession accession-admin tokens list
-  docker compose exec -T accession accession-admin tokens rotate malcador --json \
-    | jq -r .token | install -m 0600 /dev/stdin ~/.config/accession/token
-  docker compose exec accession accession-admin tokens revoke <name-you-no-longer-use>
+  docker compose exec slipcase slipcase-admin tokens list
+  docker compose exec -T slipcase slipcase-admin tokens rotate malcador --json \
+    | jq -r .token | install -m 0600 /dev/stdin ~/.config/slipcase/token
+  docker compose exec slipcase slipcase-admin tokens revoke <name-you-no-longer-use>
   ```
 
   The same works in Settings → Agents (or `POST /api/v1/agent-tokens/{id}/rotate`).
 - **Provider keys and the AI key** are environment settings, so they come from `.env`, not from
   the archive.
 
-The older `accession-admin restore-snapshot FILE` still restores a bare database snapshot
-(`accession-admin snapshot --out FILE`, or a pre-migration snapshot), without photos. **A snapshot
+The older `slipcase-admin restore-snapshot FILE` still restores a bare database snapshot
+(`slipcase-admin snapshot --out FILE`, or a pre-migration snapshot), without photos. **A snapshot
 is not an archive for tokens:** it keeps the agent token secrets, so it brings every token back
 as it was when the snapshot was taken. A token you revoked since then works again, and one you
 rotated since then is back to its old secret. `restore-snapshot` prints the snapshot's time and
-this reminder: revoke or rotate those tokens again (`accession-admin tokens list`). It exits `75`
+this reminder: revoke or rotate those tokens again (`slipcase-admin tokens list`). It exits `75`
 next to a running app (like `restore`), `76` when it is refused with nothing changed (an existing
 database without `--force`, a snapshot that fails its checks), and `0` when done. It reads the
 restore journal (while it says `started` it refuses, `76` `restore_unfinished`, before and again
@@ -1543,31 +1543,31 @@ a restore that the journal records.
 
 A backup you have never restored is a hope, not a backup. Restore an archive into a second,
 throwaway install now and then. The drill has its own data **and its own backups directory**: the
-live `~/accession/backups` is never mounted into it, so nothing the drill does can write to,
-or prune, the live archives. These steps assume the installer's layout (`~/accession`, owned by
+live `~/slipcase/backups` is never mounted into it, so nothing the drill does can write to,
+or prune, the live archives. These steps assume the installer's layout (`~/slipcase`, owned by
 you); on a hand-made install use your own directory.
 
 1. **Make the drill's directories and configuration, before any `run` or `up`.** Its `.env` is the
    live one without the public address (`BASE_URL`, `TRUSTED_PROXIES`), the listening port and TLS
    files (`PORT`, `TLS_*`), the AI settings (`AI_*`), every `BACKUP_*` line, and what the installer
-   wrote for the live install (`COMPOSE_PROJECT_NAME`, the `ACCESSION_*` bind address, ports and
+   wrote for the live install (`COMPOSE_PROJECT_NAME`, the `SLIPCASE_*` bind address, ports and
    Tailscale lines, `HTTPS_HOSTS`), with the background jobs, the schedule and MCP switched off,
    and `BACKUP_DIR` pointing at the drill's own `./backups` mount. The release rehearsal's drill
    ([guides/release-verification.md](guides/release-verification.md) 7.3) strips the same list.
    Its `compose.yaml` is the live one unchanged; the last lines of its `.env` give it its own
-   project name (so its own container, `accession-drill`) and its own loopback ports. `PUID` and
+   project name (so its own container, `slipcase-drill`) and its own loopback ports. `PUID` and
    `PGID` carry over, so the container runs as you. Do not copy `compose.override.yaml` (it may
    mount the live NAS share at `/backups`).
 
    ```sh
-   mkdir -p ~/accession-drill/backups && mkdir -m 0700 ~/accession-drill/data
-   cd ~/accession-drill
+   mkdir -p ~/slipcase-drill/backups && mkdir -m 0700 ~/slipcase-drill/data
+   cd ~/slipcase-drill
    install -m 0600 /dev/null .env
-   grep -vE '^(BASE_URL=|TRUSTED_PROXIES=|PORT=|TLS_|BACKUP_|AI_|MCP_ENABLED=|JOBS_ENABLED=|COMPOSE_PROJECT_NAME=|ACCESSION_|HTTPS_HOSTS=)' ~/accession/.env >> .env
+   grep -vE '^(BASE_URL=|TRUSTED_PROXIES=|PORT=|TLS_|BACKUP_|AI_|MCP_ENABLED=|JOBS_ENABLED=|COMPOSE_PROJECT_NAME=|SLIPCASE_|HTTPS_HOSTS=)' ~/slipcase/.env >> .env
    printf '%s\n' JOBS_ENABLED=false BACKUP_SCHEDULE=off BACKUP_DIR=/backups MCP_ENABLED=false >> .env
-   printf '%s\n' COMPOSE_PROJECT_NAME=accession-drill ACCESSION_BIND=127.0.0.1 ACCESSION_HTTP_PORT=8081 ACCESSION_HTTPS_PORT=8444 >> .env
-   cp ~/accession/compose.yaml compose.yaml
-   docker compose config | grep -E 'container_name|published|/backups'   # accession-drill, 8081, 8444, ./backups
+   printf '%s\n' COMPOSE_PROJECT_NAME=slipcase-drill SLIPCASE_BIND=127.0.0.1 SLIPCASE_HTTP_PORT=8081 SLIPCASE_HTTPS_PORT=8444 >> .env
+   cp ~/slipcase/compose.yaml compose.yaml
+   docker compose config | grep -E 'container_name|published|/backups'   # slipcase-drill, 8081, 8444, ./backups
    grep -E '^(JOBS_ENABLED|BACKUP_SCHEDULE|BACKUP_DIR|MCP_ENABLED)=' .env
    ```
 
@@ -1575,23 +1575,23 @@ you); on a hand-made install use your own directory.
    live archives stay out of the drill), then restore and start:
 
    ```sh
-   install -m 0600 ~/accession/backups/accession-backup-<time>-<id>.zip backups/
+   install -m 0600 ~/slipcase/backups/slipcase-backup-<time>-<id>.zip backups/
    SHA=<the SHA-256 recorded when the backup was made>
-   docker compose run --rm accession accession-admin restore /backups/accession-backup-<time>-<id>.zip --expect-sha256 "$SHA" --json
+   docker compose run --rm slipcase slipcase-admin restore /backups/slipcase-backup-<time>-<id>.zip --expect-sha256 "$SHA" --json
    docker compose up -d
-   curl -fs --retry 60 --retry-delay 1 --retry-all-errors http://127.0.0.1:8081/readyz || echo "not ready after a minute: see docker compose logs accession"
+   curl -fs --retry 60 --retry-delay 1 --retry-all-errors http://127.0.0.1:8081/readyz || echo "not ready after a minute: see docker compose logs slipcase"
    ```
 
    If you would rather not copy a large archive, mount the live directory **read-only** instead:
-   put `- ~/accession/backups:/live-backups:ro` under `volumes:` in the drill's `compose.yaml`
-   and restore `/live-backups/accession-backup-<time>-<id>.zip`. Never mount it read-write.
+   put `- ~/slipcase/backups:/live-backups:ro` under `volumes:` in the drill's `compose.yaml`
+   and restore `/live-backups/slipcase-backup-<time>-<id>.zip`. Never mount it read-write.
 
 Sign in on `http://127.0.0.1:8081` (an SSH tunnel works from a laptop), search for a title, and
 open a photo. Then remove the drill instance:
 
 ```sh
-cd ~/accession-drill && docker compose down
-rm -rf ~/accession-drill
+cd ~/slipcase-drill && docker compose down
+rm -rf ~/slipcase-drill
 ```
 
 **Why retention cannot reach across instances anyway.** Each installation has its own id in
@@ -1610,10 +1610,10 @@ files, one per table. It has no photos and no secrets (password hashes, token ha
 are excluded; users appear by name and role only).
 
 - **Settings → Backups → Download export** (admins), or `GET /api/v1/export?format=json|csv`.
-- **CLI:** `docker compose exec accession accession-admin export --format csv --out /backups/catalog.csv.zip`.
+- **CLI:** `docker compose exec slipcase slipcase-admin export --format csv --out /backups/catalog.csv.zip`.
 
 Every backup archive also contains both exports (`export/`), so an archive can be read without
-Accession. There is no import in this version (api-contract §15 B11).
+Slipcase. There is no import in this version (api-contract §15 B11).
 
 ### Disaster recovery runbook
 
@@ -1625,29 +1625,29 @@ habits that make it work are the schedule (section "Schedule and retention"), an
 |---|---|
 | A bad edit or a deleted record you want back | Restore the newest archive from before it into a **scratch instance** ("Test a restore on a scratch instance"), find the record there, re-enter it in the live instance. Do not restore over the live catalog for one record. The export (CSV or JSON, inside every archive) is the readable way to look. |
 | The container will not start after an upgrade | Section 5: a failed migration leaves the database untouched, so put the previous `compose.yaml` back. Otherwise restore the pre-upgrade archive with `--no-migrate`. |
-| The database is corrupt or `/data` is gone, host still fine | Install directory and `.env` are intact. `docker compose stop accession`, restore the newest archive into an empty `data/` (steps below), start, rotate agent tokens. |
-| The disk or the whole host is lost | Install the same release on a new host (the installer with `--version`, or section 2 by hand; bring your saved `.env` if you have it), copy the newest archive onto it, stop the app, `restore` (with `--force` if the new install has already started and made an empty catalog), start. Re-do HTTPS (section 3) and set the same base URL (`accession-admin set-base-url`). Rotate every agent token and put the new secrets in the agents' configuration. People sign in with their old passwords. |
+| The database is corrupt or `/data` is gone, host still fine | Install directory and `.env` are intact. `docker compose stop slipcase`, restore the newest archive into an empty `data/` (steps below), start, rotate agent tokens. |
+| The disk or the whole host is lost | Install the same release on a new host (the installer with `--version`, or section 2 by hand; bring your saved `.env` if you have it), copy the newest archive onto it, stop the app, `restore` (with `--force` if the new install has already started and made an empty catalog), start. Re-do HTTPS (section 3) and set the same base URL (`slipcase-admin set-base-url`). Rotate every agent token and put the new secrets in the agents' configuration. People sign in with their old passwords. |
 | You lost your only copy of `.env` | Everything in it is configuration, not data: run the installer again in the same directory (it writes a new `.env` and keeps `data/`), or recreate it from `.env.example`. Provider and AI keys are issued by those services, so re-enter them. |
-| An archive will not verify (`restore --verify-only` reports a checksum or manifest problem) | Do not restore it. Try the next older archive; keep your off-host copies for this reason. If the copy was damaged in transit, compare its SHA-256 with the one `accession-admin backup` printed (`--verify-only --expect-sha256 <hex>` does both checks). |
+| An archive will not verify (`restore --verify-only` reports a checksum or manifest problem) | Do not restore it. Try the next older archive; keep your off-host copies for this reason. If the copy was damaged in transit, compare its SHA-256 with the one `slipcase-admin backup` printed (`--verify-only --expect-sha256 <hex>` does both checks). |
 | `--expect-sha256` refuses an archive that otherwise verifies | The file is not the one you recorded: it was replaced or changed after the backup. | Do not restore it. Use an off-host copy whose hash matches, and find out who can write `/backups`. |
 
 Restore onto an empty directory:
 
 ```sh
-cd ~/accession
-docker compose stop accession
+cd ~/slipcase
+docker compose stop slipcase
 mkdir -m 0700 data                                            # empty, owned by you, the PUID in .env (move a bad data/ aside first)
-cp /path/to/accession-backup-<time>-<id>.zip backups/
+cp /path/to/slipcase-backup-<time>-<id>.zip backups/
 SHA=<the SHA-256 recorded when the backup was made>
-docker compose run --rm accession accession-admin restore /backups/accession-backup-<time>-<id>.zip --expect-sha256 "$SHA" --json
+docker compose run --rm slipcase slipcase-admin restore /backups/slipcase-backup-<time>-<id>.zip --expect-sha256 "$SHA" --json
 docker compose up -d
-curl -fs --retry 60 --retry-delay 1 --retry-all-errors http://127.0.0.1:8080/readyz || echo "not ready after a minute: see docker compose logs accession"
+curl -fs --retry 60 --retry-delay 1 --retry-all-errors http://127.0.0.1:8080/readyz || echo "not ready after a minute: see docker compose logs slipcase"
 ```
 
 Afterwards check the restore report (`integrity_check: ok`, `counts_match_manifest: true`,
 `image_problems: []`), open a photo, and rotate the tokens it lists in `agent_tokens_to_rotate`.
 
-**Locked out.** `accession-admin reset-password <username>` sets a new password for any user
+**Locked out.** `slipcase-admin reset-password <username>` sets a new password for any user
 from the host, so a sole administrator who lost theirs recovers without a restore (section 8,
 "Lost the admin password"). Keeping **two** administrator accounts and a password manager is
 still the better habit.
@@ -1655,7 +1655,7 @@ still the better habit.
 ### Never
 
 Never `cp` a live SQLite file (it ignores the `-wal` sidecar), and never delete the Docker volume
-or `~/accession/data` without a verified, off-host archive.
+or `~/slipcase/data` without a verified, off-host archive.
 
 ## 7. Configuration reference
 
@@ -1666,7 +1666,7 @@ unset. See `.env.example` for comments.
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `BASE_URL` | unset (wizard asks) | Public URL for links and agent snippets. With an `https` base URL on the default port, a plain-HTTP request to the same host name on port 80 counts as HTTPS (that is how an HTTPS proxy not in `TRUSTED_PROXIES` is recognised; the two look identical to the app), so http sign-in there fails closed. Do not publish Accession's HTTP port as 80 next to an `https://host` base URL without listing the proxy in `TRUSTED_PROXIES` |
+| `BASE_URL` | unset (wizard asks) | Public URL for links and agent snippets. With an `https` base URL on the default port, a plain-HTTP request to the same host name on port 80 counts as HTTPS (that is how an HTTPS proxy not in `TRUSTED_PROXIES` is recognised; the two look identical to the app), so http sign-in there fails closed. Do not publish Slipcase's HTTP port as 80 next to an `https://host` base URL without listing the proxy in `TRUSTED_PROXIES` |
 | `PORT` | `8080` | Listen port inside the container |
 | `TZ` | `UTC` | Household timezone |
 | `DATA_DIR` / `BACKUP_DIR` | `/data` / `/backups` | In-container paths |
@@ -1676,7 +1676,7 @@ unset. See `.env.example` for comments.
 | `HTTPS_HOSTS` | unset | Comma list of extra DNS names and IP addresses for the certificate (e.g. `nas.lan,192.168.1.20`); no ports, schemes or wildcards. Every valid entry is also an allowed address (like `ALLOWED_HOSTS`). An entry that is not a valid name or address is left out of the certificate with a warning in the log and in `doctor` (never stops start-up). Empty means none. Adding a name makes a new certificate at the next start |
 | `PUBLISHED_HTTPS_PORT` | unset (`HTTPS_PORT`) | The host port mapped to `HTTPS_PORT`, used to build the secure address the app offers |
 | `TRUSTED_PROXIES` | unset | Proxy IPs/CIDRs whose forwarded headers are trusted |
-| `ALLOWED_HOSTS` | unset | Extra host names, merged with Settings → Other addresses and `accession-admin hosts` (private IP addresses, localhost, the base URL host and `HTTPS_HOSTS` names never need listing). Once the first account exists, any other name gets "Accession does not answer to this address" |
+| `ALLOWED_HOSTS` | unset | Extra host names, merged with Settings → Other addresses and `slipcase-admin hosts` (private IP addresses, localhost, the base URL host and `HTTPS_HOSTS` names never need listing). Once the first account exists, any other name gets "Slipcase does not answer to this address" |
 | `MCP_ENABLED` | `false` | Agent MCP endpoint |
 | `AI_ENABLED` | `false` | Optional AI-assisted intake (§2c). Environment only, shown read-only in Settings |
 | `AI_ENDPOINT` | unset | OpenAI-compatible base URL ending before `/chat/completions`, e.g. `https://api.example.com/v1` or `http://192.168.1.20:11434/v1` |
@@ -1695,7 +1695,7 @@ unset. See `.env.example` for comments.
 | `REQUEST_THREADS` | `16` | Threads that run requests at once, 4–200 (`docs/concurrency.md`) |
 | `OPENLIBRARY_CONTACT` | unset | Contact in the Open Library User-Agent |
 | `BACKUP_SCHEDULE` | `daily` | Full backup archives: `off`, `hourly`, `daily` or `weekly` (section 6). Environment only, shown read-only in Settings |
-| `BACKUP_RETENTION` | `7` | Archives kept, 1–1000; retention deletes only Accession's own archives (section 6) |
+| `BACKUP_RETENTION` | `7` | Archives kept, 1–1000; retention deletes only Slipcase's own archives (section 6) |
 | `LOG_LEVEL` | `info` | Log verbosity |
 | `AUTO_MIGRATE` | `true` | Migrate (after a snapshot) at start |
 
@@ -1712,44 +1712,44 @@ section 6 "Schedule and retention").
 
 ## 8. Troubleshooting
 
-Run `~/accession/accession doctor` first (or, in the install directory,
-`docker compose exec accession accession-admin doctor`). It checks data-directory permissions,
+Run `~/slipcase/slipcase doctor` first (or, in the install directory,
+`docker compose exec slipcase slipcase-admin doctor`). It checks data-directory permissions,
 network/FUSE filesystems, backups sharing the data disk, the certificate, and a missing base URL.
 
 | Symptom | Cause and fix |
 |---|---|
 | Container exits and restarts; log says the data directory is not writable (path, UID:GID, `chown` command) | Host dir not owned by the `user:` UID. Run the `chown` the log prints (`sudo chown -R UID:GID data backups`); check `ls -ln`. `docker compose ps` shows it as restarting/starting (never healthy), so read the log. If storage breaks while running, `/readyz` returns 503 with a storage error code. |
-| Container exits (status `75`) and restarts every few seconds; it says "another Accession server or a restore is using the catalog in /data" | Two copies of Accession were pointed at the same catalog, or a restore or `migrate` is still running. See "One server per catalog" below. |
-| Container exits (status `77`) and restarts every few seconds; it says "a restore into /data did not finish" | A restore was interrupted after it began replacing the catalog. Stop the app, then run the same restore again or restore another backup (section 6, "If a restore is interrupted"; the helper: `accession status` prints the ways out, `accession rollback --finish`, `--undo` or `accession restore NAME`). `accession-admin restore --status` shows what was being restored. Do not delete `/data/.restore-previous-<id>/` by hand. |
-| Container exits (status `77`); it says "cannot read the restore journal …" | The journal cannot be read: usually a permission problem (`unreadable_kind: permission` in `accession-admin restore --status --json`), not a restore cut off. Do what the line says: the `chown` it prints, or, for a damaged journal with no `.restore-previous-*` folder, the command that removes it (section 6, "A journal that cannot be read"). |
+| Container exits (status `75`) and restarts every few seconds; it says "another Slipcase server or a restore is using the catalog in /data" | Two copies of Slipcase were pointed at the same catalog, or a restore or `migrate` is still running. See "One server per catalog" below. |
+| Container exits (status `77`) and restarts every few seconds; it says "a restore into /data did not finish" | A restore was interrupted after it began replacing the catalog. Stop the app, then run the same restore again or restore another backup (section 6, "If a restore is interrupted"; the helper: `slipcase status` prints the ways out, `slipcase rollback --finish`, `--undo` or `slipcase restore NAME`). `slipcase-admin restore --status` shows what was being restored. Do not delete `/data/.restore-previous-<id>/` by hand. |
+| Container exits (status `77`); it says "cannot read the restore journal …" | The journal cannot be read: usually a permission problem (`unreadable_kind: permission` in `slipcase-admin restore --status --json`), not a restore cut off. Do what the line says: the `chown` it prints, or, for a damaged journal with no `.restore-previous-*` folder, the command that removes it (section 6, "A journal that cannot be read"). |
 | `read-only file system` errors | Something writes outside `/data`, `/backups`, `/tmp`. Report it; do not drop `read_only`. |
-| Lost the setup link, or no setup code in the log | `~/accession/accession setup-link` prints the link and QR code again while setup is pending. By hand: the log rotated, so `docker compose restart accession` prints a new code while no user exists. If setup is already done, sign in instead. |
-| `400 HOST_NOT_ALLOWED`, or a page saying Accession does not answer to this address | The name in the address bar is not the base URL host, not a private IP address and not in the allowlist. Open Accession at its usual address (or by its LAN IP) and add the name under Settings → Other addresses, with `docker compose exec accession accession-admin hosts add NAME`, or in `ALLOWED_HOSTS`; make the proxy preserve `Host`. `doctor` warns about a certificate name the app would refuse. Recover with `accession-admin set-base-url URL`. |
+| Lost the setup link, or no setup code in the log | `~/slipcase/slipcase setup-link` prints the link and QR code again while setup is pending. By hand: the log rotated, so `docker compose restart slipcase` prints a new code while no user exists. If setup is already done, sign in instead. |
+| `400 HOST_NOT_ALLOWED`, or a page saying Slipcase does not answer to this address | The name in the address bar is not the base URL host, not a private IP address and not in the allowlist. Open Slipcase at its usual address (or by its LAN IP) and add the name under Settings → Other addresses, with `docker compose exec slipcase slipcase-admin hosts add NAME`, or in `ALLOWED_HOSTS`; make the proxy preserve `Host`. `doctor` warns about a certificate name the app would refuse. Recover with `slipcase-admin set-base-url URL`. |
 | `403 CSRF_FAILED` on login or setup | The browser's `Origin` does not match the address the app sees: a proxy rewriting `Host` (or adding its own port), or plain `http://` on the base URL's `https` name. |
 | Wrong client IP, or session cookie lacks `Secure` behind a proxy | `TRUSTED_PROXIES` is not set (optional for a host proxy or Tailscale: §3 Profile 2 has the trade-off) or wrong; use the address the app sees (the bridge gateway for host proxies). |
 | `other containers already use this name, this directory or its catalog`, or `Conflict. The container name … is already in use` | A second install on this computer with the same name. Nothing was changed. See "Two installs on one computer" below. |
 | Camera button missing or "permission denied" on phone | Not a secure context. Use HTTPS (section 4): with Profile 0, tap **Switch to the secure address** on the Scan screen; or use photo capture. |
-| Phone says "This Connection Is Not Private" / "Your connection is not private" on the `https://…:8443` address | Expected the first time (Profile 0): the certificate was made by your own Accession server. Compare the fingerprint with the log or `doctor`, then Safari **Show Details** → **visit this website**, Chrome **Advanced** → **Proceed**. |
+| Phone says "This Connection Is Not Private" / "Your connection is not private" on the `https://…:8443` address | Expected the first time (Profile 0): the certificate was made by your own Slipcase server. Compare the fingerprint with the log or `doctor`, then Safari **Show Details** → **visit this website**, Chrome **Advanced** → **Proceed**. |
 | The warning comes back on a phone that had accepted it | The certificate was replaced: it was near expiry, `HTTPS_HOSTS` gained a name, or `/data` was replaced. `doctor` shows the current one; accept it once more. |
 | No "Switch to the secure address" button, or the secure address does not load | The log has `automatic HTTPS is off: …` (port 8443 in use, or `/data/tls` not writable), host port 8443 is not published in `compose.yaml`, `AUTO_HTTPS=false`, or `TLS_CERT_FILE` is set. Publish the port (and set `PUBLISHED_HTTPS_PORT` if the host port differs), fix the cause in the warning, restart. |
 | Safari: no "visit this website" link, only "Go Back" | Not expected for this certificate; note the iOS version and the exact text and report it (`docs/verification-pending.md` V-19). Meanwhile use photo capture or a Profile 1-3 certificate. |
-| `/readyz` 503 after upgrade | `AUTO_MIGRATE=false` and migrations pending: stop the app, `docker compose run --rm accession accession-admin migrate`, start it (§5 step 5). |
+| `/readyz` 503 after upgrade | `AUTO_MIGRATE=false` and migrations pending: stop the app, `docker compose run --rm slipcase slipcase-admin migrate`, start it (§5 step 5). |
 | Pull fails with `unauthorized` / `denied` / `manifest unknown` | The image tag does not exist: check the `image:` line in `compose.yaml` against the release you downloaded it from (`grep image: compose.yaml`), and that you did not edit it. The package is public and needs no login. |
-| Unhealthy but serving | Wrong `PORT` or TLS settings versus the healthcheck; `docker compose exec accession python -m accession.healthcheck`. |
-| Writes by the server invisible to `accession-admin` (or the reverse), or odd SQLite locking, on macOS/Windows | Docker Desktop bind mount. Use a named volume for `/data` (section 2, step 1a). |
+| Unhealthy but serving | Wrong `PORT` or TLS settings versus the healthcheck; `docker compose exec slipcase python -m slipcase.healthcheck`. |
+| Writes by the server invisible to `slipcase-admin` (or the reverse), or odd SQLite locking, on macOS/Windows | Docker Desktop bind mount. Use a named volume for `/data` (section 2, step 1a). |
 | Slow or corrupt DB on a NAS path | `data/` must be on local disk. Move it; restore from a snapshot if needed. |
 
 ### One server per catalog
 
-Only one Accession server may use a catalog at a time, and never while a restore (or
-`accession-admin migrate`) is running on it; two at once could damage it, for example when a
+Only one Slipcase server may use a catalog at a time, and never while a restore (or
+`slipcase-admin migrate`) is running on it; two at once could damage it, for example when a
 newer version updates the database under an older one. The app makes sure of this itself, with a
 lock file (`/data/locks/catalog.lock`) that the computer releases on its own when the process
 stops, so there is nothing to clean up by hand. If a second server is started on the same
-catalog, it does not start: it prints ``Accession did not start: another Accession server or a
+catalog, it does not start: it prints ``Slipcase did not start: another Slipcase server or a
 restore is using the catalog in /data. Stop the other one first (find it with `docker ps`), then
 try again.`` and waits 5 seconds, then exits with status `75` (a container with `restart:
-unless-stopped` keeps retrying, slowly, until the other one is gone). `accession-admin restore`,
+unless-stopped` keeps retrying, slowly, until the other one is gone). `slipcase-admin restore`,
 `restore-snapshot` and `migrate` refuse the same way, with `error:` and the same sentence, and
 exit `75` at once. To fix it, run `docker ps` and stop the other container that uses this
 catalog (often a leftover from an earlier install, update or hand-written compose file), or wait
@@ -1765,34 +1765,34 @@ install's container, so two installs with one name would take over each other's 
 installer and the helper check this and stop with a plain error naming the other install's
 directory, before anything changes.
 
-- **To update the existing one**, run the installer with its directory (`--dir /srv/accession`) or
+- **To update the existing one**, run the installer with its directory (`--dir /srv/slipcase`) or
   use the helper in that directory.
 - **To install a second one**, give it its own directory, name and ports:
-  `sh install.sh --dir ~/accession-lab --name accession-lab --port 18100 --https-port 18101`.
-  Without `--name` the name is the directory's (`accession-lab` here). A name already taken by
+  `sh install.sh --dir ~/slipcase-lab --name slipcase-lab --port 18100 --https-port 18101`.
+  Without `--name` the name is the directory's (`slipcase-lab` here). A name already taken by
   another install stops the installer, which names what holds it and offers a free `<name>-2` …
   `<name>-9` (and another directory) as complete commands; it never picks one by itself. Its
-  helper is `~/accession-lab/accession`; with Tailscale, `https` gives it its own tailnet
+  helper is `~/slipcase-lab/slipcase`; with Tailscale, `https` gives it its own tailnet
   port and registers the name with that install's app only.
-- **To replace the old one**, update it in place instead (`~/old/accession update`, or the
+- **To replace the old one**, update it in place instead (`~/old/slipcase update`, or the
   installer with `--dir` pointing at it), or move its directory where you want it (below). Do not `docker compose down` it to free the name and install anew: on
-  Docker Desktop the catalog stays in the volume `<name>_accession-data`, and a new install of that
+  Docker Desktop the catalog stays in the volume `<name>_slipcase-data`, and a new install of that
   name stops and asks whether to use it (`--use-existing-data`) or take another name.
 - **A container left by a deleted install** (its directory is gone) stops a new install of that
   name like any other container that holds it: the installer names it and prints the `docker rm`
   line, and you decide.
-- **A moved install** (`mv ~/accession /srv/accession`): its record names the directory it was
+- **A moved install** (`mv ~/slipcase /srv/slipcase`): its record names the directory it was
   made in. While its container (made from the old place) is there, every command that changes it
-  stops, says so, and prints both ways: `docker rm -f <name> && /srv/accession/accession start`
+  stops, says so, and prints both ways: `docker rm -f <name> && /srv/slipcase/slipcase start`
   (the catalog is in `data/` or its volume, not in the container) to carry on from the new place,
-  or `mv /srv/accession ~/accession` to move it back. Once Docker says that container is gone,
+  or `mv /srv/slipcase ~/slipcase` to move it back. Once Docker says that container is gone,
   the next such command records the new place. A **copy** of an install (the original still
   there) is refused: two installs never share a name or a catalog; make a fresh install with
   `--dir` and `--name` and restore a backup into it.
 - **Docker changed under the install** (Docker reinstalled or reset, another `docker context`,
   `DOCKER_HOST`): the record names the Docker engine it was made with, and every command that
-  changes the install stops on another one and says why. When the new engine is where Accession
-  runs from now on, `accession accept-engine` (you type `accept`) records it.
+  changes the install stops on another one and says why. When the new engine is where Slipcase
+  runs from now on, `slipcase accept-engine` (you type `accept`) records it.
 
 An agent account (`agent add --user ACCOUNT`) keeps one token: giving it a second install's token
 needs `--replace`, and the first install's agent should then be removed.
@@ -1803,9 +1803,9 @@ You do not need a restore. On the host, as the operator (anyone who can run `doc
 owns the data, so this needs no old password):
 
 ```sh
-cd ~/accession                                                     # the install directory
+cd ~/slipcase                                                     # the install directory
 install -m 0600 /dev/null ~/newpw && ${EDITOR:-nano} ~/newpw      # one line: the new password, 12+ characters
-docker compose exec -T accession accession-admin reset-password <username> --password-stdin < ~/newpw
+docker compose exec -T slipcase slipcase-admin reset-password <username> --password-stdin < ~/newpw
 shred -u ~/newpw 2>/dev/null || rm -f ~/newpw                     # do not leave it lying around
 ```
 
@@ -1813,10 +1813,10 @@ The container's filesystem is read-only, so the password goes in on standard inp
 terminal) rather than as a copied file. Only the first line is read; its trailing newline is
 dropped. `--password-stdin` and `--password-file` cannot be combined.
 
-Or interactively (twice, no echo): `docker compose exec -it accession accession-admin reset-password <username>`.
+Or interactively (twice, no echo): `docker compose exec -it slipcase slipcase-admin reset-password <username>`.
 The user's sessions are all revoked, so they sign in again with the new password; the reset is in
 the audit log as `user.password_reset` (never the password). It works for any role. If sign-in
-still says `429 RATE_LIMITED`, wait out `retry_after_seconds` or `docker compose restart accession`
+still says `429 RATE_LIMITED`, wait out `retry_after_seconds` or `docker compose restart slipcase`
 (the throttle is in memory).
 
 ### Common errors
@@ -1832,9 +1832,9 @@ Every API error has the same shape: `error.code`, a human `message`, a `hint`, `
 | `401 UNAUTHENTICATED`, `invalid_credentials` | Wrong username or password. Repeated failures are throttled (`429 RATE_LIMITED`). | Retry after the `retry_after_seconds`. Forgotten password: "Lost the admin password" below. |
 | `401 UNAUTHENTICATED`, `session_expired` | The browser session ended. | Sign in again. Also happens after every restore. |
 | Asked to sign in after switching to the secure address | Not expected when you were signed in on the `http://` address of the same host name or IP (the session carries over). It happens when the two addresses use different names (cookies are per host name), or after signing out. | Sign in once on the secure address. |
-| `401 UNAUTHENTICATED`, `invalid_setup_code` | A wrong or stale setup code. | `~/accession/accession setup-link` gives the current link; by hand, `docker compose logs accession \| grep "ACCESSION SETUP CODE"` (a restart makes a fresh one). |
+| `401 UNAUTHENTICATED`, `invalid_setup_code` | A wrong or stale setup code. | `~/slipcase/slipcase setup-link` gives the current link; by hand, `docker compose logs slipcase \| grep "SLIPCASE SETUP CODE"` (a restart makes a fresh one). |
 | `409 SETUP_ALREADY_COMPLETE` | The instance already has an admin. | Sign in instead. |
-| `400 HOST_NOT_ALLOWED` | The name you used is not one Accession answers to. Private IP addresses (LAN, Tailscale) always work. | Use the usual address or the LAN IP, then add the name under Settings → Other addresses (or `accession-admin hosts add`, or `ALLOWED_HOSTS`); make the proxy keep the `Host` header. Recover with `accession-admin set-base-url`. |
+| `400 HOST_NOT_ALLOWED` | The name you used is not one Slipcase answers to. Private IP addresses (LAN, Tailscale) always work. | Use the usual address or the LAN IP, then add the name under Settings → Other addresses (or `slipcase-admin hosts add`, or `ALLOWED_HOSTS`); make the proxy keep the `Host` header. Recover with `slipcase-admin set-base-url`. |
 | `403 CSRF_FAILED` | The browser's origin does not match the address the request went to (a proxy rewriting `Host` or its port, or a page on another site). | Make the proxy keep the `Host` header; on the base URL's own name use `https://`, as plain `http://` there is refused. Reload and retry. |
 | `404 MCP_DISABLED` | Agent access is off. | Settings → "Let agents connect over MCP", or `MCP_ENABLED=true`. |
 
@@ -1879,21 +1879,21 @@ Every API error has the same shape: `error.code`, a human `message`, a `hint`, `
 
 | You see | It means | What to do |
 |---|---|---|
-| `503 SCHEMA_NOT_READY` / `/readyz` 503 | Migrations are pending (`AUTO_MIGRATE=false`) or the last one failed (the database is untouched). | Stop the app, run `accession-admin migrate` in a one-off container, start it (§5 step 5); or §5 for a failed migration. |
-| `503 STORAGE_UNAVAILABLE`, `reason: disk_full` | The data volume is full; nothing was stored. | Free space (`df -h ~/accession`), then retry; a retry with the same `Idempotency-Key` never duplicates. |
+| `503 SCHEMA_NOT_READY` / `/readyz` 503 | Migrations are pending (`AUTO_MIGRATE=false`) or the last one failed (the database is untouched). | Stop the app, run `slipcase-admin migrate` in a one-off container, start it (§5 step 5); or §5 for a failed migration. |
+| `503 STORAGE_UNAVAILABLE`, `reason: disk_full` | The data volume is full; nothing was stored. | Free space (`df -h ~/slipcase`), then retry; a retry with the same `Idempotency-Key` never duplicates. |
 | `503 STORAGE_UNAVAILABLE` with a path | `/data` is not writable by the container user. | The `chown` command in the log (§8 table above). |
-| `503 STORAGE_UNAVAILABLE`, `reason: database_busy` | Another process (usually a long `accession-admin` command) held the database write lock for more than 5 s. Nothing was stored. | The web app retries the change once after `Retry-After: 1`; otherwise retry yourself. A retry with the same `Idempotency-Key` never duplicates. If it repeats, find the other process (`docker compose exec accession ps`) and let it finish. |
-| `503 MAINTENANCE_IN_PROGRESS` | A backup snapshot is holding writes for a moment (usually under a second). Nothing was stored. | The web app retries the change once after `Retry-After` and shows this message only if that fails too. `accessionctl` does not retry: it shows the message. Retry in a few seconds; the same `Idempotency-Key` never duplicates. |
-| `500 INTERNAL_ERROR` | Unexpected; the change was rolled back. | Retry once; if it repeats, send the `request_id` and `docker compose logs accession` around that time. |
+| `503 STORAGE_UNAVAILABLE`, `reason: database_busy` | Another process (usually a long `slipcase-admin` command) held the database write lock for more than 5 s. Nothing was stored. | The web app retries the change once after `Retry-After: 1`; otherwise retry yourself. A retry with the same `Idempotency-Key` never duplicates. If it repeats, find the other process (`docker compose exec slipcase ps`) and let it finish. |
+| `503 MAINTENANCE_IN_PROGRESS` | A backup snapshot is holding writes for a moment (usually under a second). Nothing was stored. | The web app retries the change once after `Retry-After` and shows this message only if that fails too. `slipcasectl` does not retry: it shows the message. Retry in a few seconds; the same `Idempotency-Key` never duplicates. |
+| `500 INTERNAL_ERROR` | Unexpected; the change was rolled back. | Retry once; if it repeats, send the `request_id` and `docker compose logs slipcase` around that time. |
 | Settings → Backups warns `BACKUP_SHARES_DATA_DISK` | `/backups` is on the same disk as `/data`. | Mount a different disk or NAS at `/backups`, or copy archives off the host (§6). |
-| Settings → Backups warns `BACKUP_PRUNE_FAILED` | Read the reason Settings shows under it. **"retention pruning failed"**: deleting old archives failed (often permissions on a NAS share). **"retention pruning skipped" naming `instance-id`**: `/data/instance-id` is corrupt or unreadable; the backup itself is fine. | For the first: let the container user delete files in `/backups`; the next backup prunes again. For the second: pruning **never runs until it is fixed** (archives pile up, nothing is deleted); `accession-admin doctor` names the file; stop the app and repair its owner and mode (container user, `0600`) or delete it (§6, including when deleting it is unsafe). Nothing is lost either way. |
-| Settings → Backups warns `BACKUP_IMAGE_PROBLEMS` | The last backup found a photo record whose file is missing or damaged. | Treat the archive as incomplete for those photos: `accession-admin doctor`, re-upload the photo, take a new backup. |
+| Settings → Backups warns `BACKUP_PRUNE_FAILED` | Read the reason Settings shows under it. **"retention pruning failed"**: deleting old archives failed (often permissions on a NAS share). **"retention pruning skipped" naming `instance-id`**: `/data/instance-id` is corrupt or unreadable; the backup itself is fine. | For the first: let the container user delete files in `/backups`; the next backup prunes again. For the second: pruning **never runs until it is fixed** (archives pile up, nothing is deleted); `slipcase-admin doctor` names the file; stop the app and repair its owner and mode (container user, `0600`) or delete it (§6, including when deleting it is unsafe). Nothing is lost either way. |
+| Settings → Backups warns `BACKUP_IMAGE_PROBLEMS` | The last backup found a photo record whose file is missing or damaged. | Treat the archive as incomplete for those photos: `slipcase-admin doctor`, re-upload the photo, take a new backup. |
 | A backup fails with `disk_full` | The backup destination is full. | Free space or lower `BACKUP_RETENTION`; no partial archive is left. |
-| `restore` exits `75`: "another Accession server or a restore is using the catalog" | The app (or another restore) is running on the catalog. | `docker compose stop accession`, then run the restore again; section 8, "One server per catalog". |
+| `restore` exits `75`: "another Slipcase server or a restore is using the catalog" | The app (or another restore) is running on the catalog. | `docker compose stop slipcase`, then run the restore again; section 8, "One server per catalog". |
 
 ## 9. Reference deployment (garage-agent)
 
-The maintainer's host, `garage-agent`, runs Accession next to a local Hermes agent called
+The maintainer's host, `garage-agent`, runs Slipcase next to a local Hermes agent called
 "Malcador". Its install is [guides/garage-agent-hermes.md](guides/garage-agent-hermes.md): the
 ordinary installer run (published image, pinned tag, no source build) plus the host-specific
 layers: a port other than 8080, Tailscale for phones, the agent's own Unix account and scoped
@@ -1904,7 +1904,7 @@ in [verification-pending.md](verification-pending.md). Nothing in this document 
 
 ## 10. Privacy and security
 
-Accession is for a household on a private network. This is what that means in practice; the
+Slipcase is for a household on a private network. This is what that means in practice; the
 reasoning and the threat model are in [security.md](security.md).
 
 **What leaves your network.** Nothing by default: no telemetry, no update check, no analytics, no
@@ -1935,13 +1935,13 @@ history) and anything uncertain goes through human review.
 
 **What you must do.**
 
-- Do not expose Accession to the internet. By default it answers on your home network (the
+- Do not expose Slipcase to the internet. By default it answers on your home network (the
   plain and built-in HTTPS ports on every interface of the host); keep that network trusted, or
-  answer on the host only (`--local-only`, `ACCESSION_BIND=127.0.0.1`) behind a proxy or
+  answer on the host only (`--local-only`, `SLIPCASE_BIND=127.0.0.1`) behind a proxy or
   Tailscale (tailnet only, not Funnel). Never forward the port from your router.
 - Use HTTPS for phones and for any agent on another machine (§3, §4).
 - Run agents under their own unprivileged account: not in the `docker` group, no read access to
-  `/data`, no `accession-admin`. Anyone who can use the Docker socket or read the data directory
+  `/data`, no `slipcase-admin`. Anyone who can use the Docker socket or read the data directory
   bypasses every safeguard the application has.
 - Treat backup archives like the data directory: they contain password hashes and personal history.
   Encrypt off-host copies (§6).

@@ -1,7 +1,7 @@
 """Request body limits (R1-07, api-contract §1 "Body limits", §3 ``413``).
 
 Every request body is capped at 1 MiB whatever its ``Content-Type``; only a route registered
-with :func:`accession.api.middleware.register_upload_route` (M4 image upload) gets more. The raw
+with :func:`slipcase.api.middleware.register_upload_route` (M4 image upload) gets more. The raw
 ASGI tests count how much of the body the app actually pulled: a body over the limit must be
 refused without reading (declared length) or after at most one chunk past the limit (chunked).
 """
@@ -19,8 +19,8 @@ import uvicorn
 from fastapi import FastAPI, Request
 from fastapi.testclient import TestClient
 
-from accession.api.middleware import JSON_BODY_LIMIT, BodyLimits, register_upload_route
-from accession.errors import ErrorCode
+from slipcase.api.middleware import JSON_BODY_LIMIT, BodyLimits, register_upload_route
+from slipcase.errors import ErrorCode
 
 CHUNK = 64 * 1024
 LOGIN = "/api/v1/auth/login"

@@ -14,26 +14,26 @@ from datetime import timedelta
 from pathlib import Path
 from typing import Any
 
-from accession.domain.clock import new_id
-from accession.errors import ErrorCode
-from accession.main import create_app
-from accession.providers.base import SUGGESTIBLE_FIELDS
-from accession.schemas.images import (
+from slipcase.domain.clock import new_id
+from slipcase.errors import ErrorCode
+from slipcase.main import create_app
+from slipcase.providers.base import SUGGESTIBLE_FIELDS
+from slipcase.schemas.images import (
     IMAGE_MAX_BYTES,
     IMAGE_MAX_PER_OWNER,
     VARIANT_SIZES,
     ImageUploadFields,
 )
-from accession.schemas.metadata import CandidateAcceptRequest
-from accession.schemas.registry import M4_IMAGE_ROUTES, M4_ROUTES, SERVED_ROUTES, route
-from accession.services.catalog.candidates import CANDIDATE_TTL, COMMIT_ONLY_FIELDS
-from accession.services.catalog.provenance import (
+from slipcase.schemas.metadata import CandidateAcceptRequest
+from slipcase.schemas.registry import M4_IMAGE_ROUTES, M4_ROUTES, SERVED_ROUTES, route
+from slipcase.services.catalog.candidates import CANDIDATE_TTL, COMMIT_ONLY_FIELDS
+from slipcase.services.catalog.provenance import (
     RELEASE_TRACKED,
     WORK_TRACKED,
     manual_entries,
     provider_entry,
 )
-from accession.services.metadata import SEARCH_TIMEOUT
+from slipcase.services.metadata import SEARCH_TIMEOUT
 from tests.contract.test_m2_contract import _examples_of, _route_table, _text
 from tests.factory import agent_actor, make_settings, user_actor
 

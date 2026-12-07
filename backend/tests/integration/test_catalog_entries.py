@@ -7,10 +7,10 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
-from accession.db.session import Database
-from accession.errors import AppError, ErrorCode
-from accession.services.app_settings import store_setting
-from accession.services.catalog import commands
+from slipcase.db.session import Database
+from slipcase.errors import AppError, ErrorCode
+from slipcase.services.app_settings import store_setting
+from slipcase.services.catalog import commands
 from tests.catalog_support import (
     ENTRIES,
     audit_rows,

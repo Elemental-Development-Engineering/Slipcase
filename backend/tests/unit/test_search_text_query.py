@@ -1,4 +1,4 @@
-"""``accession.services.search.text_query``: safe FTS5 queries from user text (§8.9, §8.23)."""
+"""``slipcase.services.search.text_query``: safe FTS5 queries from user text (§8.9, §8.23)."""
 
 from __future__ import annotations
 
@@ -6,7 +6,7 @@ import sqlite3
 
 import pytest
 
-from accession.services.search import MAX_QUERY_TOKENS, TextQuery, text_query
+from slipcase.services.search import MAX_QUERY_TOKENS, TextQuery, text_query
 
 
 def test_words_are_quoted_prefix_tokens_and_all_must_match() -> None:

@@ -1,4 +1,4 @@
-"""``python -m accession.healthcheck`` against a real server, and the OpenAPI snapshot tool."""
+"""``python -m slipcase.healthcheck`` against a real server, and the OpenAPI snapshot tool."""
 
 from __future__ import annotations
 
@@ -11,10 +11,10 @@ from pathlib import Path
 import pytest
 import uvicorn
 
-from accession import healthcheck, openapi_snapshot
-from accession.config import Settings
-from accession.db.session import Database
-from accession.main import create_app
+from slipcase import healthcheck, openapi_snapshot
+from slipcase.config import Settings
+from slipcase.db.session import Database
+from slipcase.main import create_app
 
 
 def _free_port() -> int:
@@ -76,7 +76,7 @@ def test_openapi_snapshot_is_deterministic_and_checkable(tmp_path: Path) -> None
 
 def test_committed_openapi_snapshot_is_current() -> None:
     assert openapi_snapshot.DEFAULT_PATH.is_file(), (
-        "run `uv run python -m accession.openapi_snapshot`"
+        "run `uv run python -m slipcase.openapi_snapshot`"
     )
     current = openapi_snapshot.DEFAULT_PATH.read_text()
     assert current == openapi_snapshot.render(openapi_snapshot.build_spec())

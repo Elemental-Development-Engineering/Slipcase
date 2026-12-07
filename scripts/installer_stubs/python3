@@ -1,6 +1,6 @@
 #!/bin/sh
 # Stub `python3` for scripts/test_install_sh.py: it is Python 3.12 when $STUB_STATE/python312
-# exists; `-m venv DIR` makes a venv whose python's `-m pip install` puts the accessionctl stub
+# exists; `-m venv DIR` makes a venv whose python's `-m pip install` puts the slipcasectl stub
 # next to it.
 printf 'python3 %s\n' "$*" >>"$STUB_STATE/calls"
 case "$1" in
@@ -11,7 +11,7 @@ case "$1" in
         cat >"$3/bin/python" <<'EOF'
 #!/bin/sh
 printf 'venv-python %s\n' "$*" >>"$STUB_STATE/calls"
-cp "$STUB_BIN/_accessionctl" "$(dirname "$0")/accessionctl"
+cp "$STUB_BIN/_slipcasectl" "$(dirname "$0")/slipcasectl"
 EOF
         chmod 755 "$3/bin/python" ;;
     *) exit 1 ;;

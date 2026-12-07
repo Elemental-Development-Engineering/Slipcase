@@ -1,5 +1,5 @@
 #!/bin/sh
-# Collect production-dependency license reports for backend/, clients/accessionctl and frontend/
+# Collect production-dependency license reports for backend/, clients/slipcasectl and frontend/
 # from their lockfiles, then run scripts/licenses.py (R1-15).
 #
 #   sh scripts/license_reports.sh check              # fail on a disallowed license
@@ -10,10 +10,10 @@ set -eu
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 MODE="${1:-check}"
 VERIFY="${2:-}"
-WORK="$(mktemp -d "${TMPDIR:-/tmp}/accession-licenses.XXXXXX")"
+WORK="$(mktemp -d "${TMPDIR:-/tmp}/slipcase-licenses.XXXXXX")"
 trap 'rm -rf "$WORK"' EXIT
 
-for proj in backend clients/accessionctl; do
+for proj in backend clients/slipcasectl; do
     name="$(basename "$proj")"
     UV_PROJECT_ENVIRONMENT="$WORK/venv-$name" uv sync --frozen --no-dev --project "$ROOT/$proj" -q
     uvx pip-licenses==5.5.5 --python "$WORK/venv-$name/bin/python" --format=json --with-urls \
@@ -22,7 +22,7 @@ done
 (cd "$ROOT/frontend" && pnpm install --frozen-lockfile -s \
     && pnpm licenses list --prod --json >"$WORK/node.json")
 
-ARGS="--python $WORK/py-backend.json --python $WORK/py-accessionctl.json --node $WORK/node.json"
+ARGS="--python $WORK/py-backend.json --python $WORK/py-slipcasectl.json --node $WORK/node.json"
 case "$MODE" in
 check)
     # shellcheck disable=SC2086

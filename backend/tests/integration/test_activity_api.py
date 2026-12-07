@@ -15,12 +15,12 @@ from typing import Any
 import pytest
 from fastapi import FastAPI
 
-from accession.db.session import Database
-from accession.errors import AppError
-from accession.schemas.search import SearchQuery
-from accession.security.actor import Actor
-from accession.services import search as search_service
-from accession.services.catalog.views import UiLinks
+from slipcase.db.session import Database
+from slipcase.errors import AppError
+from slipcase.schemas.search import SearchQuery
+from slipcase.security.actor import Actor
+from slipcase.services import search as search_service
+from slipcase.services.catalog.views import UiLinks
 from tests.catalog_support import audit_rows, fts_rows, new_entry, snapshot
 from tests.conftest import SeededUser
 from tests.integration.m5_support import (

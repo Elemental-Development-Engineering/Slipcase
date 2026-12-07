@@ -9,7 +9,7 @@ set -eu
 cd "$(dirname "$0")/.."
 FILES="install.sh scripts/install_e2e.sh scripts/install_smoke.sh scripts/license_reports.sh
 scripts/installer_stubs/docker scripts/installer_stubs/curl scripts/installer_stubs/wget
-scripts/installer_stubs/tailscale scripts/installer_stubs/_admin_tokens scripts/installer_stubs/_accessionctl
+scripts/installer_stubs/tailscale scripts/installer_stubs/_admin_tokens scripts/installer_stubs/_slipcasectl
 scripts/installer_stubs/uv scripts/installer_stubs/python3 scripts/installer_stubs/pipx scripts/lint_shell.sh"
 
 for f in $FILES; do sh -n "$f"; done

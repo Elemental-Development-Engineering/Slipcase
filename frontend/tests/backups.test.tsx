@@ -17,7 +17,7 @@ const success: Run = {
   finished_at: "2026-11-08T21:00:03.410Z",
   result: {
     archive_id: "6c1f2a9e-0000-4000-8000-000000000001",
-    name: "accession-backup-20261108T210000Z-6c1f2a9e.zip",
+    name: "slipcase-backup-20261108T210000Z-6c1f2a9e.zip",
     destination: "/backups",
     created_at: "2026-11-08T21:00:00.061Z",
     size_bytes: 47_388_210,
@@ -74,7 +74,7 @@ describe("settings: backups", () => {
     const last = await within(section).findByTestId("backup-last-backup");
     expect(last).toHaveTextContent("45 MB");
     expect(last).toHaveTextContent("812 photo files");
-    expect(last).toHaveTextContent("accession-backup-20261108T210000Z-6c1f2a9e.zip");
+    expect(last).toHaveTextContent("slipcase-backup-20261108T210000Z-6c1f2a9e.zip");
     expect(within(last).getByTestId("backup-sha256")).toHaveTextContent("b".repeat(64));
     expect(within(last).getByRole("button", { name: "Copy SHA-256" })).toBeInTheDocument();
     expect(last).toHaveTextContent("--expect-sha256");

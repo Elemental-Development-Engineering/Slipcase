@@ -1,6 +1,6 @@
 """Alembic environment.
 
-Programmatic callers (``accession.db.migrations``) pass an open connection in
+Programmatic callers (``slipcase.db.migrations``) pass an open connection in
 ``config.attributes["connection"]``; that connection already carries the D11 PRAGMAs and starts
 its transaction with ``BEGIN IMMEDIATE``. The ``alembic`` CLI path builds the same engine from
 ``DATA_DIR``. Each upgrade runs inside one transaction (SQLite has transactional DDL).
@@ -11,7 +11,7 @@ from __future__ import annotations
 from alembic import context
 from sqlalchemy.engine import Connection
 
-from accession.db.models import Base
+from slipcase.db.models import Base
 
 config = context.config
 target_metadata = Base.metadata
@@ -33,8 +33,8 @@ def run_migrations_online() -> None:
     if connection is not None:
         _run(connection)
         return
-    from accession.config import load_settings
-    from accession.db.engine import WRITE_OPTIONS, create_db_engine
+    from slipcase.config import load_settings
+    from slipcase.db.engine import WRITE_OPTIONS, create_db_engine
 
     settings = load_settings()
     engine = create_db_engine(settings.database_path)

@@ -25,7 +25,7 @@ WITH_HOST = [
     "https://garage-agent.tail1234.ts.net",
     "https://garage-agent.tail1234.ts.net:8443",
     "https://10.0.0.5:8443",
-    "https://accession.example.org",
+    "https://slipcase.example.org",
 ]
 
 pytestmark = pytest.mark.skipif(shutil.which("bash") is None, reason="needs bash")

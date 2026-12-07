@@ -1,9 +1,9 @@
-# Accession — Product & Technical Specification
+# Slipcase — Product & Technical Specification
 
 **Status:** Draft v0.3 — revised baseline for review (see Changelog)  
 **License:** MIT (decided 2026-11-07)  
 **Date:** 2026-11-07  
-**Project name:** Accession (decided 2026-11-07); image `ghcr.io/<owner>/accession`; naming conventions in §8.6  
+**Project name:** Slipcase (decided 2026-11-07); image `ghcr.io/<owner>/slipcase`; naming conventions in §8.6\
 **Tagline (proposed):** Every copy, accounted for.  
 **Distribution:** Open-source, self-hosted; one Docker application container on any Linux Docker host (amd64 or arm64) with one persistent local data volume  
 **Primary clients:** Household members using a responsive web app; any authorized AI agent using REST, CLI, or MCP  
@@ -13,7 +13,7 @@
 
 ## 1. Executive summary
 
-**Accession** is a self-hosted, open-source catalog for books, films, and television series, spanning **physical and owned digital media**. The system must serve human users and AI agents as first-class clients of a **single shared, authoritative catalog**. A phone browser must be able to scan ISBN/UPC/EAN barcodes, look up plausible metadata, show confidence/ambiguity, let a person confirm the correct release, and add an owned copy with minimal interaction. Users can also enter and edit everything manually, upload cover/spine/back photos, browse/search inventory, and track reading (and basic viewing) history independently of ownership.
+**Slipcase** is a self-hosted, open-source catalog for books, films, and television series, spanning **physical and owned digital media**. The system must serve human users and AI agents as first-class clients of a **single shared, authoritative catalog**. A phone browser must be able to scan ISBN/UPC/EAN barcodes, look up plausible metadata, show confidence/ambiguity, let a person confirm the correct release, and add an owned copy with minimal interaction. Users can also enter and edit everything manually, upload cover/spine/back photos, browse/search inventory, and track reading (and basic viewing) history independently of ownership.
 
 The system is not a media server, a book reader, a notes app, or a generalized LLM agent. It is the **system of record** for what exists, which edition/release it is, whether/how it is owned, where it lives, and which household member read/watched it. Jellyfin synchronization and Obsidian integration are explicitly **out of scope for MVP**.
 
@@ -347,17 +347,17 @@ Potential lookup result shape:
 - Never give agents a generic `execute_sql` tool or unrestricted file access.
 - **MVP interoperability decision:**
   - **Primary:** Streamable HTTP MCP at `/mcp`, authenticated by a scoped agent token sent as `Authorization: Bearer …`. Many clients accept static headers for HTTP MCP servers (Hermes does, via `url` + `headers` in its config). An agent on the same host connects over loopback (`http://127.0.0.1:<port>/mcp`); across the network it must use HTTPS.
-  - **Fallback:** `accessionctl mcp`, a STDIO bridge for clients that only launch local stdio servers. It is a REST client using the same scoped token.
+  - **Fallback:** `slipcasectl mcp`, a STDIO bridge for clients that only launch local stdio servers. It is a REST client using the same scoped token.
   - **Not claimed in MVP:** standards-compliant MCP OAuth (authorization-server discovery, dynamic client registration). A static bearer token is a deliberate private-network design, not OAuth compliance. Internet-facing MCP requires OAuth (P1).
   - The MCP endpoint is off until an administrator enables agent access; enabling it never weakens REST authentication.
 
 ### 7.3 CLI
 
-- Ship a lightweight `accessionctl` client in the repo, installable on the agent's host with `uv tool install` / `pipx` (or run from the published image), using the same REST API with agent credentials. In the reference deployment it is installed under the Hermes agent's own Unix account.
+- Ship a lightweight `slipcasectl` client in the repo, installable on the agent's host with `uv tool install` / `pipx` (or run from the published image), using the same REST API with agent credentials. In the reference deployment it is installed under the Hermes agent's own Unix account.
 - Minimum subcommands: `search`, `work show`, `scan resolve`, `holding add`, `activity log-read`, `proposal create`, `proposal list`, `mcp` (stdio bridge). Mutating subcommands accept `--dry-run`.
 - `--json` predictable output, nonzero exit codes, environment variable or protected config for URL/token, no credentials in shell histories.
 - CLI must not open/write the SQLite file; it is an API client.
-- Separately, the image contains a container-local administration command, `accession-admin`, run via `docker exec` / `docker compose run` by the operator (never by an agent): create first admin, reset a password, issue/revoke agent tokens, run a backup, restore into a stopped instance, and `doctor` (configuration, storage, secure-context and network-filesystem checks).
+- Separately, the image contains a container-local administration command, `slipcase-admin`, run via `docker exec` / `docker compose run` by the operator (never by an agent): create first admin, reset a password, issue/revoke agent tokens, run a backup, restore into a stopped instance, and `doctor` (configuration, storage, secure-context and network-filesystem checks).
 
 ### 7.4 Authorization and trust
 
@@ -367,7 +367,7 @@ Potential lookup result shape:
 - An agent token may carry a `default_person_id` (within the sponsor's grants) so requests like "I finished this book" resolve to a person without a clarifying question.
 - Review-worthy edits (destructive merges/deletes, conflicting identifiers, uncertain retail releases, bulk edits) require approval unless an explicit admin override is invoked; approval must be attributable.
 - Use expiration/revocation and rotateable secrets. Keep approval queue useful but not burdensome: high-confidence adding another copy to an already-verified release may be committed by a trusted, scoped agent.
-- **Agent onboarding:** Settings → Agents creates an agent (name, sponsor, scopes, profile grants, optional default person, expiry), shows the token once, and generates copy-paste connection snippets: a Hermes `mcp_servers` entry, a generic MCP JSON entry, and `accessionctl` environment variables. It links to the agent guide and the shipped agent skill.
+- **Agent onboarding:** Settings → Agents creates an agent (name, sponsor, scopes, profile grants, optional default person, expiry), shows the token once, and generates copy-paste connection snippets: a Hermes `mcp_servers` entry, a generic MCP JSON entry, and `slipcasectl` environment variables. It links to the agent guide and the shipped agent skill.
 - Agent-side guidance (skills, prompts, guides) is advisory only; some agents can rewrite their own skills. Every rule that matters is enforced by the server.
 
 ## 8. Architecture and deployment
@@ -380,7 +380,7 @@ Phone / browser --HTTPS---> Reverse proxy / Tailscale Serve / built-in TLS
                                          v
                              Docker host (reference: garage-agent)
                                          |
-                                Docker: accession
+                                Docker: slipcase
                                   Uvicorn / FastAPI
                              +-------+----------+------+
                              |       |          |      |
@@ -393,18 +393,18 @@ Phone / browser --HTTPS---> Reverse proxy / Tailscale Serve / built-in TLS
                               Metadata     /data/cache/
 
 Agent (reference: Hermes "Malcador", same host)
-   --- MCP over loopback HTTP + bearer token / accessionctl / REST ---> same app
+   --- MCP over loopback HTTP + bearer token / slipcasectl / REST ---> same app
 ```
 
 - One runtime application image, built with multi-stage Dockerfile (Node frontend build stage; Python backend final stage). No Node server in production; FastAPI serves bundled SPA assets.
 - Publish versioned multi-arch images (`linux/amd64`, `linux/arm64`) to a public registry with semver tags. The reference `compose.yaml` uses the published image; building from source is a developer path.
 - SQLite in WAL mode, foreign keys enabled, busy timeout configured, disciplined transactional writes. One Uvicorn worker at first; do not launch multiple independent job workers by accident.
 - Long tasks use a small SQLite-backed durable job queue processed inside the same application process. Jobs are claim/retry-safe across restarts; no Redis, Celery or external broker for MVP.
-- Mount a host directory on **local disk** at `/data` (example: `/srv/accession/data`); never put the live DB on NFS/SMB. An optional second mount, `/backups`, may point at a NAS. `accession-admin doctor` and the diagnostics page warn when `/data` is on a network or FUSE filesystem.
+- Mount a host directory on **local disk** at `/data` (example: `/srv/slipcase/data`); never put the live DB on NFS/SMB. An optional second mount, `/backups`, may point at a NAS. `slipcase-admin doctor` and the diagnostics page warn when `/data` is on a network or FUSE filesystem.
 - Container runs as non-root with a read-only root filesystem where practical; only `/data`, `/backups` and an explicit temp path are writable. It works with an arbitrary `user: "UID:GID"` set in compose (no root entrypoint that drops privileges), so operators can match their host directory ownership.
 - Expose one port (default 8080) and health endpoints. **No public internet exposure by default.** Document three network profiles: (a) behind a reverse proxy on the same Docker network, no published port; (b) loopback-published behind Tailscale Serve or a host proxy; (c) LAN-published with built-in TLS and a host firewall.
 - Configuration is by documented environment variables with safe defaults. Secrets the app needs internally (e.g., session signing key) are generated on first boot and stored under `/data` with mode 0600 when not supplied. Provider keys can be entered in Settings or via env.
-- First run: with an empty database the app prints a one-time **setup code** to the container log; the setup wizard requires it, so nobody else on the LAN can claim the instance first. `accession-admin create-admin` is the alternative. The wizard then sets base URL, household timezone, optional provider credentials, storage defaults and, optionally, "Connect an agent".
+- First run: with an empty database the app prints a one-time **setup code** to the container log; the setup wizard requires it, so nobody else on the LAN can claim the instance first. `slipcase-admin create-admin` is the alternative. The wizard then sets base URL, household timezone, optional provider credentials, storage defaults and, optionally, "Connect an agent".
 - MVP serves the app at the root of a dedicated hostname or port; hosting under a reverse-proxy subpath is P1.
 
 ### 8.2 HTTPS for scanning
@@ -441,36 +441,36 @@ This section documents the maintainer's setup used for dogfooding and acceptance
 ```yaml
 # ~/.hermes/config.yaml  (Malcador's account)
 mcp_servers:
-  accession:
+  slipcase:
     url: "http://127.0.0.1:8080/mcp"
     headers:
-      Authorization: "Bearer ${ACCESSION_TOKEN}"
+      Authorization: "Bearer ${SLIPCASE_TOKEN}"
 ```
 
-- **Isolation:** Hermes can run shell commands, so the API-only boundary must also hold at the OS level. Malcador's account is **not** in the `docker` group (Docker group membership is root-equivalent and would allow `docker exec` or reading `/data` directly), `/data` is owned by the container UID with mode 0700, and the token lives in Malcador's own environment file with mode 0600. The `accession-admin` command is for the human operator only.
+- **Isolation:** Hermes can run shell commands, so the API-only boundary must also hold at the OS level. Malcador's account is **not** in the `docker` group (Docker group membership is root-equivalent and would allow `docker exec` or reading `/data` directly), `/data` is owned by the container UID with mode 0700, and the token lives in Malcador's own environment file with mode 0600. The `slipcase-admin` command is for the human operator only.
 - **Scopes:** start with `catalog:read` + `proposals:write`; add `catalog:write`, `activity:write` (with grants for named profiles) and `images:write` after the agent acceptance scenarios pass. Never `proposals:approve` or `admin`.
 - **Skill:** the repository's agent skill is installed into Hermes so it loads the catalog conventions on demand.
 
 ### 8.6 Names and identifiers
 
-The name comes from library and museum practice: *accessioning* formally enters one specific item into a collection and gives that copy its own number — the copy, not the title. That is the Work → Release → Holding model in one word, and it is the first thing the README should explain.
+Collector books, 4K and Blu-ray editions, and TV box sets all come in slipcases. The name reflects the Work → Release → Holding model, from the title to the edition to each owned copy.
 
 | Thing | Name |
 |---|---|
-| Project / product | Accession |
-| Repository | `accession` (GitHub owner to be decided) |
-| Container image | `ghcr.io/<owner>/accession`, semver tags (`0.1.0`, `0.1`, `0`); documentation never uses `latest` |
-| Compose service and container | `accession` |
-| Server Python package (not published) | `accession` |
-| Remote CLI and its PyPI distribution | `accessionctl` |
-| Container-local operator command | `accession-admin` |
-| MCP server key in client configs | `accession` |
-| MCP tools / resources | tools keep the descriptive `catalog_*` prefix; resources use `accession://` |
-| Agent skill folder | `clients/agent-skill/accession/` |
-| Client environment variables | `ACCESSION_URL`, `ACCESSION_TOKEN` |
-| Reference host path | `~/accession` (the installer's default; `/srv/accession` before 2026-12-05) |
+| Project / product | Slipcase |
+| Repository | `slipcase` (GitHub owner to be decided) |
+| Container image | `ghcr.io/<owner>/slipcase`, semver tags (`0.1.0`, `0.1`, `0`); documentation never uses `latest` |
+| Compose service and container | `slipcase` |
+| Server Python package (not published) | `slipcase` |
+| Remote CLI and its PyPI distribution | `slipcasectl` |
+| Container-local operator command | `slipcase-admin` |
+| MCP server key in client configs | `slipcase` |
+| MCP tools / resources | tools keep the descriptive `catalog_*` prefix; resources use `slipcase://` |
+| Agent skill folder | `clients/agent-skill/slipcase/` |
+| Client environment variables | `SLIPCASE_URL`, `SLIPCASE_TOKEN` |
+| Reference host path | `~/slipcase` (the installer's default; `/srv/slipcase` before 2026-12-05) |
 
-MCP tool names stay `catalog_*` on purpose: they tell a model what the tool does without knowing the brand, and the client-side server key (`accession`) already namespaces them. Availability of the GitHub repository, the ghcr.io namespace and the PyPI name `accessionctl` is confirmed in plan M0-01.
+MCP tool names stay `catalog_*` on purpose: they tell a model what the tool does without knowing the brand, and the client-side server key (`slipcase`) already namespaces them. Plan M0-01 tracks the repository, image namespace, and PyPI name.
 
 ## 9. UI / visual design specification
 
@@ -566,9 +566,9 @@ These are **design targets, not benchmark results**; validation occurs during im
 ## 14. Source tree (proposal)
 
 ```text
-accession/
+slipcase/
   backend/
-    accession/
+    slipcase/
       api/v1/                 # HTTP routes, auth dependencies, DTOs
       domain/                 # Work/Release/Holding/activity business rules
       services/               # Intake, merge, audit, image and metadata workflows
@@ -590,9 +590,9 @@ accession/
     tests/
     package.json
   clients/
-    accessionctl/               # HTTP CLI + optional local MCP bridge
+    slipcasectl/               # HTTP CLI + optional local MCP bridge
     agent-skill/
-      accession/SKILL.md      # agentskills.io-format skill (Hermes and others)
+      slipcase/SKILL.md      # agentskills.io-format skill (Hermes and others)
   docs/
     spec.md
     api-contract.md
@@ -683,12 +683,12 @@ External technologies and API terms were checked on 2026-11-07. Links are refere
 
 ---
 
-**Status:** Proposed v0.3 specification. Product name (Accession) and license (MIT) are decided; it does not yet include a repository, code implementation, or final implementation tickets. The major product decisions are concrete enough to begin architecture spikes.
+**Status:** Proposed v0.3 specification. Product name (Slipcase) and license (MIT) are decided; it does not yet include a repository, code implementation, or final implementation tickets. The major product decisions are concrete enough to begin architecture spikes.
 
 ## 19. Open questions for the maintainer
 
 1. ~~**License**~~ — resolved: MIT.
-2. ~~**Name**~~ — resolved: Accession (§8.6). Remaining: choose the GitHub owner (personal account or an organization) for the repository and image.
+2. ~~**Name**~~ — resolved: Slipcase (§8.6). Remaining: choose the GitHub owner (personal account or an organization) for the repository and image.
 3. **Plain-HTTP mode:** v0.2 treats plain HTTP as a supported, degraded mode. Confirm, or make HTTPS mandatory.
 4. **Change feed in P0:** v0.2 adds a small audit-backed change feed to P0 for agents. Confirm, or defer to P1.
 5. **Additional media types:** music and games are P2. Confirm they should stay out of the MVP data model beyond keeping Work types table-driven.
@@ -699,10 +699,10 @@ External technologies and API terms were checked on 2026-11-07. Links are refere
 
 ### v0.3 — 2026-11-07 (project name)
 
-- Project named **Accession**. Title, header (project name, image, proposed tagline "Every copy, accounted for.") and executive summary updated; §19 open question 2 marked resolved, with the GitHub owner still to choose.
-- New §8.6 Names and identifiers: image `ghcr.io/<owner>/accession`, compose service `accession`, server package `accession`, CLI `accessionctl` (was `accessionctl`), operator command `accession-admin` (was `accession-admin`), MCP server key `accession`, resources `accession://`, skill folder `clients/agent-skill/accession/`, client env vars `ACCESSION_URL` / `ACCESSION_TOKEN`, reference path `/srv/accession`. MCP tool names deliberately keep the `catalog_*` prefix.
+- Project named **Slipcase**. Title, header (project name, image, proposed tagline "Every copy, accounted for.") and executive summary updated; §19 open question 2 marked resolved, with the GitHub owner still to choose.
+- New §8.6 Names and identifiers: image `ghcr.io/<owner>/slipcase`, compose service `slipcase`, server package `slipcase`, CLI `slipcasectl`, operator command `slipcase-admin`, MCP server key `slipcase`, resources `slipcase://`, skill folder `clients/agent-skill/slipcase/`, client env vars `SLIPCASE_URL` / `SLIPCASE_TOKEN`, reference path `/srv/slipcase`. MCP tool names deliberately keep the `catalog_*` prefix.
 - All references renamed accordingly (§7.3, §7.4, §8.1, §8.5 Hermes snippet, §14 source tree).
-- P1 scope: optional human-readable per-copy accession numbers for labels and shelf audits.
+- P1 scope: optional human-readable per-copy codes for labels and shelf audits.
 - §17 and footer updated to v0.3.
 
 ### v0.2.1 — 2026-11-07 (license decision)

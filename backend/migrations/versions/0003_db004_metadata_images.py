@@ -39,12 +39,12 @@ Recovery notes:
 * **Before the upgrade** the app takes a pre-migration snapshot automatically when
   ``AUTO_MIGRATE=true`` and the database is not empty
   (``$BACKUP_DIR/pre-migration-db002_catalog-<UTC stamp>.sqlite3``, or ``$DATA_DIR/backups``).
-  ``accession-admin migrate`` does the same.
+  ``slipcase-admin migrate`` does the same.
 * **The upgrade failed**: nothing was committed; the database is still at ``db002_catalog``. Fix
   the cause (the log names the failing statement) and restart, or keep running the previous
   image.
 * **The upgrade succeeded but the release must be rolled back**: stop the container, restore the
-  pre-migration snapshot with ``accession-admin restore-snapshot --force <file>`` and start the
+  pre-migration snapshot with ``slipcase-admin restore-snapshot --force <file>`` and start the
   previous image. Candidates, jobs and images recorded after the upgrade are lost (image files
   written under ``$DATA_DIR/images`` after the upgrade become orphans; delete them or keep them
   for a later re-upload); there is no down-migration.

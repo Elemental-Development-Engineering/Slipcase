@@ -10,8 +10,8 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import text
 
-from accession.db.session import Database
-from accession.security.actor import Actor, ActorKind, Role
+from slipcase.db.session import Database
+from slipcase.security.actor import Actor, ActorKind, Role
 from tests.catalog_support import (
     ENTRIES,
     HOLDINGS,

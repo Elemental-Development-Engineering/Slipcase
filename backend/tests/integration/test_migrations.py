@@ -16,11 +16,11 @@ import pytest
 from sqlalchemy import inspect, text
 from sqlalchemy.exc import IntegrityError, OperationalError
 
-from accession.config import Settings
-from accession.db.engine import create_db_engine
-from accession.db.migrations import head_revision, schema_status, upgrade_to_head
-from accession.db.models import Base
-from accession.db.session import Database, savepoint
+from slipcase.config import Settings
+from slipcase.db.engine import create_db_engine
+from slipcase.db.migrations import head_revision, schema_status, upgrade_to_head
+from slipcase.db.models import Base
+from slipcase.db.session import Database, savepoint
 from tests.factory import insert_user
 
 DB001_TABLES = {

@@ -620,18 +620,18 @@ describe("400 HOST_NOT_ALLOWED", () => {
     mockApi({ ...loggedIn, "GET /api/v1/settings": blocked });
     renderApp("/settings");
     const alert = await screen.findByTestId("host-not-allowed");
-    expect(alert).toHaveTextContent(`Accession no longer answers at ${window.location.hostname}`);
+    expect(alert).toHaveTextContent(`Slipcase no longer answers at ${window.location.hostname}`);
     expect(alert).toHaveTextContent(/local network address made of numbers, such as 192\.168\.1\.20/);
     expect(alert).toHaveTextContent("Settings → Other addresses");
-    // From the host, too (the server's own hint names it): accession-admin hosts add, by fix-sec.
-    expect(alert).toHaveTextContent("accession-admin hosts add");
+    // From the host, too (the server's own hint names it): slipcase-admin hosts add, by fix-sec.
+    expect(alert).toHaveTextContent("slipcase-admin hosts add");
     expect(screen.queryByText("Could not load settings.")).not.toBeInTheDocument();
   });
 
   it("any page shows the same message when a request is refused for the address", async () => {
     mockApi({ ...loggedIn, "GET /api/v1/search": blocked });
     renderApp("/library");
-    expect(await screen.findByTestId("host-not-allowed")).toHaveTextContent(`Accession no longer answers at ${window.location.hostname}`);
+    expect(await screen.findByTestId("host-not-allowed")).toHaveTextContent(`Slipcase no longer answers at ${window.location.hostname}`);
   });
 });
 

@@ -1,4 +1,4 @@
-"""``python -m accession`` with automatic HTTPS, as a real process (ADR-0014).
+"""``python -m slipcase`` with automatic HTTPS, as a real process (ADR-0014).
 
 Each test starts the server with ``subprocess`` on free ports, talks to it over real sockets
 (plain HTTP and TLS) and stops it with a real signal:
@@ -33,11 +33,11 @@ import pytest
 from cryptography import x509
 from cryptography.hazmat.primitives import hashes
 
-from accession import healthcheck
-from accession.config import Settings
-from accession.db.session import Database
-from accession.security.actor import Role
-from accession.security.auto_tls import ensure_certificate
+from slipcase import healthcheck
+from slipcase.config import Settings
+from slipcase.db.session import Database
+from slipcase.security.actor import Role
+from slipcase.security.auto_tls import ensure_certificate
 from tests.factory import FIXTURE_PASSWORD, insert_user
 
 pytestmark = pytest.mark.skipif(sys.platform == "win32", reason="POSIX signals")
@@ -70,7 +70,7 @@ class Server:
         }
         self._out = log.open("ab")
         self.proc = subprocess.Popen(
-            [sys.executable, "-m", "accession"],
+            [sys.executable, "-m", "slipcase"],
             env=full,
             stdout=self._out,
             stderr=subprocess.STDOUT,
@@ -209,13 +209,13 @@ def test_one_process_serves_one_app_on_http_and_https(
         # cookie there too); an https login gets the __Host- Secure cookie.
         r = _login(plain, server.http, "ada", FIXTURE_PASSWORD)
         assert r.status_code == 200, r.text
-        sid = plain.cookies.get("accession_session")
+        sid = plain.cookies.get("slipcase_session")
         assert sid and "Secure" not in r.headers["set-cookie"]
-        me = secure.get("/api/v1/auth/me", headers={"Cookie": f"accession_session={sid}"})
+        me = secure.get("/api/v1/auth/me", headers={"Cookie": f"slipcase_session={sid}"})
         assert me.status_code == 200 and me.json()["user"]["username"] == "ada"
         r = _login(secure, server.https, "ada", FIXTURE_PASSWORD)
         assert r.status_code == 200, r.text
-        assert r.headers["set-cookie"].startswith("__Host-accession_session=")
+        assert r.headers["set-cookie"].startswith("__Host-slipcase_session=")
         assert "Secure" in r.headers["set-cookie"]
 
         # One in-memory login throttle for both listeners: 5 failures per username + client IP,

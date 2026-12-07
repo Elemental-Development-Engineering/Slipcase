@@ -14,10 +14,10 @@ from typing import Any
 
 import pytest
 
-from accession.domain.identifier_rules import LookupKey
-from accession.errors import AppError
-from accession.main import create_app
-from accession.schemas.intake import (
+from slipcase.domain.identifier_rules import LookupKey
+from slipcase.errors import AppError
+from slipcase.main import create_app
+from slipcase.schemas.intake import (
     IntakeCommitRequest,
     IntakeCommitResponse,
     ResolveBatchRequest,
@@ -25,7 +25,7 @@ from accession.schemas.intake import (
     ResolveRequest,
     ResolveResult,
 )
-from accession.schemas.registry import (
+from slipcase.schemas.registry import (
     M2_ROUTES,
     M3_ROUTES,
     M4_IMAGE_ROUTES,
@@ -38,7 +38,7 @@ from accession.schemas.registry import (
     ROUTES,
     route,
 )
-from accession.services import intake
+from slipcase.services import intake
 from tests.contract.test_m2_contract import _examples_of, _route_table, _text
 from tests.factory import make_settings
 

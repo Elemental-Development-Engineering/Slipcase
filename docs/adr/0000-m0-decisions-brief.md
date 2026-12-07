@@ -2,20 +2,21 @@
 
 Status: accepted by maintainer-delegated implementer, 2026-11-07. Each item below is a **locked
 convention** for M1+. ADRs expand on rationale/alternatives; if an ADR and this brief disagree,
-fix the ADR. Spike evidence: `spikes/RESULTS-infra.md`, `spikes/scanner/RESULTS.md`.
+fix the ADR. The [MCP SDK ADR](ADR-0009-mcp-sdk-compatibility.md) and the
+[barcode decoder ADR](ADR-0012-barcode-decoder-selection.md) record the relevant findings.
 
 Maintainer decisions (2026-11-07): plain-HTTP degraded mode supported; change feed is P0;
 music/games stay out of the model (Work types table-driven). GitHub owner:
 `Elemental-Development-Engineering` (repo private until v1.0) → image
-`ghcr.io/elemental-development-engineering/accession`.
+`ghcr.io/elemental-development-engineering/slipcase`.
 
 ## Tooling
-- D1. Layout per implementation plan §4.1. Backend package `accession`; Python ≥3.12; `uv` + lock;
+- D1. Layout per implementation plan §4.1. Backend package `slipcase`; Python ≥3.12; `uv` + lock;
   Ruff; **mypy --strict** (chosen over Pyright); pytest. Frontend: React 19 + Vite + TS strict +
   Tailwind v4 + shadcn/ui (Radix) + React Router + TanStack Query; types/client generated with
   `openapi-typescript` + `openapi-fetch` from a checked-in `backend/openapi.json` snapshot; pnpm.
-- D2. CLIs (`accession-admin` in server package, `accessionctl` separate distribution in
-  `clients/accessionctl`) use stdlib `argparse`; `accessionctl` depends only on `httpx` (+ `mcp`
+- D2. CLIs (`slipcase-admin` in server package, `slipcasectl` separate distribution in
+  `clients/slipcasectl`) use stdlib `argparse`; `slipcasectl` depends only on `httpx` (+ `mcp`
   for the stdio bridge).
 
 ## Data conventions
@@ -41,7 +42,7 @@ music/games stay out of the model (Work types table-driven). GitHub owner:
   Local barcode lookup is `match_key = ?`; provider/custom lookup is `(scheme, normalized_value)`.
 - D10. Search: FTS5 table `search_index` (one document per Work: titles, creators, series,
   release names, identifiers' normalized values) **maintained by the service layer inside the
-  same write transaction** (not SQL triggers), plus `accession-admin reindex` to rebuild from
+  same write transaction** (not SQL triggers), plus `slipcase-admin reindex` to rebuild from
   canonical rows. Structured filters in SQL.
 
 ## SQLite runtime
@@ -102,7 +103,7 @@ music/games stay out of the model (Work types table-driven). GitHub owner:
   proposals:write}; admin = all scopes incl. `proposals:approve`, `admin`. Profile access via
   `user_person_access` (view|edit); admin implicitly edits all profiles.
 - D22. Human sessions: server-side `user_sessions` table (store SHA-256 of session id), cookie
-  `accession_session` (HttpOnly, SameSite=Lax, `Secure` when the request is HTTPS or effective base URL is
+  `slipcase_session` (HttpOnly, SameSite=Lax, `Secure` when the request is HTTPS or effective base URL is
   https), idle expiry 30 days sliding, absolute 90 days. Password hashing Argon2id
   (argon2-cffi defaults, rehash-on-login when params change). Login throttling: 5 failures per
   username+client IP per 15 min → `429 RATE_LIMITED`.
@@ -115,7 +116,7 @@ music/games stay out of the model (Work types table-driven). GitHub owner:
   `Origin: null` is rejected on state-changing requests; with no `Origin`, `Referer` is checked
   instead, and if both are absent the request is rejected. Bearer requests are CSRF-exempt, but
   `/mcp` still rejects a present foreign `Origin` (`403 CSRF_FAILED`).
-- D24. Agent tokens: `acc_<12-char public id>_<43-char urlsafe secret>` (32 random bytes).
+- D24. Agent tokens: `slp_<12-char public id>_<43-char urlsafe secret>` (32 random bytes).
   Store public id + SHA-256(secret) (high-entropy secret → fast hash OK), compare in constant
   time. Fields per spec §4.3. Effective scopes = token scopes ∩ sponsor role capabilities;
   profile grants ⊆ sponsor's profile access; `default_person_id` must be within grants.
@@ -128,8 +129,8 @@ music/games stay out of the model (Work types table-driven). GitHub owner:
   prints it to the log. `POST /api/v1/setup`
   `{setup_code, username, password, display_name, base_url?, confirm_origin_change?}` creates the
   admin + linked person (and stores `base_url` when none is configured, D28); constant-time
-  compare; throttled; afterwards `409 SETUP_ALREADY_COMPLETE`. `accession-admin create-admin
-  [--base-url URL]` is the alternative; `accession-admin set-base-url URL` is the recovery path.
+  compare; throttled; afterwards `409 SETUP_ALREADY_COMPLETE`. `slipcase-admin create-admin
+  [--base-url URL]` is the alternative; `slipcase-admin set-base-url URL` is the recovery path.
 - D27. Generated secrets (session/CSRF signing key if needed) under `$DATA_DIR/secrets/`
   mode 0600, excluded from exports/backups.
 
@@ -156,7 +157,7 @@ music/games stay out of the model (Work types table-driven). GitHub owner:
   warns. Setting `base_url` (setup or Settings) to an origin other than the request's reference origin
   (validated `Origin`, else `Referer`; skipped for non-browser clients) →
   `422 VALIDATION_FAILED` (`base_url_origin_mismatch`) unless `confirm_origin_change: true`.
-  Recovery: `accession-admin set-base-url URL`, or the `BASE_URL` env var (env wins; restart).
+  Recovery: `slipcase-admin set-base-url URL`, or the `BASE_URL` env var (env wins; restart).
   Set `TRUSTED_PROXIES` for every proxy profile (client IPs for throttling/logs; HTTPS detection
   when the effective base URL is not https).
 - D29. Built-in TLS: when both `TLS_CERT_FILE` and `TLS_KEY_FILE` are set, Uvicorn serves HTTPS
@@ -172,7 +173,7 @@ music/games stay out of the model (Work types table-driven). GitHub owner:
   revisit only if a needed client requires server-initiated streams. `/mcp` accepts only `POST`;
   the mount wrapper answers other methods with `405 METHOD_NOT_ALLOWED` (`Allow: POST`) before the
   SDK. `MCP_ENABLED=false` ⇒ `/mcp` returns `404 MCP_DISABLED`. Tool names `catalog_*`; resources
-  `accession://…`.
+  `slipcase://…`.
 
 ## Scanner (ADR-0012)
 - D31. Decoder: native `BarcodeDetector` first, else `barcode-detector` ponyfill over self-hosted `zxing-wasm` (ADR-0012). Server classifier is authoritative over client `symbology` (UPC-A may arrive as 0-prefixed EAN-13; UPC-E as 8 or 13 digits).

@@ -33,7 +33,7 @@ describe("ADR-0014: the secure address", () => {
     const offer = screen.getByTestId("secure-address");
     // What the browser will actually say, why that is expected here, and the exact taps.
     expect(offer).toHaveTextContent(/expected/);
-    expect(offer).toHaveTextContent(/certificate was made by your own Accession server for this address/);
+    expect(offer).toHaveTextContent(/certificate was made by your own Slipcase server for this address/);
     const chrome = within(offer).getByText(/Chrome/);
     expect(chrome).toHaveTextContent("“Your connection is not private”");
     expect(chrome).toHaveTextContent("Advanced");
@@ -99,16 +99,16 @@ describe("ADR-0014: the secure address", () => {
     expect(api.callsTo("GET /api/v1/connection")).toHaveLength(0);
   });
 
-  it("the HTTPS guide leads with ./accession https on for Tailscale and keeps the manual form as 'by hand'", async () => {
+  it("the HTTPS guide leads with ./slipcase https on for Tailscale and keeps the manual form as 'by hand'", async () => {
     vi.spyOn(window, "isSecureContext", "get").mockReturnValue(true);
     mockApi({ ...loggedIn });
     renderApp("/help/https");
     const item = (await screen.findByText("Tailscale")).closest("li")!;
     const text = item.textContent!;
-    expect(text).toContain("./accession https on");
+    expect(text).toContain("./slipcase https on");
     expect(text).toMatch(/By hand/);
-    expect(text.indexOf("./accession https on")).toBeLessThan(text.indexOf("BASE_URL"));
-    // The helper registers the *.ts.net name itself (accession-admin hosts add): nothing to add by hand.
+    expect(text.indexOf("./slipcase https on")).toBeLessThan(text.indexOf("BASE_URL"));
+    // The helper registers the *.ts.net name itself (slipcase-admin hosts add): nothing to add by hand.
     expect(text).toMatch(/adds that name to Settings → Other addresses for you/);
   });
 

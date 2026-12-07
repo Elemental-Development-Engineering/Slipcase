@@ -11,16 +11,16 @@ from typing import Any
 
 from sqlalchemy import text
 
-from accession.db.session import Database
-from accession.domain.coverage import CoverageRow, content_coverage_label, season_summary
-from accession.domain.formats import ownership_kind_format_error
-from accession.domain.identifier_rules import (
+from slipcase.db.session import Database
+from slipcase.domain.coverage import CoverageRow, content_coverage_label, season_summary
+from slipcase.domain.formats import ownership_kind_format_error
+from slipcase.domain.identifier_rules import (
     StoredIdentifier,
     find_collisions,
     isbn10_for_display,
     lookup_key,
 )
-from accession.domain.inventory import location_descendants, location_path, placement_errors
+from slipcase.domain.inventory import location_descendants, location_path, placement_errors
 from tests.catalog_support import scenario
 
 D = chr(0x2013)

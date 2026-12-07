@@ -21,8 +21,8 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import text
 
-from accession.db.session import Database
-from accession.main import create_app
+from slipcase.db.session import Database
+from slipcase.main import create_app
 from tests.auth_helpers import LOCAL, SETUP, audit_rows, fresh_code, setup_body
 from tests.factory import count, create_test_database, make_settings
 

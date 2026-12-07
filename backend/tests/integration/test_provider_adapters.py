@@ -15,21 +15,21 @@ from typing import Any
 import httpx
 import pytest
 
-from accession.config import Settings
-from accession.db.session import Database
-from accession.providers import (
+from slipcase.config import Settings
+from slipcase.db.session import Database
+from slipcase.providers import (
     ProviderDisabled,
     ProviderRegistry,
     ProviderService,
     SuggestedField,
     WorkQuery,
 )
-from accession.providers.base import SUGGESTIBLE_FIELDS, ProviderCandidate, ProviderTimedOut
-from accession.providers.http import USER_AGENT, OutboundClient
-from accession.providers.mock import MOCK_ADDRESS
-from accession.providers.openlibrary import IMAGE_HOSTS, OpenLibraryProvider
-from accession.providers.throttle import ProviderThrottle, ThrottleRegistry
-from accession.providers.tmdb import TMDB_ATTRIBUTION, TmdbProvider
+from slipcase.providers.base import SUGGESTIBLE_FIELDS, ProviderCandidate, ProviderTimedOut
+from slipcase.providers.http import USER_AGENT, OutboundClient
+from slipcase.providers.mock import MOCK_ADDRESS
+from slipcase.providers.openlibrary import IMAGE_HOSTS, OpenLibraryProvider
+from slipcase.providers.throttle import ProviderThrottle, ThrottleRegistry
+from slipcase.providers.tmdb import TMDB_ATTRIBUTION, TmdbProvider
 from tests.factory import make_settings
 
 ISBN = "9780000000019"
@@ -262,7 +262,7 @@ def test_user_agent_carries_the_operator_contact(
     agents = {r.headers["user-agent"] for r in upstream.requests}
     assert len(agents) == 1
     (agent,) = agents
-    assert agent.startswith("Accession/") and "ops@example.org" in agent
+    assert agent.startswith("Slipcase/") and "ops@example.org" in agent
     assert "\n" not in agent and "X-Evil" in agent  # control characters are gone, text is inert
 
 

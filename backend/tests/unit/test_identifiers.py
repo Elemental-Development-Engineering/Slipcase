@@ -1,4 +1,4 @@
-"""Unit tests for accession.domain.identifiers.
+"""Unit tests for slipcase.domain.identifiers.
 
 Expected values come from an independent check-digit helper (below) or from a few constants
 verified by hand against published examples; fictional numbers are used elsewhere.
@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import pytest
 
-from accession.domain.identifiers import (
+from slipcase.domain.identifiers import (
     ClassifiedIdentifier,
     IdentifierScheme,
     ValidationState,
@@ -624,7 +624,7 @@ def _gtin(body: str) -> str:
 
 
 def test_canonical_isbn10_to_isbn13() -> None:
-    from accession.domain.identifiers import IdentifierScheme, classify
+    from slipcase.domain.identifiers import IdentifierScheme, classify
 
     isbn13 = _gtin("978000000001")
     isbn10_body = isbn13[3:12]
@@ -636,7 +636,7 @@ def test_canonical_isbn10_to_isbn13() -> None:
 
 
 def test_canonical_zero_prefixed_ean13_is_upca() -> None:
-    from accession.domain.identifiers import IdentifierScheme, classify
+    from slipcase.domain.identifiers import IdentifierScheme, classify
 
     upca = _gtin("07812345098")
     via_ean = classify("0" + upca, "ean_13", None)
@@ -645,7 +645,7 @@ def test_canonical_zero_prefixed_ean13_is_upca() -> None:
 
 
 def test_canonical_upce_8_and_expanded_forms_agree() -> None:
-    from accession.domain.identifiers import IdentifierScheme, classify, upce_to_upca
+    from slipcase.domain.identifiers import IdentifierScheme, classify, upce_to_upca
 
     upce = "01234558"
     upca = upce_to_upca(upce)
@@ -656,7 +656,7 @@ def test_canonical_upce_8_and_expanded_forms_agree() -> None:
 
 
 def test_canonical_gtin14_indicator_zero() -> None:
-    from accession.domain.identifiers import IdentifierScheme, classify
+    from slipcase.domain.identifiers import IdentifierScheme, classify
 
     ean = _gtin("400638133393")
     ci = classify("0" + ean, "itf_14", None)
@@ -664,7 +664,7 @@ def test_canonical_gtin14_indicator_zero() -> None:
 
 
 def test_canonical_979_and_plain_ean13_unchanged() -> None:
-    from accession.domain.identifiers import IdentifierScheme, classify
+    from slipcase.domain.identifiers import IdentifierScheme, classify
 
     isbn979 = _gtin("979888776655")
     assert classify(isbn979, "ean_13", None).canonical() == (IdentifierScheme.ISBN_13, isbn979)
@@ -673,7 +673,7 @@ def test_canonical_979_and_plain_ean13_unchanged() -> None:
 
 
 def test_canonical_none_for_invalid_checksum() -> None:
-    from accession.domain.identifiers import classify
+    from slipcase.domain.identifiers import classify
 
     upca = _gtin("07812345098")
     bad = upca[:-1] + str((int(upca[-1]) + 1) % 10)
@@ -684,7 +684,7 @@ def test_canonical_none_for_invalid_checksum() -> None:
 
 
 def test_upce_plus_ean2_never_merged() -> None:
-    from accession.domain.identifiers import IdentifierScheme, classify
+    from slipcase.domain.identifiers import IdentifierScheme, classify
 
     ci = classify("01234558 12", "upc_e", None)
     assert ci.addon == "12"
@@ -693,7 +693,7 @@ def test_upce_plus_ean2_never_merged() -> None:
 
 
 def test_upce_plus_ean5_never_merged() -> None:
-    from accession.domain.identifiers import IdentifierScheme, classify
+    from slipcase.domain.identifiers import IdentifierScheme, classify
 
     ci = classify("01234558 52495", "upc_e", None)
     assert ci.addon == "52495"
@@ -701,7 +701,7 @@ def test_upce_plus_ean5_never_merged() -> None:
 
 
 def test_upca_plus_ean2_never_merged() -> None:
-    from accession.domain.identifiers import IdentifierScheme, classify
+    from slipcase.domain.identifiers import IdentifierScheme, classify
 
     upca = _gtin("03600029145")
     ci = classify(f"{upca} 12", None, None)
@@ -711,7 +711,7 @@ def test_upca_plus_ean2_never_merged() -> None:
 
 
 def test_addon_split_flagged_when_concatenation_also_valid() -> None:
-    from accession.domain.identifiers import classify, isbn10_is_valid
+    from slipcase.domain.identifiers import classify, isbn10_is_valid
 
     # "01234558 12": the 10-char concatenation happens to be a valid ISBN-10.
     assert isbn10_is_valid("0123455812")
@@ -722,7 +722,7 @@ def test_addon_split_flagged_when_concatenation_also_valid() -> None:
 
 def test_no_valid_whole_string_reading_from_split_inputs_exhaustive() -> None:
     """Every valid UPC-E followed by any 2-digit token keeps the UPC-E as the main code."""
-    from accession.domain.identifiers import classify, upce_to_upca
+    from slipcase.domain.identifiers import classify, upce_to_upca
 
     for body in ("012345", "065100", "123450", "987654"):
         for ns in "01":
@@ -738,7 +738,7 @@ def test_no_valid_whole_string_reading_from_split_inputs_exhaustive() -> None:
 
 
 def test_gtin14_indicator_9_unsupported() -> None:
-    from accession.domain.identifiers import ValidationState, classify
+    from slipcase.domain.identifiers import ValidationState, classify
 
     ci = classify(_gtin("9000000000000"), None, None)
     assert ci.validation_state is ValidationState.UNSUPPORTED
@@ -747,7 +747,7 @@ def test_gtin14_indicator_9_unsupported() -> None:
 
 def test_addon_symbology_never_yields_valid_identity_exhaustive() -> None:
     """R2-09/R3-01/R4-01: no add-on-declaring symbology ever produces a VALID identifier."""
-    from accession.domain.identifiers import ValidationState, classify
+    from slipcase.domain.identifiers import ValidationState, classify
 
     isbn = _gtin("978030640615")
     upca = _gtin("09999900001")
