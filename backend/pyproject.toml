@@ -20,9 +20,6 @@ dependencies = [
   # Decode-only HEIC/HEIF (LGPL libheif + libde265; no GPL x265 encoder, unlike pillow-heif).
   "pi-heif>=1.4,<2",
   "python-multipart>=0.0.20",
-  # Automatic HTTPS (ADR-0014): makes the self-signed certificate. Was already in the lock
-  # (mcp -> pyjwt[crypto]); direct now because the app imports it.
-  "cryptography>=50,<51",
   # QR codes for `slipcase-admin qr` (the installer's setup link). Pure Python, BSD-3-Clause.
   "segno>=1.6,<2",
 ]

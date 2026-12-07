@@ -57,15 +57,12 @@ ANONYMOUS = {
     ("GET", "/healthz"),
     ("GET", "/readyz"),
     ("GET", "/api/v1/version"),
-    ("GET", "/api/v1/connection"),  # ADR-0014: whether automatic HTTPS serves, and its port
     ("GET", "/api/v1/setup"),
     ("POST", "/api/v1/setup"),
     ("POST", "/api/v1/auth/login"),
     ("GET", "/{path:path}"),  # SPA shell and assets (data loads through the API)
     ("HEAD", "/{path:path}"),
 }
-#: Session-optional and idempotent: an anonymous logout is a 204 no-op.
-LOGOUT_ROUTE = ("POST", "/api/v1/auth/logout")
 UNSAFE = {"POST", "PUT", "PATCH", "DELETE"}
 
 
@@ -292,12 +289,12 @@ def test_logout_invalidates_the_session_server_side(
     # Replaying the old cookie value fails even though the client still had it.
     r = client.get(ME, headers={"Cookie": f"slipcase_session={cookie}"})
     assert r.status_code == 401
-    assert client.post(LOGOUT, headers={"Origin": LOCAL}).status_code == 204  # idempotent
+    assert client.post(LOGOUT, headers={"Origin": LOCAL}).status_code == 401
 
 
 def test_logout_without_any_session(client: TestClient) -> None:
     r = client.post(LOGOUT)
-    assert r.status_code == 204 and "set-cookie" not in r.headers
+    assert r.status_code == 401 and "set-cookie" not in r.headers
 
 
 def test_password_never_reaches_the_session_table(
@@ -377,9 +374,6 @@ def test_only_the_documented_routes_are_anonymous(client: TestClient, app: FastA
         if (method, path) in ANONYMOUS:
             continue
         r = client.request(method, _concrete(path), json={} if method in UNSAFE else None)
-        if (method, path) == LOGOUT_ROUTE:
-            assert r.status_code == 204
-            continue
         assert r.status_code == 401, f"{method} {path} answered {r.status_code} anonymously"
         assert r.json()["error"]["code"] == "UNAUTHENTICATED"
     assert {("GET", "/api/v1/setup"), ("POST", "/api/v1/auth/login"), ("GET", ME)} <= seen
@@ -621,3 +615,23 @@ def test_logs_contain_no_credentials(
         if not getattr(rec, "allow_setup_code", False)
     )
     assert "/api/v1/auth/me" in text or "auth" in text  # the access log ran
+
+
+def test_login_reserves_before_authentication(
+    app: FastAPI, client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from slipcase.api.v1 import auth
+    from slipcase.security.auth import get_auth_state
+
+    state = get_auth_state(app)
+    calls = []
+
+    def reject(_db: Database, username: str, _password: str) -> None:
+        assert sum(state.pending_checks.values()) == 2  # per-IP and per-user slots
+        calls.append(username)
+
+    monkeypatch.setattr(auth, "authenticate", reject)
+    for _ in range(5):
+        assert login(client, "ben").status_code == 401
+    assert login(client, "ben").status_code == 429
+    assert calls == ["ben"] * 5

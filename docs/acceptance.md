@@ -369,7 +369,7 @@ TLS-terminating proxy and with its own TLS files.
   - `integration/test_host_origin.py::test_configured_rejects_foreign_host`;
   - `integration/test_setup_api.py::test_setup_through_a_tls_terminating_proxy`.
 - Built-in TLS files are checked at runtime: `unit/test_config.py::test_tls_files_checked_at_runtime`.
-- Built-in TLS startup is covered by `backend/tests/integration/test_auto_https_server.py`.
+- Operator-provided TLS startup is covered by `integration/test_data_dir.py::test_operator_tls_uses_the_configured_port`.
 
 **Human / device / host:**
 - the scanner checklist on iPhone Safari and Android Chrome and Firefox over trusted HTTPS (V-01);

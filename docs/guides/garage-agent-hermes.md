@@ -63,8 +63,7 @@ and add it to the home screen. The camera works there with no certificate warnin
 address answers only on your tailnet. Check once that `tailscale funnel status` shows nothing, so
 the address is not on the internet.
 
-On the home Wi-Fi without Tailscale, the built-in secure address also works after one warning per
-phone ([../install.md](../install.md), "phones and the camera").
+On the home Wi-Fi, use a trusted reverse proxy for the live camera or scan a photo over HTTP ([../install.md](../install.md), "phones and the camera").
 
 ## 4. Connect Hermes
 

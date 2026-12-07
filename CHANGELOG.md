@@ -96,16 +96,10 @@ An easier install: one command, one link, and phones that scan without setting u
   `agent add|list|check|access|rotate|remove`, which connects an AI agent running under its own
   account on the same computer in one command (isolation checks, token hand-over, skill and
   `slipcasectl`, connection check).
-- **Built-in HTTPS.** The app also serves HTTPS on port 8443 with a certificate it makes itself,
-  so a phone can use the live camera after accepting one warning. **Switch to the secure address**
-  on the Scan screen takes you there; `doctor` shows the certificate's fingerprint.
-- **Every household address works.** Any private IP address (LAN, Tailscale `100.x`) is
-  accepted with no configuration, and so is every name in `HTTPS_HOSTS` (the installer fills it
-  in). Admins add other names under **Settings → Other addresses**, or from the host with
-  `slipcase-admin hosts list|add|remove`; the installer registers the Tailscale name it sets up
-  (`slipcase https`) and removes it on `https off`. The page lists the `HTTPS_HOSTS` names
-  read-only, asks before removing the address you are using when nothing else lets it in, and
-  any page refused for its address says how to get back instead of failing to load.
+- Slipcase serves one application port, 8080 by default. Use Tailscale Serve, a reverse proxy,
+  or your own TLS certificate for live scanning. The Scan page offers photo capture over HTTP.
+- Private LAN and tailnet IP addresses work automatically. Add DNS aliases in Settings →
+  Other addresses or with `slipcase-admin hosts add`. The installer registers its Tailscale name.
 - **A shorter first run.** The setup link fills in the code; the form asks only for a name, a
   username and a password (base URL and time zone are under Advanced, the time zone comes from the
   browser), and offers Open Library lookups, ticked.
@@ -187,14 +181,13 @@ An easier install: one command, one link, and phones that scan without setting u
   backup, and how to add this host's names (`slipcase-admin hosts add NAME`). The "does not
   answer to this address" page gives the same command, and no longer says numbered addresses
   always work, which is not true of a `--local-only` install.
-- **The app now answers on your home network by default.** `compose.yaml` publishes the HTTP and
-  HTTPS ports on every interface (`SLIPCASE_BIND=0.0.0.0`), where it used to publish
+- **The app now answers on your home network by default.** `compose.yaml` publishes the application port on every interface (`SLIPCASE_BIND=0.0.0.0`), where it used to publish
   `127.0.0.1:8080` only. An existing install that `slipcase update` or the installer updates
   keeps answering on loopback only. **Updating by hand:** add `SLIPCASE_BIND=127.0.0.1` to `.env`
   before you replace `compose.yaml` if you want to keep that; on a new install, use
   `--local-only`. Nothing is reachable from the internet unless your router forwards a port.
 - `compose.yaml` runs with no `.env` and no edits, and takes the user, ports and bind address
-  from `.env` (`PUID`, `PGID`, `SLIPCASE_HTTP_PORT`, `SLIPCASE_HTTPS_PORT`, `SLIPCASE_BIND`).
+  from `.env` (`PUID`, `PGID`, `SLIPCASE_HTTP_PORT`, `SLIPCASE_BIND`).
   If you edited `compose.yaml`, move those edits into `.env` or `compose.override.yaml` before
   updating. Its `data/` and `backups/` mounts say `create_host_path: false`: when `data/` is
   missing (a disk not mounted) the container does not start, where Docker used to make an empty
@@ -227,14 +220,13 @@ An easier install: one command, one link, and phones that scan without setting u
   ([docs/guides/garage-agent-hermes.md](docs/guides/garage-agent-hermes.md)); the release
   rehearsal moved to [docs/guides/release-verification.md](docs/guides/release-verification.md).
 - The restore drill in [docs/deployment.md](docs/deployment.md) §6 now also strips
-  `COMPOSE_PROJECT_NAME`, the `SLIPCASE_*` lines and `HTTPS_HOSTS` from the copied `.env` and
+  `COMPOSE_PROJECT_NAME`, the `SLIPCASE_*` lines and `TRUST_FORWARDED_HOST` from the copied `.env` and
   gives the drill its own project name, so it no longer collides with the live container.
 
 ### Security
-- Automatic HTTPS is trust on first use: the first visit (or one after the certificate changes)
-  shows a warning that an attacker on the LAN could imitate. Compare the fingerprint in `doctor`,
-  or use a trusted certificate (Tailscale, a reverse proxy) to avoid it. See
-  [docs/security.md](docs/security.md) §5.
+- HTTPS accepts only the host-prefixed session cookie. Sign in again when switching from HTTP.
+  Logout requires the active session's CSRF token. The proxy must preserve Host unless forwarded
+  Host trust is explicitly enabled for a trusted peer.
 - `doctor` warns when `data/secrets/` is wider than `0700` or a file in it wider than `0600`.
 - The installer never runs the app as root to cope with a root-owned `data/`: it gives the
   directory back to you with a throwaway container or prints the `sudo chown` line (rootless

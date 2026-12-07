@@ -1,11 +1,11 @@
-"""Runtime routes: ``/healthz``, ``/readyz``, ``/api/v1/version``, ``/api/v1/connection``
+"""Runtime routes: ``/healthz``, ``/readyz``, ``/api/v1/version``
 (api-contract §8.2)."""
 
 from __future__ import annotations
 
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends
 from fastapi.responses import JSONResponse
 
 from slipcase import __version__
@@ -15,12 +15,10 @@ from slipcase.db.readiness import Readiness
 from slipcase.db.session import Database
 from slipcase.schemas.common import ErrorEnvelope
 from slipcase.schemas.runtime import (
-    ConnectionResponse,
     HealthResponse,
     ReadyResponse,
     VersionResponse,
 )
-from slipcase.security.auto_tls import AutoHttpsStatus
 
 __all__ = ["router"]
 
@@ -62,13 +60,3 @@ def version(db: Annotated[Database, Depends(get_db)]) -> JSONResponse:
     return JSONResponse(
         {"app_version": __version__, "api_version": "1", "schema_revision": revision}
     )
-
-
-@router.get("/api/v1/connection", response_model=ConnectionResponse, tags=["runtime"])
-async def connection(request: Request) -> JSONResponse:
-    """Whether automatic HTTPS is serving, and on which (published) port. No authentication:
-    the scan screen asks before anyone signs in, and nothing here is secret (ADR-0014)."""
-    status: AutoHttpsStatus | None = getattr(request.app.state, "auto_https", None)
-    if status is None:
-        return JSONResponse({"auto_https": False, "https_port": None})
-    return JSONResponse({"auto_https": True, "https_port": status.published_port})

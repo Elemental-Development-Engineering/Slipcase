@@ -40,10 +40,8 @@ background: plan §13, ADR-0010 and `docs/security.md` §5.
   arm64. The installer checks all of this and prints the command that fixes what is missing.
 - A **local disk** for `data/` (not NFS/SMB/FUSE: SQLite WAL needs real file locking).
   `/backups` may be a NAS mount.
-- Nothing else. Phones need a secure (`https://`) address for live-camera scanning, and the app
-  serves one itself (section 3, Profile 0); Tailscale or a reverse proxy are better when you have
-  them (section 4). Without HTTPS everything works except live-camera scanning; photo capture
-  still works.
+- Live camera scanning requires HTTPS on household phones. Use Tailscale Serve, a reverse proxy
+  or operator TLS (sections 3 and 4). Photo capture and manual entry work over HTTP.
 
 ## 2. Install from the published image
 
@@ -61,10 +59,9 @@ space), creates `~/slipcase` with `data/` (0700) and `backups/` owned by you, wr
 your UID and primary GID (`PUID`, `PGID`) so the container runs as you (rootless Docker: `0:0`,
 which is your own user outside the container), downloads `compose.yaml` and checks it against the
 release's `SHA256SUMS` (the release's `compose.yaml` pins the image by tag and digest), pulls the
-image, picks free host ports (8080 and 8443, or the next free ones), starts the app and waits for
-`/readyz`. If Tailscale is logged in here it offers to publish the app on your tailnet
-(`tailscale serve`, Profile 2 in section 3) and registers the `….ts.net` name with the app. It
-lists this computer's LAN address and host name in `HTTPS_HOSTS` for the built-in certificate. On
+image, picks a free host port (starting at 8080), starts the app and waits for `/readyz`.
+If Tailscale is logged in, the installer offers to publish the app on your tailnet and
+registers its `*.ts.net` name with Slipcase. On
 Docker Desktop a new install keeps `/data` in the Docker volume `<name>_slipcase-data`
 (`slipcase_slipcase-data` for `~/slipcase`, step 1a). It ends with the addresses, a setup link
 with the code already in it (`…/setup#code=XXXX-XXXX-XXXX`), and a QR code of that link.
@@ -134,8 +131,7 @@ installer made; your own files there stay, and so does the directory then. A pat
 point, that has a mount anywhere below it (`backups/nas`), that is a link, or that another
 container mounts (a `backups/` two installs share) is left alone, and it says so. Kept backups in
 `backups/` go with it (it says so first). A fresh install answers on your home network over plain
-HTTP and over its own built-in HTTPS ("Secure (built in)" in the summary; the browser warns once,
-section 3 Profile 0); section 4 explains HTTPS on phones.
+HTTP. For HTTPS on phones, see section 4.
 
 | Option | Effect |
 |---|---|
@@ -145,7 +141,7 @@ section 3 Profile 0); section 4 explains HTTPS on phones.
 | `--force` | allow `--version` to go to an older release than the one installed |
 | `--no-backup` | update without the backup made first (`rollback` then cannot undo that update) |
 | `--use-existing-data` | Docker Desktop: use the catalog volume an earlier install of the same name left behind |
-| `--port N`, `--https-port N` | fixed host ports instead of the first free ones |
+| `--port N` | Fixed host port |
 | `--local-only` | answer on this computer only (`127.0.0.1`); `--lan` undoes it |
 | `--tailscale`, `--no-tailscale` | set up `tailscale serve` without asking, or never offer it |
 | `--bundle DIR` | install a side-loaded bundle (`image.tar.gz`, `compose.yaml`, `SHA256SUMS`); automatic when `image.tar.gz` sits next to the script |
@@ -190,8 +186,7 @@ cp ~/slipcase-by-hand/backups/NAME.zip ~/slipcase/backups/
 The restore migrates the catalog to the new version when the backup is older. Agents need new
 secrets afterwards (`slipcase agent rotate NAME`). On Docker Desktop with the old catalog in
 `data/`, the new install keeps it in a Docker volume instead (step 1a), which is the point. If the
-old install used other ports (`SLIPCASE_HTTP_PORT`, `SLIPCASE_HTTPS_PORT` in its `.env`), give
-the same ones to the installer: `… | sh -s -- --yes --port 8090 --https-port 8444`.
+old install used a custom host port, pass it to the installer with `--port`.
 
 **An install made by a pre-release installer, or an installer-made install that lost its
 record** (no `slipcase.record` in its directory) moves the same way. Its helper refuses it, so
@@ -215,7 +210,7 @@ the `docker volume rm` it also prints unless you mean it: that volume *is* your 
 
 **Carry over by hand** what the old install had beyond the installer's settings: from the old
 `.env`, lines such as `TRUSTED_PROXIES`, `TLS_CERT_FILE`/`TLS_KEY_FILE`, `BACKUP_RETENTION`, mail
-settings or names you added to `HTTPS_HOSTS` (compare with `.env.example`); from the old
+settings or allowed host names (compare with `.env.example`); from the old
 `compose.override.yaml`, another `backups` mount (a NAS share) or anything else you added. Put
 them into the new install's `.env` and `compose.override.yaml`, then `~/slipcase/slipcase
 restart`.
@@ -234,10 +229,10 @@ run --rm slipcase slipcase-admin restore /backups/NAME --force`), then start it 
 ### 1. By hand: the compose file
 
 `compose.yaml` runs as-is in a directory that holds it plus `data/` and `backups/` owned by the
-user the container runs as (`PUID`:`PGID`, default 1000:1000). Every host-specific value has a
+user the container runs as (`PUID`:`PGID`, default 65532:65532). Every host-specific value has a
 default and can be set in an optional `.env` beside it (`.env.example` lists them in its first
 block): `PUID`, `PGID`, `SLIPCASE_BIND` (0.0.0.0, or 127.0.0.1 for this host only),
-`SLIPCASE_HTTP_PORT` (8080), `SLIPCASE_HTTPS_PORT` (8443) and `HTTPS_HOSTS`.
+and `SLIPCASE_HTTP_PORT` (8080). Override `PUID` and `PGID` to match bind-mount ownership.
 
 ```sh
 mkdir -p ~/slipcase/backups && mkdir -m 0700 ~/slipcase/data && cd ~/slipcase
@@ -281,7 +276,7 @@ already contains `/data/db` is no longer empty and keeps the ownership you set):
 ```sh
 docker run --rm --user 0 --entrypoint sh -v slipcase_slipcase-data:/data \
   "$(awk '/image:/ {print $2}' compose.yaml)" \
-  -c 'mkdir -p -m 700 /data/db && chown -R 1000:1000 /data && chmod 700 /data'
+  -c 'mkdir -p -m 700 /data/db && chown -R 65532:65532 /data && chmod 700 /data'
 ```
 
 (That runs the image named in your `compose.yaml`.) Snapshots under `backups/` are plain files and
@@ -368,8 +363,7 @@ non-loopback address, or can be set later (section 8, `set-base-url`).
 
 ### 5. After setup
 
-1. On a phone, open Scan and tap **Switch to the secure address** (section 3, Profile 0), or use
-   the Tailscale address; or accept photo-capture mode.
+1. On a phone, open Scan over HTTPS for the live camera or use photo capture on HTTP.
 2. Optionally paste a TMDB key in Settings → Metadata sources (section 2d), then create person
    profiles, locations and formats.
 3. Optionally enable agent access (section 2a below): issue a token with `catalog:read` first
@@ -692,59 +686,8 @@ docker compose up -d  # re-reads .env
 
 Slipcase never requests certificates from anywhere, opens no ports on your router, and must
 not be exposed broadly to the internet. Inside the container it listens on HTTP `PORT` (8080)
-and, by default, on HTTPS 8443 with a certificate it makes itself (Profile 0). `compose.yaml`
-publishes both on every network interface of the host (`SLIPCASE_BIND=0.0.0.0`), so the app
-answers on your home network out of the box; `SLIPCASE_BIND=127.0.0.1` (installer:
-`--local-only`) keeps it to the host itself, for Profile 2 or a single-computer install. Nothing
-is reachable from the internet unless your router forwards a port, which you should never do.
-
-### Profile 0: built-in HTTPS, automatic (the default)
-
-Nothing to set up. On first start Slipcase makes its own certificate in `/data/tls/` and also
-answers over HTTPS on container port **8443**, beside plain HTTP on 8080. The installer and the
-published `compose.yaml` (§2) already publish both: HTTPS on host port `SLIPCASE_HTTPS_PORT`
-(default 8443), which compose also hands to the app as `PUBLISHED_HTTPS_PORT`, and the
-installer writes this computer's LAN address and host name into `HTTPS_HOSTS`. The installer's
-summary and `./slipcase status` show the result as "Secure (built in): https://…".
-
-On a phone, open Slipcase at its usual `http://` address and tap **Scan**: the notice there
-offers **Switch to the secure address** (`https://<same address>:8443`). The browser warns once,
-because the certificate was made by your own Slipcase server rather than a public authority:
-
-- iPhone and iPad (Safari): **Show Details**, then **visit this website**, then confirm;
-- Android (Chrome): **Advanced**, then **Proceed to … (unsafe)**.
-
-After that the page is HTTPS, the camera can be used, and you stay signed in (a session started
-on the `http://` address carries over). The phone remembers the choice for this certificate, so
-it does not warn again until the certificate is replaced.
-
-- **The certificate.** ECDSA P-256, SHA-256, valid for 397 days, kept across restarts and
-  upgrades in `/data/tls/` (key `0600`). It names `localhost`, `127.0.0.1`, `::1`, the container
-  host name and everything in `HTTPS_HOSTS`. Put the names and addresses phones will use there
-  (the installer fills it in), e.g. `HTTPS_HOSTS=nas.lan,192.168.1.20`; the app also answers to
-  every valid entry, on both ports, with no other setting. Slipcase makes a new
-  certificate only when the file is missing or damaged, 30 days before it expires, or when
-  `HTTPS_HOSTS` gains a name it does not cover; phones then warn once more.
-- **Check it is yours.** The log prints its SHA-256 fingerprint at every start
-  (`docker compose logs slipcase | grep "certificate SHA-256"`), and
-  `slipcase-admin doctor` shows it too. On the phone, the warning page's details (Safari: "View
-  Certificate"; Chrome: tap the "Not secure" label, then the certificate) show the same
-  fingerprint. Compare a few groups of digits before you proceed the first time.
-- **Other ports.** If host port 8443 is taken, the installer picks the next free one; by hand,
-  set `SLIPCASE_HTTPS_PORT=9443` in `.env` (with your own compose file, publish `"9443:8443"`
-  and set `PUBLISHED_HTTPS_PORT=9443` so the app links to the right address). `HTTPS_PORT`
-  changes the port inside the container (rarely needed).
-- **Turning it off.** `AUTO_HTTPS=false` serves plain HTTP only. Supplying your own certificate
-  (Profile 3) also turns it off.
-- **Never blocks start-up.** If the certificate cannot be written or port 8443 is in use, the log
-  shows one warning (`automatic HTTPS is off: …`) and Slipcase keeps serving HTTP.
-- **Backups.** The certificate and its key are never in a backup archive or export, and a
-  restore leaves them alone, so phones keep trusting the server after a restore. A restore onto
-  another machine gets that machine's own certificate.
-
-A certificate your phones already trust (Profiles 1 to 3) is still the better choice when you
-have one: no warning, and protection from the very first visit (`docs/security.md` §5,
-"Automatic HTTPS in plain words").
+unless you configure operator TLS. Compose publishes that port on the home network. Set
+`SLIPCASE_BIND=127.0.0.1` to restrict access to the host for Tailscale Serve or a host proxy.
 
 ### Profile 1: reverse proxy container on the same Docker network
 
@@ -764,11 +707,11 @@ networks:
 
 Caddy example: `slipcase.example.net { reverse_proxy slipcase:8080 }`.
 
-- The proxy **must preserve the browser's `Host` header** (nginx: `proxy_set_header Host $host;`).
-- Set `TRUSTED_PROXIES` in `.env` to the proxy container's address or the network CIDR (find it
-  with `docker network inspect proxy`), e.g. `TRUSTED_PROXIES=172.18.0.0/16`. Only then are
-  `X-Forwarded-For` and `X-Forwarded-Proto` honoured, which gives correct client IPs for
-  throttling and logs and correct HTTPS detection for the `Secure` cookie flag.
+- Preserve the browser's Host including its port (nginx: `proxy_set_header Host $http_host;`).
+- Pin the proxy container's exact IP, for example `TRUSTED_PROXIES=172.18.0.2`, and configure
+  the proxy to overwrite forwarded headers. Slipcase then uses valid forwarded client IPs and
+  the forwarded scheme. Enable `TRUST_FORWARDED_HOST=true` only if the proxy overwrites
+  `X-Forwarded-Host` with the validated original authority.
 - Open the setup link through the proxy's address, so that becomes the base URL. If you set up
   at another address first, add the proxy's name under **Settings → Other addresses** (or make it
   the address in **Settings → Address**, or set `BASE_URL=https://slipcase.example.net`).
@@ -777,7 +720,7 @@ Caddy example: `slipcase.example.net { reverse_proxy slipcase:8080 }`.
 
 A proxy running on the host (or `tailscale serve`) forwards to `http://127.0.0.1:<http port>`.
 Set `SLIPCASE_BIND=127.0.0.1` in `.env` (installer: `--local-only`) if the app should answer
-only through the proxy; leave it to keep the plain and built-in addresses on your home network
+only through the proxy; leave it to keep the HTTP address on your home network
 too.
 
 **Tailscale, the easy way.** When Tailscale is logged in with HTTPS certificates on for the
@@ -795,12 +738,10 @@ sudo tailscale serve --bg --https=443 http://127.0.0.1:8080
 tailscale serve status                     # shows https://<host>.<tailnet>.ts.net
 ```
 
-**`TRUSTED_PROXIES` is optional.** Without it everything works over the proxy, but the audit log
-and the sign-in throttle see the proxy's address for every visitor, and sessions use the plain
-cookie rather than the `Secure` `__Host-` one (the tailnet or the proxy's TLS still encrypts the
-connection). With it, set to the address below, the app reads the visitor and `https` from the
-proxy's headers; but Docker's port forwarding can deliver requests from your network from that
-same gateway address, so trust it only with `SLIPCASE_BIND=127.0.0.1` (`--local-only`).
+Set the effective base URL to the external HTTPS origin, including any non-default port,
+so requests with that Host receive secure session cookies. To use the forwarded client IP
+and scheme, pin the proxy's exact peer IP. Trust the Docker gateway only when publishing to
+loopback: Docker can present other clients with that same source IP.
 
 Host proxies reach the container from the Docker bridge gateway of the install's Compose project
 (`<project>_default`; `slipcase_default` for `~/slipcase`), not from `127.0.0.1`. To trust it:
@@ -817,13 +758,13 @@ Settings → Other addresses (or `slipcase-admin hosts add`, below).
 
 For a household LAN with no proxy and a certificate you already have. Supply your own certificate
 and key (section 4), mount them read-only, and publish on the LAN address only. With these set,
-`PORT` itself speaks HTTPS and the automatic HTTPS listener of Profile 0 does not start:
+`PORT` itself speaks HTTPS with the supplied certificate:
 
 ```yaml
 services:
   slipcase:
-    ports:
-      - "192.168.1.10:8443:8443"      # your LAN IP; not 0.0.0.0
+    ports: !override
+      - "192.168.1.10:8080:8080"      # your LAN IP; not 0.0.0.0
     volumes:
       - ./data:/data
       - ./backups:/backups
@@ -831,10 +772,10 @@ services:
 ```
 
 ```ini
-PORT=8443
+PORT=8080
 TLS_CERT_FILE=/certs/slipcase.crt
 TLS_KEY_FILE=/certs/slipcase.key
-BASE_URL=https://slipcase.lan:8443
+BASE_URL=https://slipcase.lan:8080
 ```
 
 The key must be readable by the container UID. Restrict access with the host firewall to the LAN
@@ -846,8 +787,6 @@ Once the first account exists (or a base URL is configured), Slipcase answers to
 addresses, each on any port, with no other configuration:
 
 - the host of the base URL, if one is configured;
-- every valid name and address in `HTTPS_HOSTS` (the installer writes the LAN address and host
-  names there);
 - `localhost`, `127.0.0.1` and `[::1]`;
 - any private IP address typed as numbers: home LAN addresses (`192.168.x.x`, `10.x.x.x`,
   `172.16.x.x` to `172.31.x.x`), Tailscale `100.x.y.z` and IPv6 `fd…`/`fe80…` addresses. So
@@ -881,21 +820,12 @@ qualify, so live scanning needs one of:
 
 | Option | How |
 |---|---|
-| Built-in HTTPS, automatic (default) | Profile 0: nothing to configure; tap **Switch to the secure address** on the Scan screen and accept the warning once per phone |
 | Existing reverse proxy | Profile 1 with a real or internal-CA certificate |
 | Tailscale Serve | Profile 2; certificates are automatic on `*.ts.net` |
 | Built-in TLS | Profile 3 with `tailscale cert <host>.<tailnet>.ts.net`, an internal CA such as step-ca, or mkcert with its root CA installed on every phone |
 
-Test the exact path from the phones you will scan with. Agents on other machines must use HTTPS
-too; with Profile 0 an agent must trust the certificate it is shown (pin the `cert.pem` from
-`/data/tls/`, or better, use a certificate from Profiles 1 to 3).
-
-**Profile 0 on a phone, step by step.** Open the usual `http://` address, sign in, tap Scan.
-Tap **Switch to the secure address**. Safari: **Show Details** → **visit this website** →
-**Visit Website**. Chrome: **Advanced** → **Proceed to … (unsafe)**. The Scan screen then shows
-the live camera after you allow it. Bookmark or add the `https://` address to the home screen so
-you land there next time. If the warning comes back later, the certificate was replaced (see
-Profile 0); check the fingerprint and accept it again.
+Open the HTTPS address on each phone, sign in, and allow camera access. Agents on other
+machines should also use the trusted HTTPS address.
 
 **Plain-HTTP fallback.** Over `http://` on the LAN the scanner screen offers photo capture: the
 phone's camera app takes a picture of the barcode and it is decoded on the device. Typing the
@@ -1104,8 +1034,8 @@ and a JSON plus CSV export of the same data (api-contract §15.3). Archives are 
 to `/backups` (`BACKUP_DIR`) and named `slipcase-backup-<YYYYMMDDTHHMMSSZ>-<id>.zip`. If
 `/backups` is not mounted or not writable, they go to `/data/backups` and Settings warns.
 
-**What is not in an archive:** `/data/secrets/`, the automatic HTTPS certificate and key
-(`/data/tls/`, left alone by a restore too), photos staged for AI analysis, temporary files,
+**What is not in an archive:** `/data/secrets/`, operator TLS files,
+photos staged for AI analysis, temporary files,
 sessions, and the agent tokens' secret hashes (section "Accounts, sessions and tokens" below).
 **What is in it:** password hashes and personal reading and viewing history. Treat an archive as
 being as private as the data directory: it is written `0600`, and off-host copies should be encrypted.
@@ -1551,7 +1481,7 @@ you); on a hand-made install use your own directory.
    live one without the public address (`BASE_URL`, `TRUSTED_PROXIES`), the listening port and TLS
    files (`PORT`, `TLS_*`), the AI settings (`AI_*`), every `BACKUP_*` line, and what the installer
    wrote for the live install (`COMPOSE_PROJECT_NAME`, the `SLIPCASE_*` bind address, ports and
-   Tailscale lines, `HTTPS_HOSTS`), with the background jobs, the schedule and MCP switched off,
+   Tailscale lines and proxy trust), with the background jobs, the schedule and MCP switched off,
    and `BACKUP_DIR` pointing at the drill's own `./backups` mount. The release rehearsal's drill
    ([guides/release-verification.md](guides/release-verification.md) 7.3) strips the same list.
    Its `compose.yaml` is the live one unchanged; the last lines of its `.env` give it its own
@@ -1563,9 +1493,9 @@ you); on a hand-made install use your own directory.
    mkdir -p ~/slipcase-drill/backups && mkdir -m 0700 ~/slipcase-drill/data
    cd ~/slipcase-drill
    install -m 0600 /dev/null .env
-   grep -vE '^(BASE_URL=|TRUSTED_PROXIES=|PORT=|TLS_|BACKUP_|AI_|MCP_ENABLED=|JOBS_ENABLED=|COMPOSE_PROJECT_NAME=|SLIPCASE_|HTTPS_HOSTS=)' ~/slipcase/.env >> .env
+   grep -vE '^(BASE_URL=|TRUSTED_PROXIES=|PORT=|TLS_|BACKUP_|AI_|MCP_ENABLED=|JOBS_ENABLED=|COMPOSE_PROJECT_NAME=|SLIPCASE_|TRUST_FORWARDED_HOST=)' ~/slipcase/.env >> .env
    printf '%s\n' JOBS_ENABLED=false BACKUP_SCHEDULE=off BACKUP_DIR=/backups MCP_ENABLED=false >> .env
-   printf '%s\n' COMPOSE_PROJECT_NAME=slipcase-drill SLIPCASE_BIND=127.0.0.1 SLIPCASE_HTTP_PORT=8081 SLIPCASE_HTTPS_PORT=8444 >> .env
+   printf '%s\n' COMPOSE_PROJECT_NAME=slipcase-drill SLIPCASE_BIND=127.0.0.1 SLIPCASE_HTTP_PORT=8081 >> .env
    cp ~/slipcase/compose.yaml compose.yaml
    docker compose config | grep -E 'container_name|published|/backups'   # slipcase-drill, 8081, 8444, ./backups
    grep -E '^(JOBS_ENABLED|BACKUP_SCHEDULE|BACKUP_DIR|MCP_ENABLED)=' .env
@@ -1666,17 +1596,14 @@ unset. See `.env.example` for comments.
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `BASE_URL` | unset (wizard asks) | Public URL for links and agent snippets. With an `https` base URL on the default port, a plain-HTTP request to the same host name on port 80 counts as HTTPS (that is how an HTTPS proxy not in `TRUSTED_PROXIES` is recognised; the two look identical to the app), so http sign-in there fails closed. Do not publish Slipcase's HTTP port as 80 next to an `https://host` base URL without listing the proxy in `TRUSTED_PROXIES` |
+| `BASE_URL` | unset (wizard asks) | Public URL for links and agent snippets. An HTTPS base URL marks requests with a matching Host and port as HTTPS. A Host header without a port matches an HTTPS base URL on port 443. Preserve the external Host when proxying |
 | `PORT` | `8080` | Listen port inside the container |
 | `TZ` | `UTC` | Household timezone |
 | `DATA_DIR` / `BACKUP_DIR` | `/data` / `/backups` | In-container paths |
-| `TLS_CERT_FILE` / `TLS_KEY_FILE` | unset | Built-in HTTPS with your own certificate on `PORT` (set both; turns automatic HTTPS off; Profile 3) |
-| `AUTO_HTTPS` | `true` | Also serve HTTPS on `HTTPS_PORT` with a self-signed certificate kept in `/data/tls/` (Profile 0). Off when `TLS_CERT_FILE`/`TLS_KEY_FILE` are set |
-| `HTTPS_PORT` | `8443` | Container port of the automatic HTTPS listener; must differ from `PORT` |
-| `HTTPS_HOSTS` | unset | Comma list of extra DNS names and IP addresses for the certificate (e.g. `nas.lan,192.168.1.20`); no ports, schemes or wildcards. Every valid entry is also an allowed address (like `ALLOWED_HOSTS`). An entry that is not a valid name or address is left out of the certificate with a warning in the log and in `doctor` (never stops start-up). Empty means none. Adding a name makes a new certificate at the next start |
-| `PUBLISHED_HTTPS_PORT` | unset (`HTTPS_PORT`) | The host port mapped to `HTTPS_PORT`, used to build the secure address the app offers |
-| `TRUSTED_PROXIES` | unset | Proxy IPs/CIDRs whose forwarded headers are trusted |
-| `ALLOWED_HOSTS` | unset | Extra host names, merged with Settings → Other addresses and `slipcase-admin hosts` (private IP addresses, localhost, the base URL host and `HTTPS_HOSTS` names never need listing). Once the first account exists, any other name gets "Slipcase does not answer to this address" |
+| `TLS_CERT_FILE` / `TLS_KEY_FILE` | unset | Built-in HTTPS with your own certificate on `PORT` (set both, Profile 3) |
+| `TRUST_FORWARDED_HOST` | `false` | Accept forwarded Host from a trusted proxy that overwrites the header |
+| `TRUSTED_PROXIES` | unset | Pin the exact IP of each trusted proxy. Forwarded client IP and scheme are honoured |
+| `ALLOWED_HOSTS` | unset | Extra host names, merged with Settings → Other addresses and `slipcase-admin hosts` (private IP addresses, localhost, and the base URL host never need listing). Once the first account exists, any other name gets "Slipcase does not answer to this address" |
 | `MCP_ENABLED` | `false` | Agent MCP endpoint |
 | `AI_ENABLED` | `false` | Optional AI-assisted intake (§2c). Environment only, shown read-only in Settings |
 | `AI_ENDPOINT` | unset | OpenAI-compatible base URL ending before `/chat/completions`, e.g. `https://api.example.com/v1` or `http://192.168.1.20:11434/v1` |
@@ -1728,10 +1655,7 @@ network/FUSE filesystems, backups sharing the data disk, the certificate, and a 
 | `403 CSRF_FAILED` on login or setup | The browser's `Origin` does not match the address the app sees: a proxy rewriting `Host` (or adding its own port), or plain `http://` on the base URL's `https` name. |
 | Wrong client IP, or session cookie lacks `Secure` behind a proxy | `TRUSTED_PROXIES` is not set (optional for a host proxy or Tailscale: §3 Profile 2 has the trade-off) or wrong; use the address the app sees (the bridge gateway for host proxies). |
 | `other containers already use this name, this directory or its catalog`, or `Conflict. The container name … is already in use` | A second install on this computer with the same name. Nothing was changed. See "Two installs on one computer" below. |
-| Camera button missing or "permission denied" on phone | Not a secure context. Use HTTPS (section 4): with Profile 0, tap **Switch to the secure address** on the Scan screen; or use photo capture. |
-| Phone says "This Connection Is Not Private" / "Your connection is not private" on the `https://…:8443` address | Expected the first time (Profile 0): the certificate was made by your own Slipcase server. Compare the fingerprint with the log or `doctor`, then Safari **Show Details** → **visit this website**, Chrome **Advanced** → **Proceed**. |
-| The warning comes back on a phone that had accepted it | The certificate was replaced: it was near expiry, `HTTPS_HOSTS` gained a name, or `/data` was replaced. `doctor` shows the current one; accept it once more. |
-| No "Switch to the secure address" button, or the secure address does not load | The log has `automatic HTTPS is off: …` (port 8443 in use, or `/data/tls` not writable), host port 8443 is not published in `compose.yaml`, `AUTO_HTTPS=false`, or `TLS_CERT_FILE` is set. Publish the port (and set `PUBLISHED_HTTPS_PORT` if the host port differs), fix the cause in the warning, restart. |
+| Camera button missing or "permission denied" on phone | Not a secure context. Use HTTPS (section 4): set up a reverse proxy or Tailscale Serve, or use photo capture. |
 | Safari: no "visit this website" link, only "Go Back" | Not expected for this certificate; note the iOS version and the exact text and report it (`docs/verification-pending.md` V-19). Meanwhile use photo capture or a Profile 1-3 certificate. |
 | `/readyz` 503 after upgrade | `AUTO_MIGRATE=false` and migrations pending: stop the app, `docker compose run --rm slipcase slipcase-admin migrate`, start it (§5 step 5). |
 | Pull fails with `unauthorized` / `denied` / `manifest unknown` | The image tag does not exist: check the `image:` line in `compose.yaml` against the release you downloaded it from (`grep image: compose.yaml`), and that you did not edit it. The package is public and needs no login. |
@@ -1768,7 +1692,7 @@ directory, before anything changes.
 - **To update the existing one**, run the installer with its directory (`--dir /srv/slipcase`) or
   use the helper in that directory.
 - **To install a second one**, give it its own directory, name and ports:
-  `sh install.sh --dir ~/slipcase-lab --name slipcase-lab --port 18100 --https-port 18101`.
+  `sh install.sh --dir ~/slipcase-lab --name slipcase-lab --port 18100`.
   Without `--name` the name is the directory's (`slipcase-lab` here). A name already taken by
   another install stops the installer, which names what holds it and offers a free `<name>-2` …
   `<name>-9` (and another directory) as complete commands; it never picks one by itself. Its
@@ -1831,7 +1755,7 @@ Every API error has the same shape: `error.code`, a human `message`, a `hint`, `
 |---|---|---|
 | `401 UNAUTHENTICATED`, `invalid_credentials` | Wrong username or password. Repeated failures are throttled (`429 RATE_LIMITED`). | Retry after the `retry_after_seconds`. Forgotten password: "Lost the admin password" below. |
 | `401 UNAUTHENTICATED`, `session_expired` | The browser session ended. | Sign in again. Also happens after every restore. |
-| Asked to sign in after switching to the secure address | Not expected when you were signed in on the `http://` address of the same host name or IP (the session carries over). It happens when the two addresses use different names (cookies are per host name), or after signing out. | Sign in once on the secure address. |
+| Asked to sign in after switching to HTTPS | Sign in at the HTTPS address to establish a secure session. |
 | `401 UNAUTHENTICATED`, `invalid_setup_code` | A wrong or stale setup code. | `~/slipcase/slipcase setup-link` gives the current link; by hand, `docker compose logs slipcase \| grep "SLIPCASE SETUP CODE"` (a restart makes a fresh one). |
 | `409 SETUP_ALREADY_COMPLETE` | The instance already has an admin. | Sign in instead. |
 | `400 HOST_NOT_ALLOWED` | The name you used is not one Slipcase answers to. Private IP addresses (LAN, Tailscale) always work. | Use the usual address or the LAN IP, then add the name under Settings → Other addresses (or `slipcase-admin hosts add`, or `ALLOWED_HOSTS`); make the proxy keep the `Host` header. Recover with `slipcase-admin set-base-url`. |
@@ -1936,7 +1860,7 @@ history) and anything uncertain goes through human review.
 **What you must do.**
 
 - Do not expose Slipcase to the internet. By default it answers on your home network (the
-  plain and built-in HTTPS ports on every interface of the host); keep that network trusted, or
+  application port on every interface of the host); keep that network trusted, or
   answer on the host only (`--local-only`, `SLIPCASE_BIND=127.0.0.1`) behind a proxy or
   Tailscale (tailnet only, not Funnel). Never forward the port from your router.
 - Use HTTPS for phones and for any agent on another machine (§3, §4).

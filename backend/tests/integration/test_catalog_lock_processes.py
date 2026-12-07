@@ -59,7 +59,6 @@ def _env(settings: Settings, **extra: str) -> dict[str, str]:
         **os.environ,
         "DATA_DIR": str(settings.data_dir),
         "BACKUP_DIR": str(settings.backup_dir),
-        "AUTO_HTTPS": "false",
         "JOBS_ENABLED": "false",
         "LOG_LEVEL": "info",
         "PYTHONUNBUFFERED": "1",

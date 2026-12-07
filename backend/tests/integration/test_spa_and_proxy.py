@@ -119,7 +119,9 @@ def test_not_built_page(client: TestClient) -> None:
 TRUSTED = (ipaddress.ip_network("10.0.0.0/8"), ipaddress.ip_network("::1/128"))
 
 
-def _run(peer: str, headers: dict[str, str], trusted: Any = TRUSTED) -> dict[str, Any]:
+def _run(
+    peer: str, headers: dict[str, str], trusted: Any = TRUSTED, *, trust_host: bool = False
+) -> dict[str, Any]:
     seen: dict[str, Any] = {}
 
     async def inner(scope: Any, receive: Any, send: Any) -> None:
@@ -141,7 +143,9 @@ def _run(peer: str, headers: dict[str, str], trusted: Any = TRUSTED) -> dict[str
     async def send(_: Any) -> None:
         return None
 
-    asyncio.run(ProxyHeadersMiddleware(inner, trusted)(scope, noop, send))
+    asyncio.run(
+        ProxyHeadersMiddleware(inner, trusted, trust_forwarded_host=trust_host)(scope, noop, send)
+    )
     return seen
 
 
@@ -154,7 +158,16 @@ FORWARDED = {
 
 def test_trusted_proxy_headers_are_applied() -> None:
     seen = _run("10.0.0.2", FORWARDED)
-    assert seen == {"client": ("203.0.113.9", 0), "scheme": "https", "host": "catalog.lan"}
+    assert seen == {"client": ("203.0.113.9", 0), "scheme": "https", "host": "internal:8080"}
+    assert _run("10.0.0.2", FORWARDED, trust_host=True)["host"] == "catalog.lan"
+
+
+def test_forwarded_for_ignores_non_ip_entries() -> None:
+    assert _run("10.0.0.2", {"X-Forwarded-For": "203.0.113.8, broken"})["client"] == (
+        "203.0.113.8",
+        0,
+    )
+    assert _run("10.0.0.2", {"X-Forwarded-For": "broken"})["client"] == ("10.0.0.2", 1234)
 
 
 def test_untrusted_peer_headers_are_ignored() -> None:
@@ -172,3 +185,33 @@ def test_bad_proto_is_ignored_and_ipv6_peer_trusted() -> None:
     assert _run("10.0.0.2", {"X-Forwarded-Proto": "gopher"})["scheme"] == "http"
     assert _run("::1", {"X-Forwarded-Proto": "https"})["scheme"] == "https"
     assert is_trusted("[::1]", TRUSTED) and not is_trusted("testclient", TRUSTED)
+
+
+@pytest.mark.parametrize("path", ["/mcp", "/mcp/missing"])
+def test_mcp_responses_are_not_cached(spa: TestClient, path: str) -> None:
+    assert spa.get(path).headers["Cache-Control"] == "no-store"
+
+
+async def test_request_context_restores_actor_after_failure() -> None:
+    from starlette.types import Message, Receive, Scope, Send
+
+    from slipcase.api.middleware import RequestContextMiddleware
+    from slipcase.log import actor_label_var
+
+    async def fail(scope: Scope, receive: Receive, send: Send) -> None:
+        assert actor_label_var.get() is None
+        actor_label_var.set("test-user")
+        raise ValueError("fixture")
+
+    async def receive() -> Message:
+        return {"type": "http.request", "body": b""}
+
+    async def send(message: Message) -> None:
+        pass
+
+    token = actor_label_var.set("outer-context")
+    try:
+        await RequestContextMiddleware(fail)({"type": "http", "headers": []}, receive, send)
+        assert actor_label_var.get() == "outer-context"
+    finally:
+        actor_label_var.reset(token)

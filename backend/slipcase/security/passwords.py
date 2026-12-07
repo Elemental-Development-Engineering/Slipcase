@@ -13,6 +13,7 @@
 from __future__ import annotations
 
 import re
+import threading
 from dataclasses import dataclass
 from functools import lru_cache
 
@@ -41,11 +42,14 @@ DISPLAY_NAME_MAX = 100
 USERNAME_PATTERN = re.compile(r"[a-z0-9][a-z0-9._-]{2,31}")
 
 #: argon2-cffi defaults (RFC 9106 low-memory profile): Argon2id, t=3, m=64 MiB, p=4.
+ARGON2_CONCURRENCY = 4
+_HASH_SLOTS = threading.BoundedSemaphore(ARGON2_CONCURRENCY)
 _HASHER = PasswordHasher()
 
 
 def hash_password(password: str) -> str:
-    return _HASHER.hash(password)
+    with _HASH_SLOTS:
+        return _HASHER.hash(password)
 
 
 @dataclass(frozen=True, slots=True)
@@ -57,7 +61,8 @@ class Verification:
 def verify_password(password_hash: str, password: str) -> Verification:
     """Constant-work verification. Never raises for a wrong password or a malformed hash."""
     try:
-        _HASHER.verify(password_hash, password)
+        with _HASH_SLOTS:
+            _HASHER.verify(password_hash, password)
     except (VerifyMismatchError, VerificationError, InvalidHashError):
         return Verification(False)
     try:
@@ -69,7 +74,7 @@ def verify_password(password_hash: str, password: str) -> Verification:
 
 @lru_cache(maxsize=1)
 def _dummy_hash() -> str:
-    return _HASHER.hash("slipcase-dummy-password-for-timing")
+    return hash_password("slipcase-dummy-password-for-timing")
 
 
 def dummy_verify(password: str) -> None:

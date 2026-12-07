@@ -114,7 +114,7 @@ COPY licenses/ /usr/share/doc/slipcase/licenses/
 RUN mkdir -p /data /backups && chown 65532:65532 /data /backups && chmod 0700 /data
 USER 65532:65532
 WORKDIR /tmp
-EXPOSE 8080 8443
+EXPOSE 8080
 VOLUME ["/data"]
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
     CMD ["python", "-m", "slipcase.healthcheck"]

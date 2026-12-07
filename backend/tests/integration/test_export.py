@@ -189,3 +189,19 @@ def test_cli_export_writes_private_files(
     assert admin_main(["export", "--format", "csv", "--out", str(zipped)]) == 0
     assert "works.csv" in zipfile.ZipFile(zipped).namelist()
     assert "export written" in capsys.readouterr().out
+
+
+def test_csv_formula_prefixes_only_escape_text() -> None:
+    import sqlite3
+    from contextlib import closing
+
+    from slipcase.services.portability.export import TableSpec, _write_table_csv
+
+    values = ["=text", "+text", "-text", "@text", "\ttext", "\rtext", "ordinary", -12]
+    with closing(sqlite3.connect(":memory:")) as conn:
+        conn.execute("CREATE TABLE cells (value)")
+        conn.executemany("INSERT INTO cells VALUES (?)", [(v,) for v in values])
+        out = io.BytesIO()
+        list(_write_table_csv(out, conn, TableSpec("cells", "rowid"), ["value"]))
+    rows = list(csv.reader(io.StringIO(out.getvalue().decode(), newline="")))
+    assert rows == [["value"], *[["'" + str(v)] for v in values[:6]], ["ordinary"], ["-12"]]

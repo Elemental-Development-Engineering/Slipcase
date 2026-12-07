@@ -403,9 +403,8 @@ case "$1" in
                     rm -f "$S/unreadable_on_up"; echo "started||" >"$S/journal"; echo "Permission denied" >"$S/journal_unreadable"
                 fi
                 p="$(envv SLIPCASE_HTTP_PORT)"; p="${p:-8080}"
-                hp="$(envv SLIPCASE_HTTPS_PORT)"; hp="${hp:-8443}"
                 for b in $(st busy_ports ""); do
-                    if [ "$b" = "$p" ] || [ "$b" = "$hp" ]; then
+                    if [ "$b" = "$p" ]; then
                         case "$(st busy_format allocated)" in
                             allocated) echo "Error response from daemon: driver failed programming external connectivity on endpoint slipcase: Bind for 0.0.0.0:$b failed: port is already allocated" >&2 ;;
                             inuse) echo "Error response from daemon: failed to set up container networking: driver failed programming external connectivity on endpoint slipcase (0a1b): failed to bind host port for 0.0.0.0:$b:172.18.0.2:8080/tcp: address already in use" >&2 ;;

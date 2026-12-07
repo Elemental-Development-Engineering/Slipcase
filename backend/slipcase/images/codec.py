@@ -27,7 +27,6 @@ from __future__ import annotations
 import contextlib
 import hashlib
 import io
-import warnings
 from dataclasses import dataclass
 from typing import IO, Final, Literal
 
@@ -52,6 +51,10 @@ __all__ = [
     "sniff",
 ]
 
+Image.MAX_IMAGE_PIXELS = IMAGE_MAX_PIXELS
+IMAGE_MAX_DIMENSION: Final = 16383
+MAX_ICC_PROFILE_BYTES: Final = 65536
+
 register_heif_opener()
 
 SniffedKind = Literal["JPEG", "PNG", "WEBP", "HEIF"]
@@ -60,7 +63,7 @@ MasterMime = Literal["image/jpeg", "image/png", "image/webp"]
 #: ``details.accepted`` of ``415 UNSUPPORTED_MEDIA_TYPE``.
 ACCEPTED_TYPES: Final = ("image/jpeg", "image/png", "image/webp", "image/heic", "image/heif")
 #: WebP cannot encode a side longer than this.
-WEBP_MAX_DIMENSION: Final = 16383
+WEBP_MAX_DIMENSION: Final = IMAGE_MAX_DIMENSION
 #: Bytes :func:`sniff` needs.
 SNIFF_BYTES: Final = 64
 
@@ -168,27 +171,25 @@ def decode(
 
     With ``fit``, a JPEG is decoded at a reduced DCT scale that still covers a ``fit`` px wide
     variant (``Image.draft``; other formats decode at full size)."""
-    with warnings.catch_warnings():
-        warnings.simplefilter("error", Image.DecompressionBombWarning)
-        try:
-            image = Image.open(fp, formats=[_PLUGIN[kind]])
-        except (Image.DecompressionBombError, Image.DecompressionBombWarning) as exc:
-            raise ImageTooManyPixels("The image has too many pixels.") from exc
-        except Exception as exc:  # UnidentifiedImageError, OSError, SyntaxError, struct.error …
-            raise ImageDecodeFailed("The image could not be decoded.") from exc
-        width, height = image.size
-        if width <= 0 or height <= 0:
-            raise ImageDecodeFailed("The image has no pixels.")
-        if width * height > max_pixels:
-            raise ImageTooManyPixels("The image has too many pixels.")
-        if fit is not None and kind == "JPEG":
-            image.draft("RGB", _fit_box(width, height, fit))
-        try:
-            image.load()  # the full decode: truncated or corrupt data fails here
-        except (Image.DecompressionBombError, Image.DecompressionBombWarning) as exc:
-            raise ImageTooManyPixels("The image has too many pixels.") from exc
-        except Exception as exc:
-            raise ImageDecodeFailed("The image could not be decoded.") from exc
+    try:
+        image = Image.open(fp, formats=[_PLUGIN[kind]])
+    except (Image.DecompressionBombError, Image.DecompressionBombWarning) as exc:
+        raise ImageTooManyPixels("The image has too many pixels.") from exc
+    except Exception as exc:  # UnidentifiedImageError, OSError, SyntaxError, struct.error …
+        raise ImageDecodeFailed("The image could not be decoded.") from exc
+    width, height = image.size
+    if width <= 0 or height <= 0:
+        raise ImageDecodeFailed("The image has no pixels.")
+    if width * height > max_pixels or max(width, height) > IMAGE_MAX_DIMENSION:
+        raise ImageTooManyPixels("The image has too many pixels.")
+    if fit is not None and kind == "JPEG":
+        image.draft("RGB", _fit_box(width, height, fit))
+    try:
+        image.load()  # the full decode: truncated or corrupt data fails here
+    except (Image.DecompressionBombError, Image.DecompressionBombWarning) as exc:
+        raise ImageTooManyPixels("The image has too many pixels.") from exc
+    except Exception as exc:
+        raise ImageDecodeFailed("The image could not be decoded.") from exc
     return image
 
 
@@ -201,7 +202,11 @@ def _to_display_mode(image: Image.Image, target: str) -> Image.Image:
         # 16-bit / 32-bit greyscale: scale to 8 bits before the colour conversion.
         image = image.convert("I").point(lambda value: value * (1 / 256)).convert("L")
     icc = image.info.get("icc_profile")
-    if icc and image.mode in ("RGB", "RGBA", "L", "CMYK"):
+    if (
+        isinstance(icc, bytes)
+        and 0 < len(icc) <= MAX_ICC_PROFILE_BYTES
+        and image.mode in ("RGB", "RGBA", "L", "CMYK")
+    ):
         try:
             source = ImageCms.ImageCmsProfile(io.BytesIO(icc))
             out_mode = target if image.mode != "CMYK" else "RGB"

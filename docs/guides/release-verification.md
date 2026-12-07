@@ -18,7 +18,7 @@ Allow half a day with the phones, plus the drill; the clean-host test (V-06) and
 - [Where each V-item is done](#where-each-v-item-is-done)
 - [Part 1. The live instance (V-03, V-05, V-20)](#part-1-the-live-instance-v-03-v-05-v-20)
 - [Part 2. The lab instance (V-20, V-21, V-02)](#part-2-the-lab-instance-v-20-v-21-v-02)
-- [Part 3. Phones on the lab (V-19, V-01, V-08, V-09, V-18, V-10)](#part-3-phones-on-the-lab-v-19-v-01-v-08-v-09-v-18-v-10)
+- [Part 3. Phones on the lab (V-01, V-08, V-09, V-18, V-10)](#part-3-phones-on-the-lab-v-01-v-08-v-09-v-18-v-10)
 - [Part 4. Hermes on the lab (V-22, V-04, V-13, V-14, V-23)](#part-4-hermes-on-the-lab-v-22-v-04-v-13-v-14-v-23)
 - [Part 5. AI-assisted intake on the lab (V-15)](#part-5-ai-assisted-intake-on-the-lab-v-15)
 - [Part 6. Tear the lab down](#part-6-tear-the-lab-down)
@@ -59,7 +59,7 @@ EOF
 . ~/slipcase-vars.sh && echo "$TAG $LIVE $LAB"
 ```
 
-Later steps append `PUBLIC_URL`, `LAN_IP`, `LAB_PORT`, `LAB_HTTPS_PORT`, `LAB_URL` and
+Later steps append `PUBLIC_URL`, `LAN_IP`, `LAB_PORT`, `LAB_URL` and
 `ADMIN_USER` to that file, then source it again. A block that uses `PUBLIC_URL` or `LAB_URL` runs
 in a subshell that checks the value first, so an empty value or one without a host name
 (`https://`, `https://:8443`) stops the block and your terminal stays open:
@@ -103,7 +103,6 @@ mctl() { sudo -H -u hermes sh -c '. "$HOME/.config/slipcase/env"; export SLIPCAS
 | V-16 | Backup, restore drill, retention, crash recovery, rollback | Part 7, 10.1 |
 | V-17 | Load test on this host | 9.3 |
 | V-18 | Screen readers, focus, sunlight, one-handed use, desktop keyboard | 3.4 |
-| V-19 | Phones and the built-in certificate | 3.1 |
 | V-20 | The installer's Linux-only paths: addresses, ports, Tailscale route, proxy trust; unfinished-restore and leftover paths | 1.1, 2.1, 10.1 |
 | V-21 | Scanning the installer's terminal QR code with a phone | 2.2 |
 | V-22 | `agent add --user` with a real second account | 4.1 |
@@ -119,7 +118,7 @@ for V-05 and V-20. Then check what it detected and wrote:
 ```sh
 . ~/slipcase-vars.sh
 cd "$LIVE"
-grep -E '^(COMPOSE_PROJECT_NAME|PUID|PGID|SLIPCASE_BIND|SLIPCASE_HTTP_PORT|SLIPCASE_HTTPS_PORT|HTTPS_HOSTS|TRUSTED_PROXIES|SLIPCASE_TRUSTED_PEER|SLIPCASE_TAILSCALE|SLIPCASE_TAILSCALE_URL)=' .env
+grep -E '^(COMPOSE_PROJECT_NAME|PUID|PGID|SLIPCASE_BIND|SLIPCASE_HTTP_PORT|TRUSTED_PROXIES|SLIPCASE_TRUSTED_PEER|SLIPCASE_TAILSCALE|SLIPCASE_TAILSCALE_URL)=' .env
 ip -4 route get 1.1.1.1 | sed -n 's/.* src \([0-9.]*\).*/\1/p'      # this host's LAN address
 hostname; hostname -f
 docker network inspect slipcase_default --format '{{(index .IPAM.Config 0).Gateway}}'
@@ -130,10 +129,7 @@ ls -ln "$LIVE"
 Expected (to be confirmed on the first real install; record what you see):
 
 - `PUID=1000`, `PGID=1000`, and `data/` and `backups/` owned by `1000`; `SLIPCASE_BIND=0.0.0.0`;
-  `SLIPCASE_HTTP_PORT=8090`; `SLIPCASE_HTTPS_PORT=8443`, or the next free port if something
-  else holds 8443 (the summary then said "Port 8443 is in use; using … for https").
-- `HTTPS_HOSTS` holds the LAN address printed by `ip route`, the short host name and, if
-  `hostname -f` is a dotted name, that name too.
+  `SLIPCASE_HTTP_PORT=8090`.
 - No `TRUSTED_PROXIES` and no `SLIPCASE_TRUSTED_PEER` line (the installer no longer writes
   them; deployment.md §3 Profile 2); `SLIPCASE_TAILSCALE=on`, and `SLIPCASE_TAILSCALE_URL` is
   the `https://…ts.net` address that `tailscale serve status` maps to `http://127.0.0.1:8090`.
@@ -184,9 +180,7 @@ private:
 - # phone, each, with the Tailscale app on: open `$PUBLIC_URL` (`echo $PUBLIC_URL`). A padlock and
   **no certificate warning**.
 - # phone with Tailscale **off** and Wi-Fi **off** (cellular only): the address does not load.
-- `tailscale funnel status` shows nothing. The router has no port forward to this host for 8090,
-  the built-in HTTPS port or anything else. (The plain and built-in addresses answer on the home
-  network by design; nothing makes them public.)
+- `tailscale funnel status` shows nothing. The router has no port forward to this host for 8090.
 
 Write down the route, the address, who can reach it and the date: that is V-03.
 
@@ -228,13 +222,11 @@ Without `--name` the lab would be named after its directory, which is the same h
 already taken by another install is refused with the choices (deployment.md §8, "Two installs
 on one computer"). Do **not** open
 the setup link yet. Expected: "Port 8080 is in use; using … for http" (8080 is gluetun's; the
-port it picks skips 8090 too) and "Port 8443 is in use; using … for https" (the live instance
-holds 8443), the container `slipcase-lab`, and no Tailscale question. Record the ports:
+port it picks skips 8090 too), the container `slipcase-lab`, and no Tailscale question. Record the port:
 
 ```sh
 echo "export LAB_PORT=$(sed -n 's/^SLIPCASE_HTTP_PORT=//p' "$LAB/.env")" >> ~/slipcase-vars.sh
-echo "export LAB_HTTPS_PORT=$(sed -n 's/^SLIPCASE_HTTPS_PORT=//p' "$LAB/.env")" >> ~/slipcase-vars.sh
-. ~/slipcase-vars.sh && echo "lab: http $LAB_PORT, https $LAB_HTTPS_PORT"
+. ~/slipcase-vars.sh && echo "lab: http $LAB_PORT"
 docker ps --format '{{.Names}}\t{{.Ports}}' | grep slipcase       # slipcase and slipcase-lab, different ports
 grep -E '^(COMPOSE_PROJECT_NAME|SLIPCASE_TAILSCALE)=' "$LAB/.env"   # slipcase-lab; no SLIPCASE_TAILSCALE line
 ```
@@ -263,21 +255,16 @@ open **Scan**:
 
 | Check | Expected |
 |---|---|
-| The notice | "Live scanning needs a secure (HTTPS) connection…", with **Switch to the secure address**; no camera prompt, no blank viewfinder (V-09 row 11) |
+| The notice | "Live scanning needs a secure (HTTPS) connection…", with **HTTPS setup guide**; no camera prompt, no blank viewfinder (V-09 row 11) |
 | **Take or upload barcode photo** | The phone's camera or photo picker opens (V-02) |
 | Photograph a book's barcode | Decoded **on the phone**; the result panel shows it (V-02) |
 | Type the digits under **Enter code** | The same result |
 
 Do not switch yet.
 
-## Part 3. Phones on the lab (V-19, V-01, V-08, V-09, V-18, V-10)
+## Part 3. Phones on the lab (V-01, V-08, V-09, V-18, V-10)
 
-**3.1 The built-in certificate: V-19.** Run the
-[V-19 checklist](../verification-pending.md#v-19-checklist-automatic-https-on-real-phones-adr-0014)
-on both phones against the lab: the plain address is `http://<LAN_IP>:<LAB_PORT>` and the secure
-one `https://<LAN_IP>:<LAB_HTTPS_PORT>`. The fingerprint to compare with is in
-`mlab slipcase-admin doctor | grep tls`. Row 8 restarts with `~/slipcase-lab/slipcase restart`;
-row 9 adds a name to `HTTPS_HOSTS` in `~/slipcase-lab/.env`, then restarts the same way.
+**3.1 Check photo capture over HTTP.** Photograph a barcode on the LAN address and confirm it decodes.
 
 **3.2 Put the lab on the tailnet.** The live camera checks run over a certificate the phones
 already trust. The helper sets up the lab's own Tailscale route (a free tailnet HTTPS port), as
@@ -738,9 +725,9 @@ set -e
 mkdir -p ~/slipcase-drill/backups && mkdir -m 0700 ~/slipcase-drill/data
 cd ~/slipcase-drill
 install -m 0600 /dev/null .env
-grep -vE '^(BASE_URL=|TRUSTED_PROXIES=|PORT=|TLS_|BACKUP_|AI_|MCP_ENABLED=|JOBS_ENABLED=|COMPOSE_PROJECT_NAME=|SLIPCASE_|HTTPS_HOSTS=)' ~/slipcase/.env >> .env
+grep -vE '^(BASE_URL=|TRUSTED_PROXIES=|PORT=|TLS_|BACKUP_|AI_|MCP_ENABLED=|JOBS_ENABLED=|COMPOSE_PROJECT_NAME=|SLIPCASE_|TRUST_FORWARDED_HOST=)' ~/slipcase/.env >> .env
 printf '%s\n' JOBS_ENABLED=false BACKUP_SCHEDULE=off BACKUP_DIR=/backups MCP_ENABLED=false >> .env
-printf '%s\n' COMPOSE_PROJECT_NAME=slipcase-drill SLIPCASE_BIND=127.0.0.1 SLIPCASE_HTTP_PORT=8081 SLIPCASE_HTTPS_PORT=8444 >> .env
+printf '%s\n' COMPOSE_PROJECT_NAME=slipcase-drill SLIPCASE_BIND=127.0.0.1 SLIPCASE_HTTP_PORT=8081 >> .env
 cp ~/slipcase/compose.yaml ~/slipcase/slipcase .
 cp ~/slipcase/backups/"$DRILL_ARCHIVE" backups/
 docker compose config | grep -E 'container_name|published|/backups'   # slipcase-drill, 8081, 8444, ./backups
@@ -942,7 +929,7 @@ make the rehearsal's drill with the installer at the live instance's (older) ver
 . ~/slipcase-drill-vars.sh
 curl -fsSL https://github.com/Elemental-Development-Engineering/Slipcase/releases/latest/download/install.sh \
   | sh -s -- --yes --dir ~/slipcase-drill --name slipcase-drill --local-only --no-tailscale \
-      --port 8081 --https-port 8444 --version <the older version>   # or: --bundle <the older bundle>
+      --port 8081 --version <the older version>   # or: --bundle <the older bundle>
 printf '%s\n' JOBS_ENABLED=false BACKUP_SCHEDULE=off MCP_ENABLED=false >> ~/slipcase-drill/.env
 cp ~/slipcase/backups/"$DRILL_ARCHIVE" ~/slipcase-drill/backups/
 cd ~/slipcase-drill
@@ -1055,7 +1042,6 @@ Tick each when it is done **and its result is recorded**.
 - [ ] **V-16** Backup, restore drill, rotation, retention, crash recovery, rollback (Part 7, 10.1)
 - [ ] **V-17** Load test on this host (9.3)
 - [ ] **V-18** Accessibility and comfort on both phones and three desktop browsers (3.4)
-- [ ] **V-19** The built-in certificate on both phones (3.1)
 - [ ] **V-20** Installer on this host: addresses, ports, Tailscale routes, proxy trust, unfinished-restore and leftover paths (1.1, 2.1, 3.2, 10.1)
 - [ ] **V-21** The terminal QR code opens the setup link on both phones (2.2)
 - [ ] **V-22** `agent add --user hermes`: refusal, delivery, files, skill, CLI, check (4.1)

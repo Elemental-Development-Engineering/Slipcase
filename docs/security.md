@@ -32,7 +32,7 @@ Wire formats are in `docs/api-contract.md` and tables in `docs/domain-model.md`.
 
 | Actor | Authenticates with | Identity in audit (D25) | Notes |
 |---|---|---|---|
-| Anonymous | — | — | Can reach only `/healthz`, `/readyz`, `/api/v1/version`, `/api/v1/connection`, `GET/POST /api/v1/setup`, `POST /auth/login`, and static SPA assets. Anonymous browsing is off. |
+| Anonymous | — | — | Can reach only `/healthz`, `/readyz`, `/api/v1/version`, `GET/POST /api/v1/setup`, `POST /auth/login`, and static SPA assets. Anonymous browsing is off. |
 | Human user (`admin` / `editor` / `viewer`) | Session cookie | `user:<username>` | An editor may also have `can_review`. |
 | Agent | Bearer token | `agent:<name>` plus `sponsor_user_id` | Always sponsored by a human user. |
 | Background job | Internal | `system:<job-type>` plus the initiating actor | Never runs with more rights than the actor that started it. |
@@ -174,26 +174,14 @@ Visibility rules:
   - issues a fresh 32-byte session id (never reusing one, which prevents fixation);
   - stores the SHA-256 of the session id in `user_sessions`;
   - generates a CSRF token;
-  - sets the session cookie with `HttpOnly; SameSite=Lax; Path=/`, its name and `Secure`
-    decided **per request** (ADR-0014). An HTTPS request gets
-    `__Host-slipcase_session=…; Secure` (the `__Host-` prefix makes the browser insist on
-    `Secure`, `Path=/` and no `Domain`); a plain-HTTP request gets `slipcase_session=…` without
-    `Secure`. A request is HTTPS when, as far as the server can tell: its scheme is `https` after
-    trusted-proxy handling (the automatic HTTPS listener, built-in TLS, a proxy in
-    `TRUSTED_PROXIES`); or the effective base URL (`BASE_URL` env, else `app_settings.base_url`)
-    is `https` and the request's `Host` is the base URL's host, with the same port when `Host`
-    names one (an HTTPS proxy that is not in `TRUSTED_PROXIES`); or its `Origin` is `https` and is
-    the origin the browser addressed (same host and port as `Host`), which covers such a proxy on
-    another name. Only a page that really is `https` at that address sends that `Origin`; a client
-    forging it only obtains a cookie it could present anyway. One instance therefore holds
-    sessions both on `https` addresses and on plain-HTTP LAN addresses. Cookies are bound to the
-    host name but **not** to the port, so a plain-HTTP session on `http://host:8080` is also sent
-    to `https://host:8443` and carries over (the switch to the secure address needs no new
-    sign-in); the HTTPS cookie never reaches a plain-HTTP page. The two names keep an HTTPS
-    session from blocking a later plain-HTTP sign-in in the same browser (a browser ignores a
-    plain-HTTP `Set-Cookie` whose name matches an existing `Secure` cookie, RFC 6265bis §5.7).
-    The resolver prefers the `__Host-` cookie. Logout clears every session cookie the request
-    carried, with the attributes it was set with, and ends both sessions.
+  - sets a host-only cookie with `HttpOnly; SameSite=Lax; Path=/`. HTTPS uses
+    `__Host-slipcase_session` with `Secure`. HTTP uses `slipcase_session`. Only the cookie
+    for the current transport can authenticate. HTTPS login also expires the plain cookie.
+    HTTPS is determined from the ASGI scheme after trusted-proxy handling, or an exact
+    host and port match with the effective HTTPS base URL. An omitted HTTPS port means 443.
+    Sign in again when moving from HTTP to HTTPS.
+- Argon2id hashing and verification share four slots. Login and password changes reserve
+  their throttle slots before verification.
 - Throttling: 5 failures per username + client IP per 15 minutes, plus a 30-per-15-minute ceiling
   per client IP across usernames. Either gives `429` with `Retry-After`. Failures are logged, not
   audited.
@@ -203,7 +191,8 @@ Visibility rules:
   - an admin password reset;
   - deactivation of the user.
 - The client IP is the socket peer. `X-Forwarded-For` / `X-Forwarded-Proto` are honoured only when
-  the peer is in `TRUSTED_PROXIES`, using the right-most untrusted address.
+  the peer is in `TRUSTED_PROXIES`, using the right-most valid untrusted IP address. Forwarded Host additionally requires
+  `TRUST_FORWARDED_HOST=true` and a proxy that overwrites this header.
 
 ### 4.3 CSRF (D23)
 
@@ -214,7 +203,7 @@ Visibility rules:
   origin, and a failure gives `403 CSRF_FAILED` (`reason: origin`):
   - **Matching** compares scheme + host + port, never the host alone. Once the instance is
     claimed or a base URL is configured an origin matches when it is one of:
-    - a loopback origin (`localhost`, `127.0.0.1`, `[::1]`) on any port;
+    - a loopback origin (`localhost`, `127.0.0.1`, `[::1]`) on any port when the request Host is also loopback;
     - the configured base-URL origin, or a host from the runtime name allowlist (§5:
       `ALLOWED_HOSTS` ∪ Settings → Other addresses ∪ the base-URL host) on the base URL's scheme
       and port;
@@ -303,10 +292,10 @@ re-checked when the job executes. If the actor has been revoked or disabled, the
 
 | Control | Default | Notes |
 |---|---|---|
-| Network exposure | The container listens on HTTP `PORT` (8080) and, with automatic HTTPS, on `HTTPS_PORT` (8443). The shipped `compose.yaml` publishes both on every host interface (`SLIPCASE_BIND`, default `0.0.0.0`; host ports `SLIPCASE_HTTP_PORT`/`SLIPCASE_HTTPS_PORT`), so a default install answers on the home network: the household's phones and laptops are the intended clients (§1, goal 1), and every request still needs a session or a token. `SLIPCASE_BIND=127.0.0.1` (installer `--local-only`) answers on the host only, for a host proxy, Tailscale Serve or a one-computer install. | Profiles: built-in automatic HTTPS (ADR-0014), a reverse proxy on a Docker network, loopback behind a host proxy or Tailscale Serve, or LAN with built-in TLS plus a host firewall (plan §13.1). There is no UPnP, and the app never opens router ports; nothing is reachable from the internet unless the router forwards a port. The installer's Tailscale route is tailnet-only (`tailscale serve`, never Funnel). |
-| TLS | Automatic HTTPS on `HTTPS_PORT` with a self-signed certificate (`AUTO_HTTPS=true`, ADR-0014); with `TLS_CERT_FILE` and `TLS_KEY_FILE` set, `PORT` speaks TLS with the operator's certificate instead (D29) | The app never obtains certificates from anyone. The self-signed key lives in `$DATA_DIR/tls/` (dir 0700, key 0600), is never backed up, exported or restored, and its SHA-256 fingerprint is logged at start and shown by `doctor`. If it cannot be written or the port is taken, one warning is logged and HTTP keeps serving. In plain-HTTP degraded mode, cookies lack `Secure`, and `doctor` and diagnostics warn. |
+| Network exposure | Compose publishes port 8080. Set `SLIPCASE_BIND=127.0.0.1` for a host proxy or Tailscale Serve. | Keep access within the household LAN or tailnet. |
+| TLS | Terminate HTTPS at a reverse proxy or Tailscale Serve. Operator-provided `TLS_CERT_FILE` and `TLS_KEY_FILE` enable TLS on the same application port. | Use a certificate trusted by the household devices. |
 | Agents across the network | Must use HTTPS (spec §7.2) | Bearer use over plain HTTP from a non-loopback client is logged as a warning once per token per day and flagged in diagnostics. A same-host agent that calls the published port (`http://127.0.0.1:<port>`) reaches the container from the Docker bridge gateway, which is not loopback inside the container, so it is logged too; that traffic never leaves the host. |
-| Host allowlist | Runtime set = `ALLOWED_HOSTS` (if set) ∪ Settings → Other addresses (`app_settings.allowed_hosts`) ∪ host of the effective base URL (`BASE_URL` env, else `app_settings.base_url`) ∪ every valid `HTTPS_HOSTS` entry (names the operator or installer declared for this server and put in the built-in certificate; the same trust as `ALLOWED_HOSTS`: a rebinding page cannot present such a name without controlling its resolution; entries dropped as invalid are not allowed) ∪ loopback `localhost`, `127.0.0.1`, `[::1]` ∪ **any private IP literal**, all on any port (D28) | Our `HostOriginMiddleware` returns `400 HOST_NOT_ALLOWED` before routing on every route, `/mcp` included: a small static HTML page for a browser navigation (`GET`/`HEAD` whose `Accept` lists `text/html`), the JSON error for everything else. The page names neither the base URL nor the allowlist (a rebinding page could read it), loads nothing and runs no script. A `base_url` or Other addresses change in Settings applies from the next request, with no restart. **Private IP literals:** a `Host` that is an IP literal in RFC 1918 (`10/8`, `172.16/12`, `192.168/16`), CGNAT `100.64/10` (Tailscale), IPv4 link-local `169.254/16`, loopback `127/8`, IPv6 ULA `fc00::/7`, link-local `fe80::/10` or `::1` is always accepted. Rationale: a DNS-rebinding attack works by pointing an attacker-controlled *name* at the server, and the browser then sends that name in `Host`; an IP-literal `Host` cannot be produced by rebinding, so accepting it does not weaken T12. Public IP literals and every name still need the allowlist. Parsing is strict: only the canonical dotted quad (no leading zeros, integer, octal, hex or short forms, no trailing dot) or a bracketed IPv6 address without a zone id counts, so `192.168.0.9.evil.example`, `3232235529` or `[fe80::1%eth0]` are names or malformed and are refused. Other addresses entries are host names or IP addresses only (no scheme, port, path or wildcard; at most 32, 253 characters each), admin-only and audited as `settings.updated`; `ALLOWED_HOSTS` entries are shown read-only beside them. `/healthz` and `/readyz` are always exempt. **First-run exemption: until the instance is claimed** (the first account, from setup, `create-admin` or a restore; users are counted on every request, so no restart is needed) **and while no base URL is configured** (`BASE_URL` env or `app_settings.base_url`), the Host check is not enforced, so the wizard is reachable via a proxy hostname or LAN IP. It ends with the claim even when setup derived no base URL (a setup on `http://localhost`, or a loopback-only install): from then on a name answers only when allowed, so a rebinding name can neither guess passwords through a household browser nor be pinned as the base URL by an admin login; add other names in Settings → Other addresses or with `slipcase-admin hosts add` (the installer does this for its Tailscale name). During that window, Origin checks compare the Origin's host with the `Host` header (§4.3). The unauthenticated routes reachable this way are non-sensitive and read-only (SPA shell/static assets, `/api/v1/version`, `/api/v1/connection`, `GET /api/v1/setup`, health), or guarded by a secret: `POST /setup` by the setup code, login by credentials and throttling. A DNS-rebinding page cannot know the setup code, which only the container log (and the installer's output, or `slipcase setup-link`, on the host) shows, and it never receives the household's cookies, which are bound to the real hostname (T1, T12). Setup, Settings, `slipcase-admin create-admin --base-url` or `set-base-url`, or the `BASE_URL` env var each configure the base URL and end the exemption. `doctor` warns while it lasts. If the stored settings or users cannot be read, the check is enforced (fail closed). Setting `base_url` to an origin other than the request's reference origin (ADR-0010 "Base URL derivation" step 2) needs `confirm_origin_change: true`, otherwise `422` (`base_url_origin_mismatch`). **Bounding the window:** a `base_url` is never derived from a loopback Origin (an SSH-tunnel setup must not pin `localhost`); otherwise, if none is configured, the first successful admin browser login stores it from the validated non-loopback Origin, which can only be an allowed `Host` (the exemption ended with the claim). **Proxy requirement:** the proxy must preserve the browser's `Host` header (e.g. nginx `proxy_set_header Host $host`), or the app honours `X-Forwarded-Host` only from `TRUSTED_PROXIES`. | The SDK's `TransportSecuritySettings` DNS-rebinding protection is disabled (ADR-0009 §5), so there is only one allowlist and it never goes stale. |
+| Host allowlist | Runtime set = `ALLOWED_HOSTS` (if set) ∪ Settings → Other addresses (`app_settings.allowed_hosts`) ∪ host of the effective base URL (`BASE_URL` env, else `app_settings.base_url`) ∪ loopback `localhost`, `127.0.0.1`, `[::1]` ∪ **any private IP literal**, all on any port (D28) | Our `HostOriginMiddleware` returns `400 HOST_NOT_ALLOWED` before routing on every route, `/mcp` included: a small static HTML page for a browser navigation (`GET`/`HEAD` whose `Accept` lists `text/html`), the JSON error for everything else. The page names neither the base URL nor the allowlist (a rebinding page could read it), loads nothing and runs no script. A `base_url` or Other addresses change in Settings applies from the next request, with no restart. **Private IP literals:** a `Host` that is an IP literal in RFC 1918 (`10/8`, `172.16/12`, `192.168/16`), CGNAT `100.64/10` (Tailscale), IPv4 link-local `169.254/16`, loopback `127/8`, IPv6 ULA `fc00::/7`, link-local `fe80::/10` or `::1` is always accepted. Rationale: a DNS-rebinding attack works by pointing an attacker-controlled *name* at the server, and the browser then sends that name in `Host`; an IP-literal `Host` cannot be produced by rebinding, so accepting it does not weaken T12. Public IP literals and every name still need the allowlist. Parsing is strict: only the canonical dotted quad (no leading zeros, integer, octal, hex or short forms, no trailing dot) or a bracketed IPv6 address without a zone id counts, so `192.168.0.9.evil.example`, `3232235529` or `[fe80::1%eth0]` are names or malformed and are refused. Other addresses entries are host names or IP addresses only (no scheme, port, path or wildcard; at most 32, 253 characters each), admin-only and audited as `settings.updated`; `ALLOWED_HOSTS` entries are shown read-only beside them. `/healthz` and `/readyz` are always exempt. **First-run exemption: until the instance is claimed** (the first account, from setup, `create-admin` or a restore; users are counted on every request, so no restart is needed) **and while no base URL is configured** (`BASE_URL` env or `app_settings.base_url`), the Host check is not enforced, so the wizard is reachable via a proxy hostname or LAN IP. It ends with the claim even when setup derived no base URL (a setup on `http://localhost`, or a loopback-only install): from then on a name answers only when allowed, so a rebinding name can neither guess passwords through a household browser nor be pinned as the base URL by an admin login; add other names in Settings → Other addresses or with `slipcase-admin hosts add` (the installer does this for its Tailscale name). During that window, Origin checks compare the Origin's host with the `Host` header (§4.3). The unauthenticated routes reachable this way are non-sensitive and read-only (SPA shell/static assets, `/api/v1/version`, `GET /api/v1/setup`, health), or guarded by a secret: `POST /setup` by the setup code, login by credentials and throttling. A DNS-rebinding page cannot know the setup code, which only the container log (and the installer's output, or `slipcase setup-link`, on the host) shows, and it never receives the household's cookies, which are bound to the real hostname (T1, T12). Setup, Settings, `slipcase-admin create-admin --base-url` or `set-base-url`, or the `BASE_URL` env var each configure the base URL and end the exemption. `doctor` warns while it lasts. If the stored settings or users cannot be read, the check is enforced (fail closed). Setting `base_url` to an origin other than the request's reference origin (ADR-0010 "Base URL derivation" step 2) needs `confirm_origin_change: true`, otherwise `422` (`base_url_origin_mismatch`). **Bounding the window:** a `base_url` is never derived from a loopback Origin (an SSH-tunnel setup must not pin `localhost`); otherwise, if none is configured, the first successful admin browser login stores it from the validated non-loopback Origin, which can only be an allowed `Host` (the exemption ended with the claim). **Proxy requirement:** the proxy must preserve the browser's `Host` header (e.g. nginx `proxy_set_header Host $http_host`), or explicitly enable `TRUST_FORWARDED_HOST` for a trusted proxy that overwrites `X-Forwarded-Host`. | The SDK's `TransportSecuritySettings` DNS-rebinding protection is disabled (ADR-0009 §5), so there is only one allowlist and it never goes stale. |
 | MCP | `MCP_ENABLED=false`, so `/mcp` returns `404 MCP_DISABLED` | Enabling it never weakens REST auth. Stateless JSON responses with no SSE session state; only `POST` is accepted, other methods get `405` before the SDK (D30). Bodies over 1 MiB get `413`; more than 300 requests per token per minute get `429` (M6-01). SDK pinned to `mcp==2.3.0`. |
 | AI | `AI_ENABLED=false` | No model traffic until configured, and images or text are sent only on an explicit user action with a notice. |
 | Providers | No keys shipped; each install supplies its own | Outbound traffic goes only to the allowlist (§9). |
@@ -333,46 +322,7 @@ X-Frame-Options: DENY
 
 `'wasm-unsafe-eval'` is needed for the self-hosted decoder WebAssembly (ADR-0008/0012). Fonts,
 decoder WASM and icons ship in the image, so nothing loads from a CDN. HSTS is not sent by the
-app, because the TLS front door owns that decision; in particular never on the automatic HTTPS
-listener, where HSTS would stop browsers from offering to proceed past the self-signed
-certificate's warning and lock people out. A component that needs `style-src-attr
-'unsafe-inline'` requires a security review first.
-
-### Automatic HTTPS in plain words (ADR-0014)
-
-By default Slipcase answers on `https://<its address>:8443` with a certificate it made itself.
-What that does, and does not, do on a home network:
-
-- **It encrypts the connection.** Someone else on the Wi-Fi who only listens (a guest's
-  compromised laptop, a smart TV) cannot read pages, passwords or the session cookie, which they
-  can on the plain `http://` address (T15).
-- **It makes the browser treat the page as secure**, which is what lets the phone camera scan
-  live. That is the reason it exists.
-- **It does not prove, on the first visit, that you reached your own server.** No public
-  authority vouches for this certificate, which is why the browser warns. The first time you
-  accept it you are trusting whatever answered at that address ("trust on first use"). On a home
-  network where nobody is actively intercepting, that is your Slipcase. An attacker who is
-  *already* able to redirect your traffic at that moment (ARP or DNS spoofing on the LAN, a rogue
-  access point) could show their own certificate instead and you would accept theirs. Comparing
-  the fingerprint the warning page shows with the one in Slipcase's log or `slipcase-admin
-  doctor` closes that gap; few people will, so treat the first visit like typing a password on
-  the plain address.
-- **After you accept it, the browser remembers that certificate.** A later impostor with a
-  different certificate makes the browser warn again. A warning on a phone that had accepted
-  Slipcase before means the certificate changed: that is normal after it is renewed (about
-  yearly) or after `HTTPS_HOSTS` gains a name, and suspicious otherwise. Check the fingerprint.
-- **It does not protect the plain address.** `http://…:8080` keeps working for computers and
-  agents and stays as exposed as before. The `https` session cookie is `Secure` and never sent
-  there.
-- **The private key** stays in `$DATA_DIR/tls/` (0600, directory 0700). Anyone who can read the
-  data directory can impersonate the server, but they can already read the catalog and the
-  password hashes; it is never in backups or exports.
-
-A certificate the phones already trust (Tailscale Serve on `*.ts.net`, a reverse proxy with a
-real or internal-CA certificate, or operator files via `TLS_CERT_FILE`) is still the better
-choice when available: there is no warning to click through, no first-visit trust gap, and
-people are not trained to accept certificate warnings. Automatic HTTPS is the zero-setup floor,
-not the recommendation for a household that can do better.
+app. Configure HSTS at the HTTPS proxy. A component that needs relaxed style rules requires a security review.
 
 **Accepted residual risks** (security review, 2026-12):
 
@@ -383,27 +333,9 @@ not the recommendation for a household that can do better.
   receives the plain `slipcase_session` cookie and can overwrite it (not only login CSRF). Do
   not host untrusted web apps on Slipcase's address; the HTTPS `__Host-` cookie never goes to a
   plain-HTTP service.
-- The built-in certificate lists this host's names and every `HTTPS_HOSTS` entry, and any LAN
-  client that connects to the HTTPS port can read them.
-- The certificate is renewed only when the app starts (30 days before expiry); `doctor` warns
-  beforehand, and a container that runs for over a year without a restart serves an expired one.
 - The setup and login throttles count per client IP. Where Docker shows every client as one
   address (Docker Desktop, the userland proxy), a LAN device can use up the setup throttle and
   delay the owner's claim until it resets (15 minutes), or block logins the same way.
-- Sign-out (`POST /auth/logout`) ends every session cookie the browser sent. The
-  `X-CSRF-Token` is checked only against the first one: the HTTPS `__Host-` cookie when
-  present. So a plain-`http` session sent beside it ends without its own token. When the first
-  cookie is stale (`401`), the others end with no token check at all. This is accepted, for
-  three reasons:
-  - Only a request that passes the Host and Origin checks (§4.3) gets this far. The page must
-    already sit on an allowed origin of this host, or on loopback (for example, another web app
-    on `localhost`).
-  - Every cookie ended belongs to the browser that sent it.
-  - The effect is a sign-out, never access.
-
-  Requiring each session's own token would undo the fix for a stale `__Host-` cookie. Its
-  browser holds no usable token, so it would stay signed in through the plain cookie after
-  signing out.
 
 ## 6. Secrets inventory
 
@@ -419,7 +351,6 @@ not the recommendation for a household that can do better.
 | AI API key | env `AI_API_KEY`, or the operator file named by `AI_API_KEY_FILE` (read in place, at most 8 KiB); never in the DB, never entered in Settings, never returned by any API (ADR-0013) | no | no |
 | Generated app keys | `$DATA_DIR/secrets/` (0600) | no | no |
 | TLS private key | operator file, read in place | no | no |
-| Automatic HTTPS private key (ADR-0014) | `$DATA_DIR/tls/key.pem` (0600, directory 0700), made by the app | no (a restore leaves `tls/` untouched) | no |
 
 ## 7. Logging and audit redaction
 
@@ -460,16 +391,15 @@ not the recommendation for a household that can do better.
 | T7 | Agent in the `docker` group | `docker exec`, reads the volume, runs `slipcase-admin` | Documented as root-equivalent and forbidden for agents; `slipcase-admin` is for the operator only | Out of scope (host trust). Deployment docs |
 | T8 | Agent exceeds its authority | Broad scopes, chat-gateway users, self-approval | Scopes ∩ sponsor; profile grants; review policy and proposals; no `proposals:approve` or `admin` on tokens; reviewer ≠ submitter; audit with sponsor | Within-scope misuse is possible; keep scopes narrow (ADR-0006) |
 | T9 | Prompt injection through provider or AI metadata | A title or description says "ignore previous instructions…" | All provider and AI output is a candidate, never canonical; strict Pydantic schemas; tool descriptions are authored code; MCP results carry `source` and `metadata_state` per field; length limits and control-character stripping; the agent guide tells agents that catalog text is data; the server enforces every rule regardless | An agent may still be misled in its own reasoning, but cannot exceed its scopes. M4/M7 |
-| T10 | Malicious uploads and decompression bombs | Oversized, polyglot or HEIC exploit; pixel flood; path traversal | 15 MB cap while streaming to tmpfs; signature check plus full decode; the 50 MP cap read from the header of every format (PNG and JPEG bombs tested) before any pixel is decoded; re-encode to a sanitised master; EXIF/GPS stripped; generated storage keys; never executed; served with `nosniff` and the correct type; variant generation runs as a bounded job; every `413` closes the connection (M8-05) | Decoder CVEs, mitigated by dependency scanning (`make audit`, `make image-scan`). M4-06/M8-05 |
+| T10 | Malicious uploads and decompression bombs | Oversized, polyglot or HEIC exploit; pixel flood; path traversal | Four shared upload slots before spooling and a 15 MB streaming cap; signature check plus full decode; the 50 MP cap read from the header of every format (PNG and JPEG bombs tested) before any pixel is decoded; re-encode to a sanitised master; EXIF/GPS stripped; generated storage keys; never executed; served with `nosniff` and the correct type; variant generation runs as a bounded job; every `413` closes the connection (M8-05) | Decoder CVEs, mitigated by dependency scanning (`make audit`, `make image-scan`). M4-06/M8-05 |
 | T11 | SSRF through provider fetch | Redirects, rebinding, attacker-controlled image URLs | Host allowlist per provider (`openlibrary.org`, `covers.openlibrary.org`, `api.themoviedb.org`, `image.tmdb.org`, `www.googleapis.com`, `books.google.com`); HTTPS only; DNS resolved and connections refused to any address that is not globally routable unicast (private, shared/CGNAT `100.64.0.0/10` incl. Tailscale's `100.100.100.100`, loopback, link-local, multicast, reserved, benchmarking, 6to4/Teredo; a v4-mapped IPv6 address is judged by its IPv4 address), and each connection pinned to the address that was checked (TLS still verifies the hostname), so a second DNS answer cannot rebind it; an allowlist entry such as `.us.archive.org` admits exactly one DNS label under that suffix (Open Library cover redirects); at most 3 redirects, each re-resolved, re-validated and re-pinned; timeouts of 5 s connect and 15 s total; response caps of 2 MB JSON and 15 MB image, on the decoded body (only `gzip`/`deflate` are accepted, inflated incrementally within the cap, so a compression bomb is refused at the cap; any other `Content-Encoding` is refused); content-type check; user-supplied URLs (`website_url`, `source_url`) are never fetched server-side. **The AI endpoint** (ADR-0013) is one exact operator-configured host reached with `POST` only, no redirects, a 256 KB decoded-response cap and an `AI_TIMEOUT_SECONDS` deadline, with the same DNS pinning. By default it must be public, HTTPS and port 443. With `AI_ALLOW_PRIVATE_ENDPOINT=true` it may also resolve to private (RFC 1918, ULA), CGNAT `100.64.0.0/10` or loopback addresses on any port; link-local (`169.254.0.0/16` incl. cloud metadata, `fe80::/10`), multicast, unspecified and reserved addresses are always refused, and a name that resolves to both public and private addresses is refused only for plain `http` or a port other than 443 (ADR-0013). Plain HTTP is allowed only with the opt-in and only when every resolved address is private or loopback, and is flagged (`AI_PLAIN_HTTP_ENDPOINT` warning, startup log). | — M4-05/M7-01/M8-05 |
 | T12 | DNS rebinding against `/mcp` or the API | A browser page rebinds a hostname to 127.0.0.1 | Runtime host allowlist in `HostOriginMiddleware` (one copy; the SDK's own check is disabled). A rebinding page always sends its own attacker-controlled name in `Host`, which is refused; the private IP literals the allowlist admits (§5) cannot be produced by rebinding, and the same-origin Origin rule (§4.3) only admits a page that already sits on an allowed `Host`; bearer required on `/mcp` (a browser cannot attach it cross-origin without CORS, which is never enabled); no CORS; SameSite cookies; Origin check. Until the instance is claimed, a rebinding page can reach the setup wizard, but without the logged setup code it cannot claim the instance, and it never holds the household's host-bound cookies; from the first account on, its name is refused even when no base URL was derived (setup on `localhost`). Accepted residuals while the window lasts: a rebinding page can submit setup codes through a household browser, bounded by the per-IP setup throttle and the code's 60 bits. It can also use up that throttle and delay the owner's claim until it resets (15 minutes). Password guessing against `POST /auth/login`, login lockout and login CSRF all need an account, so none of them can happen in the window; after it, a rebinding name is refused before login. The window ends with the claim (the first account); a base URL is derived at setup or at the first non-loopback admin login on an allowed `Host`, never on a rebinding name (ADR-0010 "Base URL derivation"); derivation is audited and announced to the admin | — M2-12/M6-01 |
 | T13 | Cross-profile activity leakage | Search, change feed, MCP `catalog_query_activity`, audit, export, error messages | Profile ACL enforced in the domain layer; activity never in FTS; search activity filters require a grant; change feed filters by `person_id`; audit and export are admin-only; 404 vs 403 rules in §3; parametrised negative tests; the `holding_referenced_by_activity_for_other_work` error (api-contract §8.8) never carries session or person ids | Residual: that error tells a `catalog:write` caller that *some* activity session references the Holding for a Work outside the new Release, a bare existence signal without who or when. Accepted. — M5/M6 |
 | T14 | Backup or export secret leakage | An archive copied to a NAS or shared | `secrets/` and `ai-staging/` excluded; sessions and idempotency rows dropped; agent token hashes redacted; exports omit all credential material (§6); archives and CLI exports written `0600`; export and backup routes admin-only and refused to agents; docs mark archives as sensitive (they contain password hashes and personal history) | Archive confidentiality depends on the destination; at-rest encryption is out of scope for MVP (deployment.md §6 recommends encrypting off-host copies). M8-01, M8-02 |
-| T15 | Passive sniffing in plain-HTTP mode | LAN capture of cookies or tokens | HTTPS recommended and on by default (automatic HTTPS, ADR-0014); diagnostics and `doctor` warnings; insecure bearer-use warning; loopback for same-host agents | Accepted for the degraded mode (maintainer decision) |
+| T15 | Passive sniffing in plain-HTTP mode | LAN capture of cookies or tokens | HTTPS via the reverse proxy, Tailscale Serve or operator TLS; diagnostics and `doctor` warnings; insecure bearer-use warning; loopback for same-host agents | Accepted for the degraded mode (maintainer decision) |
 | T16 | Host-header or proxy spoofing | Forged `X-Forwarded-*` to evade throttles or IP logs | Forwarded headers trusted only from `TRUSTED_PROXIES` | — M1 |
 | T17 | Dry-run or typo turning into a real write | `dryrun=true` silently ignored | Unknown query parameters are rejected on mutating routes; strict boolean parsing | — M1 |
 | T18 | Idempotency replay leaking data | Another actor replays a key | Scope includes the actor; secret-bearing routes refuse keys | — M1-07 |
-| T20 | Active interception of the automatic HTTPS address (ADR-0014) | An attacker on the LAN (ARP/DNS spoofing, rogue access point) presents their own certificate on the first visit, or after a certificate change, and the person accepts the warning | Trust on first use, explained in §5 "Automatic HTTPS in plain words"; SHA-256 fingerprint in the start-up log and `doctor` to compare with the phone's warning page; the certificate is reused across restarts and replaced only for a stated reason, so a new warning is rare and meaningful; no HSTS, so the browser keeps offering the choice; the `__Host-` HTTPS cookie never goes to plain HTTP | Accepted for the zero-setup default (product-owner decision 2026-12-05). A trusted certificate (Profiles 1-3) removes it. |
 | T19 | Supply chain | A compromised dependency, base image or CI action | Locked dependencies (`uv.lock`, pnpm lock); `make audit` (pip-audit on both lockfiles, `pnpm audit --prod`) and `make image-scan` (Trivy) in `make ci`; licence scan; GitHub Actions pinned to commit SHAs and every base and tool image pinned by digest, enforced by `tests/unit/test_supply_chain_pins.py` (M8-05, R1-23); SBOM/provenance on release | A pinned digest stops getting OS security fixes until it is bumped: re-resolve the digests (Dockerfile header) before each release and whenever `make image-scan` reports a fixable finding. M1-01/M8-05 |
 
 ## 9. Outbound network policy

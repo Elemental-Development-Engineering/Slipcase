@@ -21,7 +21,7 @@ services:
       - ./.dev-data/backups:/backups
     read_only: true
     tmpfs:
-      - /tmp:rw,nosuid,nodev,size=128m
+      - /tmp:rw,nosuid,nodev,size=256m
     security_opt:
       - no-new-privileges:true
     cap_drop:

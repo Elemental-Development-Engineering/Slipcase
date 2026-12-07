@@ -33,6 +33,9 @@ import ipaddress
 import json
 import logging
 import threading
+from collections import Counter
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass, field, replace
 from datetime import timedelta
 from typing import Any, NoReturn
@@ -40,7 +43,6 @@ from typing import Any, NoReturn
 from fastapi import FastAPI, Request
 from sqlalchemy import select, update
 
-from slipcase.config import Settings, effective_base_url
 from slipcase.db.models import AgentToken, AgentTokenPersonAccess, User
 from slipcase.db.readiness import Readiness
 from slipcase.db.session import Database
@@ -48,15 +50,12 @@ from slipcase.domain.clock import format_timestamp, parse_timestamp, utc_now
 from slipcase.errors import AppError, ErrorCode, FieldError, validation_failed
 from slipcase.security.actor import Actor, Permission, set_actor_resolver
 from slipcase.security.host_origin import (
-    SESSION_COOKIES,
+    SECURE_SESSION_COOKIE,
+    SESSION_COOKIE,
     UNSAFE_METHODS,
-    same_origin_as_request,
+    bearer_credentials,
 )
-from slipcase.security.origins import (
-    parse_host_header,
-    parse_origin,
-    request_is_https,
-)
+from slipcase.security.origins import parse_host_header, parse_origin, request_is_https
 from slipcase.security.setup_code import SetupCode
 from slipcase.security.throttle import SlidingWindowLimiter, rate_limited
 from slipcase.security.tokens import parse_token, secret_matches
@@ -75,13 +74,12 @@ __all__ = [
     "AuthState",
     "SessionAndBearerResolver",
     "SessionInfo",
+    "active_session_cookie",
     "auth_startup",
     "client_ip",
     "ensure_setup_code",
     "get_auth_state",
     "install_auth",
-    "presented_sessions",
-    "secure_cookie",
     "session_info",
 ]
 
@@ -116,6 +114,36 @@ class AuthState:
     #: token id → UTC date of the last plain-HTTP warning (also read by diagnostics later).
     insecure_bearer_warned: dict[str, str] = field(default_factory=dict)
     lock: threading.Lock = field(default_factory=threading.Lock)
+
+    # Reservations live only while requests are active. A successful login can clear
+    # completed failures without releasing another request's in-flight reservation.
+    pending_checks: Counter[str] = field(default_factory=Counter)
+
+    @contextmanager
+    def password_check(self, user_key: str, ip: str) -> Iterator[None]:
+        with self.lock:
+            user_wait = self.login_user_limiter.retry_after(
+                user_key, pending=self.pending_checks[user_key]
+            )
+            ip_wait = self.login_ip_limiter.retry_after(ip, pending=self.pending_checks[ip])
+            if wait := max(user_wait or 0, ip_wait or 0):
+                raise rate_limited(wait, "Too many failed password checks; try again later.")
+            self.pending_checks.update((user_key, ip))
+        verified = False
+        try:
+            yield
+            verified = True
+        finally:
+            with self.lock:
+                for key in (user_key, ip):
+                    self.pending_checks[key] -= 1
+                    if not self.pending_checks[key]:
+                        del self.pending_checks[key]
+                if verified:
+                    self.login_user_limiter.reset(user_key)
+                else:
+                    self.login_user_limiter.hit(user_key)
+                    self.login_ip_limiter.hit(ip)
 
 
 @dataclass(frozen=True, slots=True)
@@ -190,14 +218,12 @@ class SessionAndBearerResolver:
 
     def resolve(self, request: Request) -> Actor | None:
         _reject_query_token(request)
-        header = request.headers.get("authorization")
-        if header is not None:
-            scheme, _, credentials = header.strip().partition(" ")
-            if scheme.lower() == "bearer":
-                return self._bearer(request, credentials.strip())
-        presented = presented_sessions(request)
-        if presented:
-            return self._session(request, presented[0][1])
+        credentials = bearer_credentials(request.headers)
+        if credentials is not None:
+            return self._bearer(request, credentials)
+        cookie = active_session_cookie(request)
+        if cookie:
+            return self._session(request, cookie)
         return None
 
     # ------------------------------------------------------------------ helpers
@@ -422,43 +448,19 @@ def install_auth(app: FastAPI) -> None:
     app.state.startup_hooks.append(auth_startup)
 
 
-def presented_sessions(request: Request) -> list[tuple[str, str]]:
-    """The session cookies the request carries, as ``(name, value)``, preferred first: the
-    HTTPS cookie (``__Host-slipcase_session``), then the plain one (ADR-0014)."""
-    return [(name, value) for name in SESSION_COOKIES if (value := request.cookies.get(name))]
+def active_session_cookie(request: Request) -> str | None:
+    name = SECURE_SESSION_COOKIE if request.state.request_https else SESSION_COOKIE
+    return request.cookies.get(name)
 
 
-def secure_cookie(request: Request, settings: Settings, stored_base_url: str | None) -> bool:
-    """Whether the session cookie set (or cleared) by this response is the HTTPS one: named
-    ``__Host-slipcase_session`` with ``Secure`` (D22, ADR-0014).
-
-    Decided per request, so one instance can keep sessions both on an ``https`` address and on a
-    plain-``http`` LAN address. The request is HTTPS when
-
-    * its scheme is ``https`` after trusted-proxy handling (the automatic HTTPS listener, built-in
-      TLS, or a proxy in ``TRUSTED_PROXIES``); or
-    * the effective base URL is ``https`` and the request's ``Host`` is the base URL's host (an
-      HTTPS proxy not in ``TRUSTED_PROXIES``); or
-    * its ``Origin`` is ``https`` and is the origin the browser addressed (same host as ``Host``,
-      same port, :func:`~slipcase.security.host_origin.same_origin_as_request`): an HTTPS proxy
-      on another name that is not in ``TRUSTED_PROXIES``. Only a page that really is ``https``
-      at exactly this host and port sends that ``Origin``; a client that forges it only gets a
-      cookie its own requests could carry anyway.
-
-    A browser refuses a ``Secure`` cookie from a plain-``http`` page, and cookies are bound to the
-    host they were set on, so the plain-``http`` cookie never reaches another address.
-    """
-    effective = effective_base_url(settings, stored_base_url)
-    base = parse_origin(effective) if effective is not None else None
+def secure_cookie(request: Request, committed_base_url: str | None) -> bool:
+    """Include a base URL committed during this setup or login in the transport decision."""
+    if committed_base_url is None:
+        return bool(request.state.request_https)
     host = parse_host_header(request.headers.get("host"))
-    if request_is_https(
-        request.url.scheme,
-        None if host is None else host.host,
-        base,
-        port=None if host is None else host.port,
-    ):
-        return True
-    origin = parse_origin(request.headers.get("origin"))
-    if origin is None or origin.scheme != "https":
-        return False
-    return same_origin_as_request(origin, host, request_https=False)
+    return request_is_https(
+        request.scope["scheme"],
+        host.host if host else None,
+        parse_origin(committed_base_url),
+        port=host.port if host else None,
+    )

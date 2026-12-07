@@ -314,12 +314,11 @@ def create_app(settings: Settings | None = None, *, web_dir: Path | None = None)
             extra={"event": "ai.plain_http", "detail": {"host": ai_config.host}},
         )
     app.state.data_dir_checked = False  # python -m slipcase checks before serving
-    # ADR-0014: set by python -m slipcase once the automatic HTTPS listener serves.
-    app.state.auto_https = None
     app.state.body_limits = BodyLimits()  # upload routes register here (M4, R1-07)
     # At most IMAGE_DECODE_CONCURRENCY image decodes at once in the process (M4 R1-09); the
     # upload route also waits for a thread on this many tokens, so waiting uploads hold none.
     DECODE_SLOTS.set_limit(settings.image_decode_concurrency)
+    app.state.upload_spool_limiter = anyio.CapacityLimiter(4)
     app.state.image_decode_limiter = anyio.CapacityLimiter(settings.image_decode_concurrency)
     register_upload_route(  # M4-06: POST /images streams up to 15 MB (+ multipart framing)
         app, "POST", UPLOAD_PATH, UPLOAD_BODY_LIMIT, reported_limit=IMAGE_MAX_BYTES
@@ -346,7 +345,11 @@ def create_app(settings: Settings | None = None, *, web_dir: Path | None = None)
     app.add_middleware(HostOriginMiddleware, settings=settings, stored_hosts=read_stored_hosts)
     app.add_middleware(BodySizeLimitMiddleware, limits=app.state.body_limits)
     app.add_middleware(RequestContextMiddleware)
-    app.add_middleware(ProxyHeadersMiddleware, trusted=settings.trusted_proxies)
+    app.add_middleware(
+        ProxyHeadersMiddleware,
+        trusted=settings.trusted_proxies,
+        trust_forwarded_host=settings.trust_forwarded_host,
+    )
     install_error_handlers(app)
 
     app.include_router(runtime_router)

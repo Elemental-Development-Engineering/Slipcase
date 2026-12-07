@@ -69,8 +69,8 @@ own in a directory with `data/` and `backups/`, with optional settings in `.env`
 Docker Desktop's named volume for `/data`, and every network profile are in
 [docs/deployment.md](docs/deployment.md) §2 and §3.
 
-Phones scan with the live camera on the app's built-in secure address (after one certificate
-warning) or a Tailscale address; over plain HTTP the scanner falls back to photo capture.
+Phones can use the live scanner over HTTPS through a reverse proxy, Tailscale Serve, or
+operator-provided TLS. Over plain HTTP, photograph the barcode or type its digits.
 [docs/deployment.md](docs/deployment.md) covers network profiles, HTTPS for phones, upgrades,
 backup and restore, and troubleshooting. To run from
 source instead (contributors): `make help`, and `docker compose -f compose.dev.yaml up --build`.

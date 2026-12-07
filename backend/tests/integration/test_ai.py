@@ -1314,3 +1314,44 @@ def test_description_cannot_close_its_own_marker() -> None:
     assert len(messages) == 2
     with pytest.raises(ValueError):
         build_messages()
+
+
+def test_json_and_photo_analyses_share_the_actor_limit(
+    app: FastAPI, client: TestClient, as_editor: SeededUser
+) -> None:
+    from slipcase.security.throttle import SlidingWindowLimiter
+
+    app.state.image_upload_limiter = SlidingWindowLimiter(1, 60)
+    description = {"description": "a book", "send_to_ai": True}
+    assert client.post(ANALYSES, json=description).status_code == 202
+    for result in (
+        client.post(ANALYSES, json=description),
+        client.post(ANALYSES, files={"file": ("photo.png", fx.png(), "image/png")}),
+    ):
+        assert result.status_code == 429
+        assert int(result.headers["Retry-After"]) > 0
+
+
+def test_busy_upload_slots_refuse_both_routes_before_parsing(
+    app: FastAPI, client: TestClient, as_editor: SeededUser, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from slipcase.api.v1 import images
+
+    slots = app.state.upload_spool_limiter
+    assert slots.total_tokens == 4
+    assert client.portal is not None
+    with monkeypatch.context() as patch:
+        patch.setattr(images, "read_form", lambda *args: pytest.fail("read multipart while full"))
+        for i in range(4):
+            client.portal.call(slots.acquire_on_behalf_of, i)
+        try:
+            for route in (ANALYSES, "/api/v1/images"):
+                r = client.post(route, files={"file": ("image.png", fx.png(), "image/png")})
+                assert r.status_code == 503 and r.headers["Retry-After"] == "1"
+                assert r.json()["error"]["code"] == "UPLOAD_BUSY"
+        finally:
+            for i in range(4):
+                client.portal.call(slots.release_on_behalf_of, i)
+    # A malformed multipart body also releases its slot.
+    assert client.post(ANALYSES, headers={"Content-Type": "multipart/form-data"}).status_code == 422
+    assert slots.borrowed_tokens == 0

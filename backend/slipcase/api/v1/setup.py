@@ -46,7 +46,7 @@ from slipcase.security.origins import parse_origin
 from slipcase.security.passwords import hash_password
 from slipcase.security.throttle import rate_limited
 from slipcase.services.accounts import users_exist, validate_new_account
-from slipcase.services.app_settings import stored_base_url, valid_timezone
+from slipcase.services.app_settings import valid_timezone
 from slipcase.services.base_url_derivation import validate_explicit_base_url
 from slipcase.services.pipeline import MutationOptions, Pipeline
 from slipcase.services.setup import BOOK_LOOKUP_PROVIDER, CompleteSetup, setup_already_complete
@@ -171,7 +171,7 @@ def post_setup(
     log.info("setup completed", extra={"event": "setup.completed", "client_ip": ip})
     response = outcome_response(outcome)
     assert command.issued is not None
-    with db.read() as s:
-        stored = stored_base_url(s)
-    set_session_cookie(response, command.issued, secure=secure_cookie(request, settings, stored))
+    set_session_cookie(
+        response, command.issued, secure=secure_cookie(request, command.base_url_stored)
+    )
     return response

@@ -1,7 +1,6 @@
 # ADR-0008: Mobile HTTPS and scanner
 
-Status: Accepted, 2026-11-07. The rejection of a self-signed automatic certificate below is
-superseded by [ADR-0014](ADR-0014-automatic-https.md) (2026-12-05).
+Status: Accepted. Restored as the current HTTPS deployment decision on 2026-12-06.
 
 ## Context
 

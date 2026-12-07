@@ -124,39 +124,32 @@ def test_server_serves_after_a_good_preflight(
 ) -> None:
     settings = make_settings(tmp_path)
     _env(monkeypatch, settings)
-    monkeypatch.setenv("AUTO_HTTPS", "false")  # one listener: uvicorn.run as before
-    served: list[Any] = []
-    monkeypatch.setattr(entry.uvicorn, "run", lambda app, **_k: served.append(app))
+    served: list[tuple[Any, dict[str, Any]]] = []
+    monkeypatch.setattr(entry.uvicorn, "run", lambda app, **kwargs: served.append((app, kwargs)))
     assert entry.main() == 0
-    assert served and served[0].state.data_dir_checked is True
+    ((app, options),) = served
+    assert app.state.data_dir_checked is True
+    assert options["port"] == 8080
+    assert options["ssl_certfile"] is None and options["ssl_keyfile"] is None
     assert settings.database_path.parent.is_dir()
 
 
-def test_server_hands_automatic_https_to_the_dual_server(
+def test_operator_tls_uses_the_configured_port(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, restore_logging: None
 ) -> None:
-    """ADR-0014: with AUTO_HTTPS on (the default) the certificate is made after the preflight
-    and both listeners run in one DualServer; uvicorn.run is not used."""
     settings = make_settings(tmp_path)
     _env(monkeypatch, settings)
-    monkeypatch.setenv("HTTPS_PORT", "18443")
-
-    def no_uvicorn_run(*_a: Any, **_k: Any) -> None:
-        raise AssertionError("uvicorn.run must not be used with automatic HTTPS")
-
-    runs: list[Any] = []
-
-    def fake_run(self: Any) -> int:
-        runs.append(self)
-        return 0
-
-    monkeypatch.setattr(entry.uvicorn, "run", no_uvicorn_run)
-    monkeypatch.setattr(entry.DualServer, "run", fake_run)
+    for name in ("TLS_CERT_FILE", "TLS_KEY_FILE"):
+        (tmp_path / name).touch()
+        monkeypatch.setenv(name, str(tmp_path / name))
+    monkeypatch.setenv("PORT", "9443")
+    calls: list[dict[str, Any]] = []
+    monkeypatch.setattr(entry.uvicorn, "run", lambda app, **kwargs: calls.append(kwargs))
     assert entry.main() == 0
-    (dual,) = runs
-    assert dual.app.state.data_dir_checked is True
-    assert dual.http_port == 8080 and dual.https.port == 18443
-    assert dual.https.certificate.cert_path == settings.data_dir / "tls" / "cert.pem"
+    (call,) = calls
+    assert call["port"] == 9443
+    assert call["ssl_certfile"] == str(tmp_path / "TLS_CERT_FILE")
+    assert call["ssl_keyfile"] == str(tmp_path / "TLS_KEY_FILE")
 
 
 def test_lifespan_fails_when_data_dir_is_unusable(tmp_path: Path) -> None:

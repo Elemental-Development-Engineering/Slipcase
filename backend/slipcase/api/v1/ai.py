@@ -30,7 +30,7 @@ from slipcase.api.mutation import (
 )
 from slipcase.api.v1.catalog import AppSettings, CatalogRoute, PipelineDep, Reader, ReadSession
 from slipcase.api.v1.contract import entry, spec
-from slipcase.api.v1.images import file_sha256, read_form, upload_limiter
+from slipcase.api.v1.images import UPLOAD_ERRORS, file_sha256, spooled_form, upload_limiter
 from slipcase.errors import AppError, ErrorCode, FieldError, validation_failed
 from slipcase.jobs import queue
 from slipcase.jobs.model import JobType
@@ -152,7 +152,7 @@ def ai_status_route(_actor: Reader, settings: AppSettings) -> JSONResponse:
     return JSONResponse(AiConfig.from_settings(settings).status_view())
 
 
-@router.api_route(**spec("POST", "/ai/analyses"), openapi_extra=_REQUEST_BODY)
+@router.api_route(**spec("POST", "/ai/analyses", errors=UPLOAD_ERRORS), openapi_extra=_REQUEST_BODY)
 async def start_analysis_route(
     request: Request,
     actor: Writer,
@@ -170,6 +170,11 @@ async def start_analysis_route(
     if actor.kind is not ActorKind.USER:
         # M8-05: an agent is refused before its body is read or validated, whatever it sends.
         raise ai.human_required(actor)
+    limiter = upload_limiter(request)
+    key = f"{actor.kind.value}:{actor.id}"
+    retry = limiter.consume(key)
+    if retry is not None:
+        raise rate_limited(retry, "Too many analyses; try again later.")
     if not _is_multipart(request):
         data = await _json_body(request)
         body = _validated(AiAnalysisCreate, data)
@@ -178,14 +183,7 @@ async def start_analysis_route(
         outcome = await anyio.to_thread.run_sync(pipeline.run, command, actor, options)
         return outcome_response(outcome)
     _before_reading_a_photo(actor, settings)
-    limiter = upload_limiter(request)
-    key = f"{actor.kind.value}:{actor.id}"
-    retry = limiter.retry_after(key)
-    if retry is not None:
-        raise rate_limited(retry, "Too many photo uploads; try again later.")
-    limiter.hit(key)
-    raw, upload = await read_form(request, _UPLOAD_FIELDS)
-    try:
+    async with spooled_form(request, _UPLOAD_FIELDS) as (raw, upload):
         fields = _upload_fields(raw)
         size = upload.size if upload.size is not None else 0
         if size > IMAGE_MAX_BYTES:
@@ -202,8 +200,6 @@ async def start_analysis_route(
             size,
             limiter=request.app.state.image_decode_limiter,
         )
-    finally:
-        await upload.close()
     command = ai.StartAnalysis(settings, fields, notify=notify, upload=prepared)
     outcome = await anyio.to_thread.run_sync(pipeline.run, command, actor, options)
     return outcome_response(outcome)

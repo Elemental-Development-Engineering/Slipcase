@@ -6,9 +6,7 @@ exempt.
 **Host allowlist** (runtime, re-read on every request so a Settings change applies immediately):
 
 * ``ALLOWED_HOSTS`` + Settings → Other addresses (``app_settings.allowed_hosts``) + host of the
-  effective base URL (``BASE_URL`` env, else ``app_settings.base_url``) + the valid
-  ``HTTPS_HOSTS`` entries (the names the built-in certificate is made for; set
-  by the operator like ``ALLOWED_HOSTS``), on any port;
+  effective base URL (``BASE_URL`` env, else ``app_settings.base_url``), on any port;
 * ``localhost`` / ``127.0.0.1`` / ``[::1]`` on any port;
 * any **private IP literal** on any port: RFC 1918, CGNAT ``100.64.0.0/10`` (Tailscale), IPv4
   link-local, loopback ``127.0.0.0/8``, IPv6 ULA ``fc00::/7``, link-local ``fe80::/10`` and
@@ -27,7 +25,7 @@ settings, so another process creating one or a restore swapping the database app
 **Origin check** on ``POST/PUT/PATCH/DELETE`` (failure → ``403 CSRF_FAILED``, ``reason: origin``).
 Once the instance is claimed or a base URL is configured, an origin matches when it is
 
-* loopback, on any port; or
+* loopback with a loopback Host, on any port; or
 * a host from the runtime name allowlist with the effective base URL's scheme and port (the
   base-URL origin, and as before an allowlisted name on the base URL's scheme and port); or
 * **the origin the browser addressed**: its host equals the ``Host`` header's host and the ports
@@ -51,14 +49,14 @@ During the first-run exemption, the Origin's **host** must equal the ``Host`` he
 
 The CSRF *token* check (``X-CSRF-Token`` against the session) belongs to the auth package.
 If the stored settings cannot be read (e.g. schema not migrated) the middleware fails closed: the
-allowlist is ``ALLOWED_HOSTS`` + ``BASE_URL`` (if set) + ``HTTPS_HOSTS`` + loopback + private IP
+allowlist is ``ALLOWED_HOSTS`` + ``BASE_URL`` (if set) + loopback + private IP
 literals, and the Host check is enforced as if claimed.
 """
 
 from __future__ import annotations
 
 import logging
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import Any
 
@@ -101,14 +99,14 @@ __all__ = [
 log = logging.getLogger(__name__)
 
 SESSION_COOKIE = "slipcase_session"
-#: The session cookie's name when it is set over HTTPS (ADR-0014). The ``__Host-`` prefix makes
+#: The session cookie's name when it is set over HTTPS. The ``__Host-`` prefix makes
 #: the browser accept it only with ``Secure``, ``Path=/`` and no ``Domain``, and its own name
 #: means an HTTPS session never shadows the plain-``http`` one on the same host: cookies are not
 #: separated by port, and a browser ignores a plain-``http`` ``Set-Cookie`` whose name matches an
 #: existing ``Secure`` cookie (RFC 6265bis §5.7), which would make signing in over ``http``
 #: impossible after signing in over ``https``.
 SECURE_SESSION_COOKIE = "__Host-slipcase_session"
-#: Both names, in the order the resolver prefers them.
+#: Both names, for the Origin/Referer check.
 SESSION_COOKIES = (SECURE_SESSION_COOKIE, SESSION_COOKIE)
 EXEMPT_PATHS = frozenset({"/healthz", "/readyz"})
 UNSAFE_METHODS = frozenset({"POST", "PUT", "PATCH", "DELETE"})
@@ -133,7 +131,7 @@ class HostPolicy:
     #: False during the first-run exemption (unclaimed and no base URL configured anywhere).
     configured: bool
     base: Origin | None
-    #: ALLOWED_HOSTS + stored allowed_hosts + HTTPS_HOSTS + base-URL host (loopback and private
+    #: ALLOWED_HOSTS + stored allowed_hosts + base-URL host (loopback and private
     #: IP literals are handled separately).
     hosts: frozenset[str]
 
@@ -152,9 +150,7 @@ def build_policy(
     lookup_failed: bool = False,
 ) -> HostPolicy:
     """The runtime policy. ``lookup_failed`` (stored settings unreadable) fails closed."""
-    # Environment: ALLOWED_HOSTS and the valid HTTPS_HOSTS entries (names the operator or the
-    # installer declared for this server), also in the fail-closed mode below.
-    hosts = {*settings.allowed_hosts, *settings.https_names}
+    hosts = set(settings.allowed_hosts)
     if lookup_failed or stored is None:
         stored = StoredHosts()
         if lookup_failed and settings.base_url is None:
@@ -195,7 +191,7 @@ def origin_matches(
     if request_https and origin.scheme != "https":
         return False  # the downgrade guard (module docstring), for every rule below
     if is_allowlist_loopback(origin.host):
-        return True
+        return request is not None and is_allowlist_loopback(request.host)
     if (
         policy.base is not None
         and origin.host in policy.hosts
@@ -218,8 +214,11 @@ def _has_session_cookie(headers: Headers) -> bool:
     return any(name in parsed for name in SESSION_COOKIES)
 
 
-def _is_bearer(headers: Headers) -> bool:
-    return headers.get("authorization", "").lower().startswith("bearer ")
+def bearer_credentials(headers: Mapping[str, str]) -> str | None:
+    parts = headers.get("authorization", "").split(None, 1)
+    if parts and parts[0].lower() == "bearer":
+        return parts[1].strip() if len(parts) == 2 else ""
+    return None
 
 
 def _is_mcp(path: str) -> bool:
@@ -240,7 +239,7 @@ def origin_failure(
         return origin_matches(policy, parse_origin(value), request, request_https=request_https)
 
     origin_raw = headers.get("origin")
-    if _is_bearer(headers):
+    if bearer_credentials(headers) is not None:
         if _is_mcp(path) and origin_raw is not None:
             return not matches(origin_raw)
         return False
@@ -303,29 +302,33 @@ class HostOriginMiddleware:
                 ),
             )
             return
-        if scope["type"] == "http" and scope.get("method") in UNSAFE_METHODS:
-            https = request_is_https(
-                str(scope.get("scheme", "http")),
-                None if request is None else request.host,
-                policy.base,
-                port=None if request is None else request.port,
-            )
-            if origin_failure(
+        https = request_is_https(
+            scope.get("scheme", "http"),
+            request.host if request else None,
+            policy.base,
+            port=request.port if request else None,
+        )
+        scope.setdefault("state", {})["request_https"] = https
+        if (
+            scope["type"] == "http"
+            and scope.get("method") in UNSAFE_METHODS
+            and origin_failure(
                 policy, headers, request, str(scope.get("path", "")), request_https=https
-            ):
-                await self._reject(
-                    scope,
-                    receive,
-                    send,
-                    AppError(
-                        403,
-                        ErrorCode.CSRF_FAILED,
-                        "The request origin is not allowed.",
-                        details={"reason": "origin"},
-                        hint="Send the request from the app's own origin.",
-                    ),
-                )
-                return
+            )
+        ):
+            await self._reject(
+                scope,
+                receive,
+                send,
+                AppError(
+                    403,
+                    ErrorCode.CSRF_FAILED,
+                    "The request origin is not allowed.",
+                    details={"reason": "origin"},
+                    hint="Send the request from the app's own origin.",
+                ),
+            )
+            return
         await self.app(scope, receive, send)
 
     @staticmethod

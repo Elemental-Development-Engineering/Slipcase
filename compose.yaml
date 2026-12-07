@@ -1,16 +1,14 @@
 # Slipcase: published-image install. The installer (install.sh, docs/deployment.md §2) sets this
 # up for you. By hand: put this file in an empty directory with data/ and backups/ owned by the
-# user the container runs as (PUID:PGID below, 1000:1000 unless .env says otherwise; the
+# user the container runs as (PUID:PGID below, 65532:65532 unless .env says otherwise; the
 # installer sets them to you), then `docker compose up -d`. It needs no .env and no edits
 # (Compose 2.24+). On Docker Desktop, keep /data in a named volume (compose.override.yaml).
 #
 # Host-specific values have defaults here and are overridden in an optional .env beside this file
 # (the installer writes it; .env.example lists every setting):
-#   PUID, PGID             user the container runs as; must own data/ and backups/ (default 1000)
+#   PUID, PGID             user the container runs as; must own data/ and backups/ (default 65532)
 #   SLIPCASE_BIND         0.0.0.0 answers on your network (default); 127.0.0.1 is this host only
 #   SLIPCASE_HTTP_PORT    host port for http (default 8080)
-#   SLIPCASE_HTTPS_PORT   host port for the built-in https listener (default 8443)
-#   HTTPS_HOSTS            extra names and IPs for the built-in certificate, comma separated
 #
 # Release assets pin this file to the release's image. Never edit the image line to `latest`;
 # other host-specific changes (a proxy network, extra mounts, a named volume on Docker Desktop)
@@ -20,16 +18,12 @@ services:
     image: ghcr.io/elemental-development-engineering/slipcase:1.0.0-rc.3   # pinned version, never :latest
     container_name: ${COMPOSE_PROJECT_NAME:-slipcase}
     restart: unless-stopped
-    user: "${PUID:-1000}:${PGID:-1000}"        # must own data/ and backups/
+    user: "${PUID:-65532}:${PGID:-65532}"        # must own data/ and backups/
     env_file:
       - path: .env
         required: false
-    environment:
-      PUBLISHED_HTTPS_PORT: ${SLIPCASE_HTTPS_PORT:-8443}
-      HTTPS_HOSTS: ${HTTPS_HOSTS:-}
     ports:
       - "${SLIPCASE_BIND:-0.0.0.0}:${SLIPCASE_HTTP_PORT:-8080}:8080"     # http
-      - "${SLIPCASE_BIND:-0.0.0.0}:${SLIPCASE_HTTPS_PORT:-8443}:8443"   # built-in https
     volumes:
       # create_host_path: false: if data/ or backups/ is gone (a disk not mounted, a directory
       # moved), the container does not start, instead of Docker making an empty root-owned one
@@ -46,7 +40,7 @@ services:
           create_host_path: false
     read_only: true
     tmpfs:
-      - /tmp:rw,nosuid,nodev,size=128m
+      - /tmp:rw,nosuid,nodev,size=256m
     security_opt:
       - no-new-privileges:true
     cap_drop:

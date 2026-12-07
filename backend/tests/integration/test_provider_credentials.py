@@ -174,9 +174,12 @@ def test_replace_and_remove_are_audited_without_the_key(
     assert as_admin.delete(TMDB).status_code == 200
 
 
-def test_dry_run_writes_nothing(as_admin: TestClient, settings: Settings, db: Database) -> None:
+def test_dry_run_writes_nothing(
+    as_admin: TestClient, settings: Settings, db: Database, tmdb_api: FakeTmdb
+) -> None:
     r = as_admin.put(TMDB, json={"api_key": V3}, params={"dry_run": "true"})
     assert r.status_code == 200 and r.json()["dry_run"] is True
+    assert tmdb_api.requests == []
     assert stored_credential(settings, "tmdb_api_key") is None
     assert audit_rows(db) == []
 

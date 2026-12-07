@@ -11,7 +11,6 @@ from slipcase.schemas.common import DryRunFields, WarningModel, WriteModel
 
 __all__ = [
     "BoolSetting",
-    "ConnectionResponse",
     "HealthResponse",
     "HostListSetting",
     "ProviderCredentialPut",
@@ -48,21 +47,6 @@ class VersionResponse(BaseModel):
     schema_revision: str | None
 
 
-class ConnectionResponse(BaseModel):
-    """How this server can be reached securely (api-contract §8.2, ADR-0014). Public and
-    non-sensitive: the browser uses it to offer the secure address for live scanning."""
-
-    auto_https: bool = Field(
-        description="True while the automatic HTTPS listener (self-signed certificate) is "
-        "serving. False when AUTO_HTTPS is off, when the operator supplies TLS_CERT_FILE/"
-        "TLS_KEY_FILE (the main port is HTTPS then), or when the listener could not start."
-    )
-    https_port: int | None = Field(
-        description="The port of the secure address, https://<the host you used>:<port>: "
-        "PUBLISHED_HTTPS_PORT, else HTTPS_PORT. null when auto_https is false."
-    )
-
-
 SettingSource = Literal["env", "database", "default", "unset"]
 
 
@@ -93,10 +77,6 @@ class HostListSetting(BaseModel):
         "The allowlist is both lists together."
     )
     env_var: str
-    https_hosts: list[str] = Field(
-        description="The valid HTTPS_HOSTS entries (read-only): the names in the built-in "
-        "certificate, normalised like `value`. They are always accepted, like ALLOWED_HOSTS."
-    )
 
 
 class ProviderSetting(BaseModel):

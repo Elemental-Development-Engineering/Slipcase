@@ -40,7 +40,6 @@ from slipcase.db.migrations import head_revision
 from slipcase.db.session import Database
 from slipcase.domain.clock import utc_now
 from slipcase.main import create_app
-from slipcase.security.auto_tls import ensure_certificate
 from slipcase.services import search_index
 from slipcase.services.portability import journal
 from slipcase.services.portability import restore as restore_module
@@ -1429,16 +1428,15 @@ def test_verify_only_takes_no_instance_lock(archive: Path, scratch: Settings) ->
 def test_a_restore_keeps_this_machines_https_certificate(
     archive: Path, rich: RichCatalog, settings: Settings, client: TestClient, db: Database
 ) -> None:
-    """ADR-0014: a restore never touches $DATA_DIR/tls, so phones that accepted this server's
-    certificate are not warned again; a restored instance makes its own on first start."""
-    before = ensure_certificate(settings.data_dir, ())
-    pair = (before.cert_path.read_bytes(), before.key_path.read_bytes())
+    """An existing operator key outside the catalog generation survives restore."""
+    tls = settings.data_dir / "tls"
+    tls.mkdir()
+    key = tls / "key.pem"
+    key.write_bytes(b"existing-key")
     client.app.state.instance_lock.release()  # type: ignore[attr-defined]
     db.dispose()
     restore_archive(archive, settings.data_dir, force=True)
-    assert (before.cert_path.read_bytes(), before.key_path.read_bytes()) == pair
-    after = ensure_certificate(settings.data_dir, ())
-    assert not after.generated and after.fingerprint_sha256 == before.fingerprint_sha256
+    assert key.read_bytes() == b"existing-key"
 
 
 def test_a_clean_restore_brings_no_certificate(archive: Path, scratch: Settings) -> None:

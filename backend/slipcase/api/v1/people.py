@@ -33,7 +33,6 @@ from slipcase.schemas.people import (
 from slipcase.security.actor import Actor, ActorKind, Scope, current_actor, require_scope
 from slipcase.security.auth import client_ip, get_auth_state, session_info
 from slipcase.security.passwords import hash_password, verify_password
-from slipcase.security.throttle import rate_limited
 from slipcase.services import people
 from slipcase.services.accounts import get_account
 from slipcase.services.catalog.commands import not_found
@@ -197,33 +196,23 @@ def change_password_route(
     state = get_auth_state(request.app)
     ip = client_ip(request)
     user_key = f"{actor.username}\x00{ip}"
-    waits = [
-        w
-        for w in (
-            state.login_user_limiter.retry_after(user_key),
-            state.login_ip_limiter.retry_after(ip),
-        )
-        if w is not None
-    ]
-    if waits:
-        raise rate_limited(max(waits), "Too many failed password checks; try again later.")
-    with db.read() as session:
-        account = get_account(session, actor.user_id)
-    if account is None:
-        raise people.password_change_forbidden()
-    if not verify_password(account.password_hash, body.current_password).ok:
-        state.login_user_limiter.hit(user_key)
-        state.login_ip_limiter.hit(ip)
-        raise validation_failed(
-            [
-                FieldError(
-                    ("body", "current_password"),
-                    "invalid_current_password",
-                    "The current password is incorrect.",
-                )
-            ],
-            reason="invalid_current_password",
-        )
+
+    with state.password_check(user_key, ip):
+        with db.read() as session:
+            account = get_account(session, actor.user_id)
+        if account is None:
+            raise people.password_change_forbidden()
+        if not verify_password(account.password_hash, body.current_password).ok:
+            raise validation_failed(
+                [
+                    FieldError(
+                        ("body", "current_password"),
+                        "invalid_current_password",
+                        "The current password is incorrect.",
+                    )
+                ],
+                reason="invalid_current_password",
+            )
     errors = people.new_password_errors(body.new_password, account.username)
     if body.new_password == body.current_password:
         errors.append(
@@ -235,7 +224,6 @@ def change_password_route(
         )
     if errors:
         raise validation_failed(errors)
-    state.login_user_limiter.reset(user_key)
     command = people.ChangePassword(
         account.id, account.username, hash_password(body.new_password), info.session_hash
     )

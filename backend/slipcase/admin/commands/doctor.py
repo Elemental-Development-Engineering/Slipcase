@@ -4,7 +4,7 @@ M1 checks: data directory (exists, writable, mode no wider than 0700, not on a n
 filesystem or a Docker Desktop shared folder, see :mod:`slipcase.storage`), database (present,
 ``quick_check``, WAL), schema at head, SQLite FTS5 support, search index consistency, the modes
 of ``secrets/`` (0700, files 0600; reported, never changed or read), base URL
-(configured? HTTPS?), TLS files or the automatic HTTPS certificate (ADR-0014), and the backup
+(configured? HTTPS?), operator TLS files, and the backup
 destination (mounted? on the same disk as the data?). Warnings never fail the command; any
 ``FAIL`` exits 1.
 """
@@ -14,23 +14,17 @@ from __future__ import annotations
 import argparse
 import json
 import os
-import re
 import sqlite3
 import stat
 from collections.abc import Callable
 from dataclasses import asdict, dataclass
-from datetime import datetime
 from typing import Any, Literal
-from urllib.parse import urlsplit
 
 from sqlalchemy.exc import SQLAlchemyError
 
 from slipcase.admin.cli import CliContext, cannot_use
 from slipcase.config import Settings, effective_base_url
 from slipcase.db.migrations import head_revision
-from slipcase.security.auto_tls import CertificateInfo, container_hostname, read_certificate
-from slipcase.security.host_origin import StoredHosts, build_policy
-from slipcase.security.origins import parse_host_header
 from slipcase.services import search_index
 from slipcase.services.accounts import users_exist
 from slipcase.services.app_settings import stored_allowed_hosts, stored_base_url
@@ -199,7 +193,6 @@ def check_database(ctx: CliContext) -> list[Check]:
             )
         )
         checks.extend(check_base_url(settings, stored, other_hosts, claimed=claimed))
-        checks.extend(check_certificate_names(settings, stored, other_hosts, claimed=claimed))
     else:
         current = report.current if report is not None else None
         checks.append(
@@ -224,7 +217,7 @@ def check_base_url(
     a base URL is configured (security.md §5); unknown (schema not ready) counts as claimed,
     because the app then fails closed."""
     effective = effective_base_url(settings, stored)
-    names = list(dict.fromkeys((*settings.allowed_hosts, *other_hosts, *settings.https_names)))
+    names = list(dict.fromkeys((*settings.allowed_hosts, *other_hosts)))
     extra = f"; other addresses: {', '.join(names)}" if names else ""
     allowlist = Check(
         "allowed_hosts",
@@ -257,132 +250,19 @@ def check_base_url(
     source = "BASE_URL env" if settings.base_url is not None else "app_settings"
     checks = [Check("base_url", "ok", f"{effective} (from {source})"), allowlist]
     if not effective.startswith("https://"):
-        if settings.auto_https_active:
-            host = urlsplit(effective).hostname or "localhost"
-            host = f"[{host}]" if ":" in host else host
-            secure = f"https://{host}:{settings.effective_published_https_port}"
-            checks.append(
-                Check(
-                    "base_url_https",
-                    "ok",
-                    f"base URL is plain HTTP; phones scan live on the built-in secure address "
-                    f"{secure} (the browser warns once, then sessions there get a Secure "
-                    "cookie). A trusted certificate (Tailscale Serve, a reverse proxy) avoids "
-                    "the warning.",
-                )
+        checks.append(
+            Check(
+                "base_url_https",
+                "warn",
+                "Use photo capture on HTTP, or enable HTTPS via a proxy or Tailscale Serve.",
             )
-        else:
-            checks.append(
-                Check(
-                    "base_url_https",
-                    "warn",
-                    "base URL is not HTTPS and automatic HTTPS is off: sessions on plain-HTTP "
-                    "addresses get no Secure cookie; the scanner uses photo-capture mode",
-                )
-            )
+        )
     return checks
 
 
-#: Docker's default container host name (the first 12 hex digits of the container id): the
-#: certificate names the container that made it, which changes whenever it is recreated.
-_DOCKER_HOSTNAME = re.compile(r"^[0-9a-f]{12}$")
-
-
-def check_certificate_names(
-    settings: Settings,
-    stored: str | None,
-    other_hosts: tuple[str, ...],
-    *,
-    claimed: bool,
-) -> list[Check]:
-    """Warn about a name in the built-in certificate that the Host allowlist would refuse (a
-    name left in it from an earlier ``HTTPS_HOSTS``): phones would get the blocked-host page."""
-    if not settings.auto_https_active:
-        return []
-    cert = read_certificate(settings.data_dir, settings.https_names)
-    policy = build_policy(settings, StoredHosts(stored, other_hosts, claimed))
-    if cert is None or not policy.configured:
-        return []
-    own = {container_hostname() or ""}
-    refused = []
-    for name in (*cert.dns_names, *cert.ip_addresses):
-        if name in own or _DOCKER_HOSTNAME.match(name):
-            continue
-        host = parse_host_header(f"[{name}]" if ":" in name else name)
-        if host is None or not policy.host_allowed(host):
-            refused.append(name)
-    if not refused:
-        return []
-    return [
-        Check(
-            "https_names",
-            "warn",
-            f"the HTTPS certificate names {', '.join(refused)}, but the app does not answer to "
-            "that address: add it to HTTPS_HOSTS, Settings → Other addresses or `slipcase-admin "
-            "hosts add`",
-        )
-    ]
-
-
-def check_auto_https(settings: Settings, *, now: datetime | None = None) -> list[Check]:
-    """Automatic HTTPS (ADR-0014): the port and the certificate the next start will serve."""
-    port = settings.https_port
-    published = settings.effective_published_https_port
-    where = f"port {port}" + (f" (published as {published})" if published != port else "")
-    cert = read_certificate(settings.data_dir, settings.https_names, now=now)
-    ignored: list[Check] = []
-    if settings.https_hosts_ignored:
-        ignored.append(
-            Check(
-                "https_hosts",
-                "warn",
-                "HTTPS_HOSTS entries left out of the certificate: "
-                + "; ".join(f"{item!r} ({why})" for item, why in settings.https_hosts_ignored),
-            )
-        )
-    return [*_auto_https_certificate(settings, cert, where), *ignored]
-
-
-def _auto_https_certificate(
-    settings: Settings, cert: CertificateInfo | None, where: str
-) -> list[Check]:
-    if cert is None:
-        return [
-            Check(
-                "tls",
-                "ok",
-                f"automatic HTTPS on {where}; no certificate yet in "
-                f"{settings.data_dir / 'tls'} (the app makes one when it starts)",
-            )
-        ]
-    names = ", ".join([*cert.dns_names, *cert.ip_addresses])
-    detail = (
-        f"automatic HTTPS on {where}; self-signed certificate SHA-256 {cert.fingerprint_sha256}, "
-        f"valid until {cert.not_after.date().isoformat()}, names {names}"
-    )
-    if cert.reason is not None:
-        why = {
-            "expiring": "it expires soon",
-            "not_yet_valid": "it is not valid yet (was the clock wrong?)",
-            "names": "HTTPS_HOSTS names an address it does not cover",
-            "key_mismatch": "the key file does not belong to it",
-        }.get(cert.reason, cert.reason)
-        return [
-            Check(
-                "tls",
-                "warn",
-                f"{detail}. The next start replaces it because {why}; phones will show the "
-                "certificate warning once more.",
-            )
-        ]
-    return [Check("tls", "ok", detail)]
-
-
-def check_tls(settings: Settings, *, now: datetime | None = None) -> list[Check]:
+def check_tls(settings: Settings) -> list[Check]:
     if not settings.tls_enabled:
-        if settings.auto_https:
-            return check_auto_https(settings, now=now)
-        return [Check("tls", "ok", "built-in TLS off: AUTO_HTTPS=false (use a TLS front door)")]
+        return [Check("tls", "ok", "HTTP listener (terminate HTTPS at the proxy)")]
     missing = [
         str(p)
         for p in (settings.tls_cert_file, settings.tls_key_file)

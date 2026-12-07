@@ -15,9 +15,7 @@ const fakePort = process.env.E2E_AI_FAKE_PORT && process.env.E2E_AI === "1" ? Nu
 const backend = path.resolve(import.meta.dirname, "../../backend");
 mkdirSync(path.join(dataDir, "backups"), { recursive: true });
 // BACKUP_SCHEDULE=off: no scheduled backup pauses writes mid-run; backups.spec.ts asks for one.
-// AUTO_HTTPS=false: the suite reaches the app through `vite preview` on one port, so the built-in https listener
-// (ADR-0014) would only grab host port 8443 (twice, with the AI backend) and offer an address the suite cannot use.
-const env = { ...process.env, DATA_DIR: dataDir, BACKUP_DIR: path.join(dataDir, "backups"), BACKUP_SCHEDULE: "off", PORT: port, AUTO_HTTPS: "false", BASE_URL: `http://${process.env.E2E_ALLOWED_HOST}:${process.env.E2E_WEB_PORT}` };
+const env = { ...process.env, DATA_DIR: dataDir, BACKUP_DIR: path.join(dataDir, "backups"), BACKUP_SCHEDULE: "off", PORT: port, BASE_URL: `http://${process.env.E2E_ALLOWED_HOST}:${process.env.E2E_WEB_PORT}` };
 if (fakePort) {
   startFakeAi(fakePort);
   Object.assign(env, {

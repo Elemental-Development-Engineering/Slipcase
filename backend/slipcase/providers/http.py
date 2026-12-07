@@ -139,10 +139,16 @@ def safe_url(url: str) -> str:
 
 def system_resolver(host: str) -> Sequence[str]:
     try:
-        infos = socket.getaddrinfo(host, 443, type=socket.SOCK_STREAM)
+        try:
+            infos = socket.getaddrinfo(
+                host, 443, type=socket.SOCK_STREAM, flags=socket.AI_ADDRCONFIG
+            )
+        except socket.gaierror:
+            infos = socket.getaddrinfo(host, 443, type=socket.SOCK_STREAM)
     except OSError as exc:
         raise OutboundError(f"cannot resolve {host}") from exc
-    return sorted({str(info[4][0]) for info in infos})
+    addresses = dict.fromkeys(str(info[4][0]) for info in infos)
+    return sorted(addresses, key=lambda address: ipaddress.ip_address(address).version)
 
 
 def _public(address: str) -> bool:
@@ -495,23 +501,28 @@ class OutboundClient:
         self.connect_timeout = connect_timeout
         self.total_timeout = total_timeout
         self._clock = clock
+        self._lock = threading.Lock()
         self._client: httpx.Client | None = None
 
     def _http(self) -> httpx.Client:
-        if self._client is None:
-            self._client = httpx.Client(
-                transport=self._transport if self._transport is not None else default_transport(),
-                follow_redirects=False,
-                timeout=httpx.Timeout(self.total_timeout, connect=self.connect_timeout),
-                headers={"User-Agent": USER_AGENT},
-                trust_env=False,  # never pick up HTTP(S)_PROXY or .netrc credentials
-            )
-        return self._client
+        with self._lock:
+            if self._client is None:
+                self._client = httpx.Client(
+                    transport=self._transport
+                    if self._transport is not None
+                    else default_transport(),
+                    follow_redirects=False,
+                    timeout=httpx.Timeout(self.total_timeout, connect=self.connect_timeout),
+                    headers={"User-Agent": USER_AGENT},
+                    trust_env=False,  # never pick up HTTP(S)_PROXY or .netrc credentials
+                )
+            return self._client
 
     def close(self) -> None:
-        if self._client is not None:
-            self._client.close()
-            self._client = None
+        with self._lock:
+            if self._client is not None:
+                self._client.close()
+                self._client = None
 
     # ------------------------------------------------------------------ policy
 
@@ -576,7 +587,12 @@ class OutboundClient:
                 location = response.headers.get("location")
                 if not location:
                     raise OutboundError(f"redirect without Location from {safe_url(current)}")
-                current = urljoin(current, location)
+                target = urljoin(current, location)
+                if urlsplit(target).hostname != urlsplit(current).hostname:
+                    request_headers = {
+                        k: v for k, v in request_headers.items() if k.lower() != "authorization"
+                    }
+                current = target
                 continue
             return response
         raise OutboundRefused(f"too many redirects from {safe_url(url)}")

@@ -197,3 +197,25 @@ def test_password_change(house: Household, db: Database) -> None:
     agent = house.agent(sponsor=house.u_ben, scopes=["catalog:read"], grants=[])
     refused = agent.post(url, {"current_password": new_password, "new_password": "y" * 20})
     assert error(refused, 403)["details"]["required_scope"] == "session"
+
+
+def test_password_change_reserves_before_verifying(
+    app: FastAPI, house: Household, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from slipcase.api.v1 import people
+    from slipcase.security.auth import get_auth_state
+    from slipcase.security.passwords import Verification
+
+    calls = []
+
+    def reject(_hash: str, _password: str) -> Verification:
+        assert sum(get_auth_state(app).pending_checks.values()) == 2
+        calls.append(1)
+        return Verification(False)
+
+    monkeypatch.setattr(people, "verify_password", reject)
+    body = {"current_password": "test password", "new_password": "another test password"}
+    for _ in range(5):
+        assert house.ben.post(f"{API}/auth/password", body).status_code == 422
+    assert house.ben.post(f"{API}/auth/password", body).status_code == 429
+    assert len(calls) == 5

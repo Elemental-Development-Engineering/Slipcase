@@ -20,6 +20,7 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
+import threading
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -274,28 +275,29 @@ class AiService:
     """
 
     def __init__(self, http_factory: Callable[[], OutboundClient] | None = None) -> None:
+        self._lock = threading.Lock()
         self._factory = http_factory
         self._http: OutboundClient | None = None
-        self._timeout: float | None = None
 
     def client(self, config: AiConfig) -> AiClient:
         timeout = float(config.settings.ai_timeout_seconds)
-        if self._http is None or self._timeout != timeout:
-            if self._http is not None:
-                self._http.close()
-            self._http = (
-                self._factory() if self._factory is not None
-                else OutboundClient(total_timeout=timeout)
-            )  # fmt: skip
+        with self._lock:
+            if self._http is None:
+                self._http = (
+                    self._factory() if self._factory is not None
+                    else OutboundClient(total_timeout=timeout)
+                )  # fmt: skip
+            # Each request also applies its own configured deadline.
             self._http.total_timeout = max(self._http.total_timeout, timeout)
-            self._timeout = timeout
-        return AiClient(config, self._http)
+            return AiClient(config, self._http)
 
     @property
     def built(self) -> bool:
-        return self._http is not None
+        with self._lock:
+            return self._http is not None
 
     def close(self) -> None:
-        if self._http is not None:
-            self._http.close()
-            self._http = None
+        with self._lock:
+            if self._http is not None:
+                self._http.close()
+                self._http = None

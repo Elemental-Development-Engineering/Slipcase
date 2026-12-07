@@ -64,7 +64,7 @@ def bearer(token: str, **extra: str) -> dict[str, str]:
 
 
 def cookie_attributes(response: httpx.Response) -> list[str]:
-    raw = response.headers["set-cookie"]
+    raw = response.headers.get_list("set-cookie")[0]
     return [part.strip() for part in raw.split(";")]
 
 

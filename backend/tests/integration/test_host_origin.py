@@ -151,7 +151,7 @@ def test_fails_closed_when_settings_unreadable(tmp_path: Path) -> None:
         # host), so a plain-http loopback page is a downgrade; an https one passes.
         ({"Origin": "http://localhost:5173"}, 403),
         ({"Origin": "http://127.0.0.1:9999"}, 403),
-        ({"Origin": "https://localhost:5173"}, 401),
+        ({"Origin": "https://localhost:5173"}, 403),
         ({"Origin": "http://catalog.example.lan"}, 403),  # scheme mismatch
         ({"Origin": "https://catalog.example.lan:8443"}, 403),  # port mismatch
         ({"Origin": "http://nas.lan"}, 403),
@@ -359,49 +359,6 @@ def test_claimed_without_base_url_uses_the_other_addresses_and_env(
         assert _status(c, "PATCH", **same, **COOKIE)[0] == 401
         other = {"Host": "nas.lan:8080", "Origin": "http://nas.lan:9090"}
         assert _status(c, "PATCH", **other, **COOKIE)[0] == 403
-
-
-MBP = "Harrison-Personal-MBP.local"
-
-
-@pytest.mark.parametrize("auto_https", [True, False])
-@pytest.mark.parametrize("listener", ["http://localhost:8080", "https://localhost:8443"])
-def test_https_hosts_names_are_allowed_hosts(
-    tmp_path: Path, migrated_template: Path, auto_https: bool, listener: str
-) -> None:
-    """Every valid HTTPS_HOSTS entry (what the installer writes: the LAN address and the host's
-    names, as the operator declared them) is an allowed host, on both listeners, case-insensitive;
-    an entry dropped as invalid for the certificate is not."""
-    hosts = ("192.168.0.163", "Harrison-Personal-MBP", MBP, "bad_name")
-    settings = make_settings(tmp_path, https_hosts=hosts, auto_https=auto_https)
-    db = create_test_database(settings, migrated_template)
-    from tests.factory import insert_user
-
-    insert_user(db, "ada")
-    app = create_app(settings, web_dir=tmp_path / "web")
-    port = listener.rsplit(":", 1)[1]
-    with TestClient(app, base_url=listener) as c:
-        assert _version(c, f"{MBP}:{port}") == 200
-        assert _version(c, f"{MBP.lower()}:{port}") == 200
-        assert _version(c, "harrison-personal-mbp") == 200
-        assert _version(c, "bad_name") == 400
-        assert _version(c, "other.local") == 400
-        # Unsafe requests: the same-origin rule admits the page on that name and port.
-        scheme = listener.split(":", 1)[0]
-        same = {"Host": f"{MBP}:{port}", "Origin": f"{scheme}://{MBP.lower()}:{port}"}
-        assert _status(c, "PATCH", **same, **COOKIE)[0] == 401
-        other = {"Host": f"{MBP}:{port}", "Origin": f"{scheme}://other.local:{port}"}
-        assert _status(c, "PATCH", **other, **COOKIE)[0] == 403
-    db.dispose()
-
-
-def test_https_hosts_names_are_allowed_when_settings_are_unreadable(tmp_path: Path) -> None:
-    settings = make_settings(tmp_path, auto_migrate=False, https_hosts=(MBP, "bad_name"))
-    app = create_app(settings, web_dir=tmp_path / "web")
-    with TestClient(app, base_url="http://localhost:8080") as c:
-        assert _version(c, MBP) == 200
-        assert _version(c, "bad_name") == 400
-        assert _version(c, "evil.example") == 400
 
 
 def test_a_user_written_elsewhere_ends_the_exemption_on_the_next_request(

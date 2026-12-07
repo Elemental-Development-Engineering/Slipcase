@@ -57,10 +57,10 @@ function privateIpLiteral(host: string): boolean {
 
 /**
  * Whether the server accepts `host` without the Settings → Other addresses list: localhost, a private IP
- * address, the base URL's host, an `ALLOWED_HOSTS` entry or a valid `HTTPS_HOSTS` entry (security.md §5).
+ * address, the base URL's host, an `ALLOWED_HOSTS` entry (security.md §5).
  * Removing such a name from the list locks nobody out.
  */
-type HostContext = { baseHost: string | null; envHosts: string[]; httpsHosts: string[] };
+type HostContext = { baseHost: string | null; envHosts: string[] };
 
 /** A name as the server compares it (`normalize_host`): lower case, one trailing dot dropped. */
 export function normalizeHost(host: string): string {
@@ -68,15 +68,14 @@ export function normalizeHost(host: string): string {
   return h.endsWith(".") && !h.endsWith("..") ? h.slice(0, -1) : h;
 }
 
-export function alwaysAllowedHost(host: string, { baseHost, envHosts, httpsHosts }: HostContext): boolean {
+export function alwaysAllowedHost(host: string, { baseHost, envHosts }: HostContext): boolean {
   const h = normalizeHost(host);
   return (
     h === "localhost" ||
     // The server judges private IPs on the literal as sent, so "192.168.1.20." is not one.
     privateIpLiteral(host.trim().toLowerCase()) ||
     (baseHost !== null && h === normalizeHost(baseHost)) ||
-    envHosts.some((e) => normalizeHost(e) === h) ||
-    httpsHosts.some((e) => normalizeHost(e) === h)
+    envHosts.some((e) => normalizeHost(e) === h)
   );
 }
 
@@ -111,7 +110,6 @@ export function OtherAddresses({ item, baseUrl = null }: { item: HostListSetting
   const baseHost = baseUrl ? safeHost(baseUrl) : null;
   const stored = item.value;
   const fromEnv = item.env_value.filter((h) => !stored.includes(h));
-  const fromCert = item.https_hosts.filter((h) => !stored.includes(h) && !fromEnv.includes(h));
 
   async function save(next: string[], done: string): Promise<boolean> {
     setBusy(true);
@@ -147,7 +145,7 @@ export function OtherAddresses({ item, baseUrl = null }: { item: HostListSetting
       setFieldErr("Enter an address.");
       return;
     }
-    if ([...stored, ...item.env_value, ...item.https_hosts].includes(host.toLowerCase())) {
+    if ([...stored, ...item.env_value].includes(host.toLowerCase())) {
       setFieldErr("This address is already in the list.");
       return;
     }
@@ -162,7 +160,7 @@ export function OtherAddresses({ item, baseUrl = null }: { item: HostListSetting
     );
   };
   // Removing the address in the address bar locks this page out, unless the server accepts it anyway.
-  const hostContext = { baseHost, envHosts: item.env_value, httpsHosts: item.https_hosts };
+  const hostContext = { baseHost, envHosts: item.env_value };
   const onRemove = (host: string) => (removalLocksOut(host, here, hostContext) ? setConfirming(host) : remove(host));
 
   return (
@@ -197,20 +195,12 @@ export function OtherAddresses({ item, baseUrl = null }: { item: HostListSetting
           </div>
         </Alert>
       )}
-      {stored.length + fromEnv.length + fromCert.length > 0 ? (
+      {stored.length + fromEnv.length > 0 ? (
         <ul aria-label="Other addresses" className="flex flex-col gap-2">
           {fromEnv.map((host) => (
             <li key={`env-${host}`} className="flex min-h-11 flex-wrap items-center justify-between gap-2 rounded-md border bg-card px-3 py-2">
               <span className="break-all font-mono text-sm">{host}</span>
               <span className="text-xs text-muted-foreground">Set by the {item.env_var} environment variable (read-only)</span>
-            </li>
-          ))}
-          {fromCert.map((host) => (
-            <li key={`cert-${host}`} className="flex min-h-11 flex-wrap items-center justify-between gap-2 rounded-md border bg-card px-3 py-2">
-              <span className="break-all font-mono text-sm">{host}</span>
-              <span className="text-xs text-muted-foreground">
-                Set by the HTTPS_HOSTS environment variable, the names in the secure address&apos;s certificate (read-only)
-              </span>
             </li>
           ))}
           {stored.map((host) => (

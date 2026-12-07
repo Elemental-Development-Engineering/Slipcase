@@ -19,6 +19,7 @@ from starlette.requests import Request
 
 from slipcase.errors import AppError, ErrorCode
 from slipcase.security.actor import Actor, check_scopes, get_actor_resolver
+from slipcase.security.host_origin import bearer_credentials
 
 __all__ = ["bearer_actor", "missing_bearer", "require_scopes"]
 
@@ -34,18 +35,6 @@ def missing_bearer() -> AppError:
     )
 
 
-def _bearer_value(headers: Mapping[str, str] | None) -> str | None:
-    if not headers:
-        return None
-    value = headers.get("authorization")
-    if value is None:
-        return None
-    scheme, _, credentials = value.strip().partition(" ")
-    if scheme.lower() != "bearer" or not credentials.strip():
-        return None
-    return value
-
-
 def bearer_actor(
     app: FastAPI,
     headers: Mapping[str, str] | None,
@@ -59,8 +48,8 @@ def bearer_actor(
     Synchronous (database reads); call it from a worker thread. ``query_string`` is passed so a
     token in the URL is rejected exactly as on REST (``422 token_in_query``).
     """
-    value = _bearer_value(headers)
-    if value is None:
+    credentials = bearer_credentials(headers or {})
+    if not credentials:
         raise missing_bearer()
     scope: dict[str, Any] = {
         "type": "http",
@@ -70,7 +59,7 @@ def bearer_actor(
         "root_path": "",
         "scheme": scheme,
         "query_string": query_string,
-        "headers": [(b"authorization", value.encode("latin-1"))],
+        "headers": [(b"authorization", f"Bearer {credentials}".encode("latin-1"))],
         "client": client,
         "server": None,
         "app": app,

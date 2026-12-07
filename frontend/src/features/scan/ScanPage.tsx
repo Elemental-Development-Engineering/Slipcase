@@ -8,7 +8,6 @@ import { Link } from "react-router";
 import { ApiError } from "@/lib/api/client";
 import { intake, type MediaHint, type ResolveResult } from "@/lib/api/intake";
 import { decodePhoto, loadDecoder, parseTypedCode, useResolveOnce, type ScanResult } from "@/lib/scanner";
-import { SecureAddressOffer, useSecureAddress } from "@/features/help/SecureAddress";
 import { useCameraScanner } from "./useCameraScanner";
 import { IntakePanel, InvalidCodePanel, type Finished } from "./IntakePanel";
 import { clearSession, recordItem, setBeep, signalSuccess, updateItem, useScanSession, type RecentItem } from "./session";
@@ -30,7 +29,6 @@ const HINTS: Array<{ value: "" | MediaHint; label: string }> = [
 
 export function ScanPage() {
   const secure = typeof window !== "undefined" && window.isSecureContext;
-  const secureUrl = useSecureAddress(); // null on a secure page or without automatic HTTPS
   const [hint, setHint] = useState<"" | MediaHint>("");
   const hintRef = useRef(hint);
   useEffect(() => {
@@ -158,12 +156,8 @@ export function ScanPage() {
         <Alert className="flex flex-col gap-3">
           <p>
             Live scanning needs a secure (HTTPS) connection, and this page was loaded over plain HTTP. Take a photo of the barcode or
-            type the code instead.{" "}
-            {secureUrl
-              ? "To use the live camera, switch to this server's secure address below."
-              : "To enable the live camera, set up HTTPS; the guide below explains how."}
+            type the code. To enable the live camera, set up HTTPS with Tailscale Serve or a reverse proxy.
           </p>
-          {secureUrl && <SecureAddressOffer url={secureUrl} />}
           {/* A block link of its own: inline, its 44px phone tap height would spread the sentence's lines apart. */}
           <Link className="inline-flex min-h-11 items-center self-start underline" to="/help/https">
             HTTPS setup guide

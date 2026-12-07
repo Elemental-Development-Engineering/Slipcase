@@ -4,7 +4,7 @@ Login and logout carry session secrets in their responses, so they accept no que
 and refuse ``Idempotency-Key`` (``422 idempotency_not_supported``). The session cookie is set
 exactly as ``slipcase_session=<id>; Path=/; HttpOnly; SameSite=Lax`` on a plain-``http``
 request, and as ``__Host-slipcase_session=<id>; Path=/; HttpOnly; SameSite=Lax; Secure`` when
-the request is HTTPS (:func:`slipcase.security.auth.secure_cookie`, ADR-0014).
+the request is HTTPS.
 """
 
 from __future__ import annotations
@@ -26,21 +26,19 @@ from slipcase.db.session import Database
 from slipcase.errors import AppError, ErrorCode, FieldError, validation_failed
 from slipcase.schemas.auth import AuthResponse, LoginRequest, Me
 from slipcase.schemas.common import ErrorEnvelope
-from slipcase.security.actor import Actor, ActorKind, current_actor, optional_actor
+from slipcase.security.actor import Actor, ActorKind, current_actor
 from slipcase.security.auth import (
+    active_session_cookie,
     client_ip,
     get_auth_state,
-    presented_sessions,
     secure_cookie,
     session_info,
 )
 from slipcase.security.host_origin import SECURE_SESSION_COOKIE, SESSION_COOKIE
 from slipcase.security.origins import parse_origin
 from slipcase.security.passwords import normalize_username
-from slipcase.security.throttle import rate_limited
 from slipcase.services.accounts import get_account
 from slipcase.services.agent_tokens import ordered_scopes
-from slipcase.services.app_settings import stored_base_url
 from slipcase.services.login import authenticate, complete_login
 from slipcase.services.sessions import IssuedSession, delete_session, hash_session_id
 from slipcase.services.setup import auth_body
@@ -122,11 +120,6 @@ def clear_session_cookie(response: Response, *, secure: bool, name: str | None =
     )
 
 
-def _stored_base_url(db: Database) -> str | None:
-    with db.read() as s:
-        return stored_base_url(s)
-
-
 def _invalid_credentials() -> AppError:
     return AppError(
         401,
@@ -162,50 +155,36 @@ def login(
     ip = client_ip(request)
     username = normalize_username(body.username)
     user_key = f"{username}\x00{ip}"
-    waits = [
-        w
-        for w in (
-            state.login_user_limiter.retry_after(user_key),
-            state.login_ip_limiter.retry_after(ip),
-        )
-        if w is not None
-    ]
-    if waits:
-        raise rate_limited(max(waits), "Too many failed logins; try again later.")
 
     def fail() -> AppError:
-        state.login_user_limiter.hit(user_key)
-        state.login_ip_limiter.hit(ip)
         log.warning("login failed", extra={"event": "auth.login_failed", "client_ip": ip})
         return _invalid_credentials()
 
-    authenticated = authenticate(db, username, body.password)
-    if authenticated is None:
-        raise fail()
-    cookies = presented_sessions(request)
-    presented = cookies[0][1] if cookies else None
-    result = complete_login(
-        db,
-        settings,
-        authenticated,
-        replace_session_hash=hash_session_id(presented) if presented else None,
-        origin=parse_origin(request.headers.get("origin")),
-        client_ip=ip,
-        user_agent=request.headers.get("user-agent"),
-        request_id=getattr(request.state, "request_id", None),
-    )
-    if result is None:
-        raise fail()
-    state.login_user_limiter.reset(user_key)
+    with state.password_check(user_key, ip):
+        authenticated = authenticate(db, username, body.password)
+        if authenticated is None:
+            raise fail()
+        presented = active_session_cookie(request)
+        result = complete_login(
+            db,
+            settings,
+            authenticated,
+            replace_session_hash=hash_session_id(presented) if presented else None,
+            origin=parse_origin(request.headers.get("origin")),
+            client_ip=ip,
+            user_agent=request.headers.get("user-agent"),
+            request_id=getattr(request.state, "request_id", None),
+        )
+        if result is None:
+            raise fail()
     log.info("login", extra={"event": "auth.login", "client_ip": ip})
     response = JSONResponse(
         auth_body(result.account, result.issued, derived_base_url=result.derived_base_url)
     )
-    set_session_cookie(
-        response,
-        result.issued,
-        secure=secure_cookie(request, settings, _stored_base_url(db)),
-    )
+    secure = secure_cookie(request, result.derived_base_url)
+    set_session_cookie(response, result.issued, secure=secure)
+    if secure:
+        clear_session_cookie(response, secure=True, name=SESSION_COOKIE)
     return response
 
 
@@ -214,40 +193,27 @@ def login(
     operation_id="logout",
     status_code=204,
     response_class=Response,
-    responses={403: {"model": ErrorEnvelope}, 422: {"model": ErrorEnvelope}},
+    responses={
+        401: {"model": ErrorEnvelope},
+        403: {"model": ErrorEnvelope},
+        422: {"model": ErrorEnvelope},
+    },
 )
 def logout(
     request: Request,
     _params: Annotated[None, Depends(secret_route_params("POST /api/v1/auth/logout"))],
-    settings: Annotated[Settings, Depends(get_settings)],
+    _actor: Annotated[Actor, Depends(current_actor)],
     db: Annotated[Database, Depends(get_db)],
 ) -> Response:
-    """Delete the session row and expire the cookie (CSRF required). Idempotent: a missing or
-    already-expired session also gives ``204``. Bearer requests have no session to end."""
-    response = Response(status_code=204)
-    authorization = request.headers.get("authorization", "")
-    if authorization.strip().lower().startswith("bearer"):
-        return response
-    cookies = presented_sessions(request)
-    if not cookies:
-        return response
-    try:
-        optional_actor(request)  # validates the session and enforces X-CSRF-Token
-    except AppError as exc:
-        if exc.status != 401:
-            raise
-    # Every session cookie the browser presented ends, whichever one authenticated: one
-    # sign-out signs this browser out of every address of the host, also when the preferred
-    # ``__Host-`` cookie is stale and only the plain-http one beside it is still valid. Only the
-    # holder of a cookie value can present it, so this never ends anyone else's session.
+    """End the active session for this transport. Requires the session's CSRF token."""
+    info = session_info(request)
+    if info is None:
+        raise AppError(403, ErrorCode.CSRF_FAILED, "Logout requires a browser session.")
     with db.write() as s:
-        for _name, value in cookies:
-            delete_session(s, hash_session_id(value))
-    if session_info(request) is not None:
-        log.info("logout", extra={"event": "auth.logout", "client_ip": client_ip(request)})
-    secure = secure_cookie(request, settings, _stored_base_url(db))
-    for name, _value in cookies:
-        clear_session_cookie(response, secure=secure, name=name)
+        delete_session(s, info.session_hash)
+    log.info("logout", extra={"event": "auth.logout", "client_ip": client_ip(request)})
+    response = Response(status_code=204)
+    clear_session_cookie(response, secure=request.state.request_https)
     return response
 
 

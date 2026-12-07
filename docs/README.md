@@ -73,5 +73,5 @@ An index of everything under `docs/`, grouped by what you are trying to do. The 
 [0011](adr/ADR-0011-agent-transport-sponsorship-and-onboarding.md) agent transport and onboarding ·
 [0012](adr/ADR-0012-barcode-decoder-selection.md) barcode decoder ·
 [0013](adr/ADR-0013-ai-endpoint-and-outbound.md) AI endpoint and outbound policy ·
-[0014](adr/ADR-0014-automatic-https.md) automatic HTTPS ·
+[0014](adr/ADR-0014-automatic-https.md) automatic HTTPS (superseded) ·
 [the M0 decisions brief](adr/0000-m0-decisions-brief.md)

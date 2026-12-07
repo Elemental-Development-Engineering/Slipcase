@@ -339,8 +339,7 @@ export interface paths {
         put?: never;
         /**
          * Logout
-         * @description Delete the session row and expire the cookie (CSRF required). Idempotent: a missing or
-         *     already-expired session also gives ``204``. Bearer requests have no session to end.
+         * @description End the active session for this transport. Requires the session's CSRF token.
          */
         post: operations["logout"];
         delete?: never;
@@ -432,27 +431,6 @@ export interface paths {
          *     token and settings events are admin-only. Poll with ``next_cursor`` (opaque).
          */
         get: operations["changes_route_api_v1_changes_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/connection": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Connection
-         * @description Whether automatic HTTPS is serving, and on which (published) port. No authentication:
-         *     the scan screen asks before anyone signs in, and nothing here is secret (ADR-0014).
-         */
-        get: operations["connection_api_v1_connection_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3119,23 +3097,6 @@ export interface components {
             /** Watch */
             watch: number;
         };
-        /**
-         * ConnectionResponse
-         * @description How this server can be reached securely (api-contract §8.2, ADR-0014). Public and
-         *     non-sensitive: the browser uses it to offer the secure address for live scanning.
-         */
-        ConnectionResponse: {
-            /**
-             * Auto Https
-             * @description True while the automatic HTTPS listener (self-signed certificate) is serving. False when AUTO_HTTPS is off, when the operator supplies TLS_CERT_FILE/TLS_KEY_FILE (the main port is HTTPS then), or when the listener could not start.
-             */
-            auto_https: boolean;
-            /**
-             * Https Port
-             * @description The port of the secure address, https://<the host you used>:<port>: PUBLISHED_HTTPS_PORT, else HTTPS_PORT. null when auto_https is false.
-             */
-            https_port: number | null;
-        };
         /** ConnectionSnippet */
         ConnectionSnippet: {
             /**
@@ -3826,11 +3787,6 @@ export interface components {
             env_value: string[];
             /** Env Var */
             env_var: string;
-            /**
-             * Https Hosts
-             * @description The valid HTTPS_HOSTS entries (read-only): the names in the built-in certificate, normalised like `value`. They are always accepted, like ALLOWED_HOSTS.
-             */
-            https_hosts: string[];
             /**
              * Source
              * @enum {string}
@@ -8267,6 +8223,24 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
+            /** @description Too many requests from this actor. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Upload capacity or service unavailable. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
         };
     };
     get_analysis_route_api_v1_ai_analyses__id__get: {
@@ -8462,6 +8436,15 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
             };
             /** @description Forbidden */
             403: {
@@ -8770,26 +8753,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-        };
-    };
-    connection_api_v1_connection_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ConnectionResponse"];
                 };
             };
         };
@@ -9752,6 +9715,24 @@ export interface operations {
             };
             /** @description Precondition Required */
             428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Too many requests from this actor. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Upload capacity or service unavailable. */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

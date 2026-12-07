@@ -112,7 +112,7 @@ Spike M0-10 established the following:
    > **Amendment 2026-12-05.** The login derivation no longer bounds the exemption window: the
    > claim does (Decision 5). A login reaches derivation only after its `Host` passed the
    > allowlist. Allowed hosts are loopback, a private IP literal, `ALLOWED_HOSTS`, Settings →
-   > Other addresses, or a valid `HTTPS_HOSTS` entry. A rebinding name is never one of them.
+   > Other addresses. A rebinding name is never one of them.
 
    **Reverse proxies.** For every proxy profile (plan §13.1), set `TRUSTED_PROXIES` to the
    proxy's address. Only then are `X-Forwarded-For` and `X-Forwarded-Proto` honoured, which gives

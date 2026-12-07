@@ -52,6 +52,10 @@ EXTRA_FIELDS = (
     "snapshot",
 )
 
+_JSON_SECRET = re.compile(
+    r'("(?:api[_-]?key|token|password|secret)"\s*:\s*)"(?:\\.|[^"\\])*"', re.I
+)
+_JWT = re.compile(r"eyJ[A-Za-z0-9_-]+\.eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+")
 _TOKEN = re.compile(r"slp_[a-z0-9]{12}_[A-Za-z0-9_-]{43}")
 _BEARER = re.compile(r"(?i)\bBearer\s+\S+")
 _KV = re.compile(r"(?i)\b(api[_-]?key|token|password|secret)=\S+")
@@ -66,6 +70,8 @@ _SETUP_CODE = re.compile(
 
 def scrub(text: str, *, allow_setup_code: bool = False) -> str:
     """Mask credential-shaped substrings (security.md §7 "Scrubber")."""
+    text = _JSON_SECRET.sub(r'\1"[REDACTED]"', text)
+    text = _JWT.sub("[REDACTED]", text)
     text = _TOKEN.sub("slp_[REDACTED]", text)
     text = _BEARER.sub("Bearer [REDACTED]", text)
     text = _KV.sub(lambda m: f"{m.group(1)}=[REDACTED]", text)
@@ -78,7 +84,12 @@ def _scrub_value(value: Any, allow_setup_code: bool) -> Any:
     if isinstance(value, str):
         return scrub(value, allow_setup_code=allow_setup_code)
     if isinstance(value, dict):
-        return {str(k): _scrub_value(v, allow_setup_code) for k, v in value.items()}
+        return {
+            str(k): "[REDACTED]"
+            if str(k).lower() in {"password", "api_key", "secret", "token"}
+            else _scrub_value(v, allow_setup_code)
+            for k, v in value.items()
+        }
     if isinstance(value, list | tuple):
         return [_scrub_value(v, allow_setup_code) for v in value]
     if isinstance(value, int | float | bool) or value is None:

@@ -469,7 +469,6 @@ def test_allowed_hosts_view_default(
         "source": "default",
         "env_value": [],
         "env_var": "ALLOWED_HOSTS",
-        "https_hosts": [],
     }
 
 
@@ -486,7 +485,6 @@ def test_allowed_hosts_patch_stores_normalized_list_and_audits(
         "source": "database",
         "env_value": [],
         "env_var": "ALLOWED_HOSTS",
-        "https_hosts": [],
     }
     assert client.get(URL).json()["allowed_hosts"]["value"] == expected
     audit = _audit(db)
@@ -584,31 +582,7 @@ def test_env_allowed_hosts_are_shown_read_only_and_merged(
             "source": "database",
             "env_value": ["nas.lan"],
             "env_var": "ALLOWED_HOSTS",
-            "https_hosts": [],
         }
         for host in ("nas.lan", "books.lan", "catalog.lan"):
             assert c.get("/api/v1/version", headers={"Host": host}).status_code == 200
-    db.dispose()
-
-
-def test_https_hosts_names_are_shown_read_only_because_they_are_always_allowed(
-    tmp_path: Path, migrated_template: Path, admin_actor: Actor
-) -> None:
-    """The valid HTTPS_HOSTS entries are accepted addresses (security.md §5), so the page can list
-    them and knows that removing the same name from Other addresses locks nobody out. An entry the
-    certificate leaves out is not accepted, so it is not shown."""
-    settings = make_settings(
-        tmp_path / "env",
-        base_url="https://catalog.lan",
-        https_hosts=("Box.Tail1234.ts.net", "*.lan"),
-    )
-    db = create_test_database(settings, migrated_template)
-    app = create_app(settings, web_dir=tmp_path / "web")
-    set_actor_resolver(app, StaticActorResolver(admin_actor))
-    with TestClient(app, base_url="http://localhost:8080") as c:
-        view = c.get(URL).json()["allowed_hosts"]
-        assert view["https_hosts"] == ["box.tail1234.ts.net"]
-        assert view["env_value"] == [] and view["value"] == []
-        headers = {"Host": "box.tail1234.ts.net"}
-        assert c.get("/api/v1/version", headers=headers).status_code == 200
     db.dispose()

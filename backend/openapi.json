@@ -4692,34 +4692,6 @@
         "title": "CompletedCounts",
         "type": "object"
       },
-      "ConnectionResponse": {
-        "description": "How this server can be reached securely (api-contract §8.2, ADR-0014). Public and\nnon-sensitive: the browser uses it to offer the secure address for live scanning.",
-        "properties": {
-          "auto_https": {
-            "description": "True while the automatic HTTPS listener (self-signed certificate) is serving. False when AUTO_HTTPS is off, when the operator supplies TLS_CERT_FILE/TLS_KEY_FILE (the main port is HTTPS then), or when the listener could not start.",
-            "title": "Auto Https",
-            "type": "boolean"
-          },
-          "https_port": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "The port of the secure address, https://<the host you used>:<port>: PUBLISHED_HTTPS_PORT, else HTTPS_PORT. null when auto_https is false.",
-            "title": "Https Port"
-          }
-        },
-        "required": [
-          "auto_https",
-          "https_port"
-        ],
-        "title": "ConnectionResponse",
-        "type": "object"
-      },
       "ConnectionSnippet": {
         "properties": {
           "kind": {
@@ -6953,14 +6925,6 @@
             "title": "Env Var",
             "type": "string"
           },
-          "https_hosts": {
-            "description": "The valid HTTPS_HOSTS entries (read-only): the names in the built-in certificate, normalised like `value`. They are always accepted, like ALLOWED_HOSTS.",
-            "items": {
-              "type": "string"
-            },
-            "title": "Https Hosts",
-            "type": "array"
-          },
           "source": {
             "enum": [
               "database",
@@ -6982,8 +6946,7 @@
           "value",
           "source",
           "env_value",
-          "env_var",
-          "https_hosts"
+          "env_var"
         ],
         "title": "HostListSetting",
         "type": "object"
@@ -19203,6 +19166,26 @@
               }
             },
             "description": "Precondition Required"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Too many requests from this actor."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Upload capacity or service unavailable."
           }
         },
         "summary": "Start Analysis Route",
@@ -19438,7 +19421,7 @@
     },
     "/api/v1/auth/logout": {
       "post": {
-        "description": "Delete the session row and expire the cookie (CSRF required). Idempotent: a missing or\nalready-expired session also gives ``204``. Bearer requests have no session to end.",
+        "description": "End the active session for this transport. Requires the session's CSRF token.",
         "operationId": "logout",
         "parameters": [
           {
@@ -19461,6 +19444,16 @@
         "responses": {
           "204": {
             "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unauthorized"
           },
           "403": {
             "content": {
@@ -19931,28 +19924,6 @@
         "summary": "Changes Route",
         "tags": [
           "changes"
-        ]
-      }
-    },
-    "/api/v1/connection": {
-      "get": {
-        "description": "Whether automatic HTTPS is serving, and on which (published) port. No authentication:\nthe scan screen asks before anyone signs in, and nothing here is secret (ADR-0014).",
-        "operationId": "connection_api_v1_connection_get",
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ConnectionResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          }
-        },
-        "summary": "Connection",
-        "tags": [
-          "runtime"
         ]
       }
     },
@@ -21524,6 +21495,26 @@
               }
             },
             "description": "Precondition Required"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Too many requests from this actor."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Upload capacity or service unavailable."
           }
         },
         "summary": "Upload Image Route",

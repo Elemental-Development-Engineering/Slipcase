@@ -4,7 +4,7 @@
 ``~/slipcase/.env`` into the drill and remove what must not carry over: the public address and
 proxy trust, the port and TLS files, AI, backup and job settings, and (since the installer writes
 them) the Compose project name, the host ports, bind address and Tailscale bookkeeping
-(``SLIPCASE_*``) and the certificate names. A drill that kept ``COMPOSE_PROJECT_NAME`` would take
+(``SLIPCASE_*``) and forwarded Host trust. A drill that kept ``COMPOSE_PROJECT_NAME`` would take
 the live container's name. Two lists drift; this pins them to one.
 """
 
@@ -25,7 +25,7 @@ EXPECTED = {
     "JOBS_ENABLED=",
     "COMPOSE_PROJECT_NAME=",
     "SLIPCASE_",
-    "HTTPS_HOSTS=",
+    "TRUST_FORWARDED_HOST=",
 }
 GREP = re.compile(r"grep -vE '\^\(([^)]*)\)'")
 

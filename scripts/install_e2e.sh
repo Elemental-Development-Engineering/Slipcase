@@ -2,7 +2,7 @@
 # Installer end-to-end test against real Docker (`make install-e2e`): packs a locally built image
 # into a side-load bundle laid out like a release candidate's (docs/guides/garage-agent-rc-sideload.md),
 # then runs install.sh in bundle mode into a temp directory and drives the `slipcase` helper:
-# ready, the built-in https address and certificate names, claim with the printed setup code
+# ready, the application port, claim with the printed setup code
 # through the API, status, agent add (the env-file mode: no OS account is created) with an
 # authenticated REST and MCP call using the delivered token, agent list, check and access, an
 # offline install of the image's client bundle in a throwaway container (no network, non-root),
@@ -16,7 +16,7 @@
 #   E2E_IMAGE=slipcase:dev sh scripts/install_e2e.sh       # reuse a prebuilt image
 #
 # Names: project, container and volume are E2E_NAME (default `easy-installer-e2e`); host ports
-# E2E_PORT and E2E_HTTPS_PORT (default 18110, 18111). The image is retagged as the release image
+# E2E_PORT (default 18110). The image is retagged as the release image
 # ghcr.io/elemental-development-engineering/slipcase:0.0.0-e2e for the run, then untagged
 # (E2E_RELEASE_REPO names another repository, to leave that one alone while a release is built).
 set -eu
@@ -24,7 +24,6 @@ set -eu
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 E2E_IMAGE="${E2E_IMAGE:-}"
 E2E_PORT="${E2E_PORT:-18110}"
-E2E_HTTPS_PORT="${E2E_HTTPS_PORT:-18111}"
 E2E_NAME="${E2E_NAME:-easy-installer-e2e}"
 VERSION=0.0.0-e2e
 REL_IMAGE="${E2E_RELEASE_REPO:-ghcr.io/elemental-development-engineering/slipcase}:$VERSION"
@@ -85,7 +84,7 @@ if command -v sha256sum >/dev/null 2>&1; then SUM="sha256sum"; else SUM="shasum 
 
 log "install.sh in bundle mode into $DIR"
 OUT="$WORK/install.out"
-sh "$BUNDLE/install.sh" --yes --no-tailscale --dir "$DIR" --port "$E2E_PORT" --https-port "$E2E_HTTPS_PORT" \
+sh "$BUNDLE/install.sh" --yes --no-tailscale --dir "$DIR" --port "$E2E_PORT" \
     >"$OUT" 2>"$WORK/install.err" </dev/null || { cat "$OUT" "$WORK/install.err" >&2; fail "install.sh failed"; }
 log "installer output (verbatim)"
 cat "$OUT"
@@ -100,21 +99,8 @@ LATEST="$(cd "$DIR" && docker compose logs --no-log-prefix slipcase 2>&1 \
 grep -q "^PUID=$(id -u)$" "$DIR/.env" || fail ".env does not run the container as $(id -u)"
 [ -x "$DIR/slipcase" ] || fail "the slipcase helper was not installed"
 
-log "built-in https (ADR-0014): summary line, listener, certificate names from HTTPS_HOSTS"
-grep -q "Secure (built in):   https://[^ ]*:$E2E_HTTPS_PORT\$" "$OUT" || fail "the summary has no built-in https address"
-CONN="$(curl -ks "https://127.0.0.1:$E2E_HTTPS_PORT/api/v1/connection" | tr -d ' \n')"
-[ "$CONN" = "{\"auto_https\":true,\"https_port\":$E2E_HTTPS_PORT}" ] || fail "https /api/v1/connection said: $CONN"
-HOSTS="$(sed -n 's/^HTTPS_HOSTS=//p' "$DIR/.env")"
-DOCTOR="$(cd "$DIR" && { docker compose exec -T slipcase slipcase-admin doctor 2>/dev/null || true; })"
-TLS="$(printf '%s\n' "$DOCTOR" | grep '^\[ *[A-Z]*\] tls: ' || true)"
-case "$TLS" in *"automatic HTTPS on port 8443 (published as $E2E_HTTPS_PORT)"*) ;; *) fail "doctor tls: $TLS" ;; esac
-printf '%s\n' "$DOCTOR" | grep '\] https_hosts: ' && fail "the app left HTTPS_HOSTS entries out ($HOSTS)"
-for h in $(printf '%s' "$HOSTS" | tr ',' ' '); do
-    lower="$(printf '%s' "$h" | tr '[:upper:]' '[:lower:]')"
-    case "$(printf '%s' "$TLS" | tr '[:upper:]' '[:lower:]')" in *"$lower"*) ;; *) fail "certificate lacks $h (HTTPS_HOSTS=$HOSTS): $TLS" ;; esac
-done
-echo "HTTPS_HOSTS=$HOSTS"
-echo "$TLS"
+log "only the application port is published"
+[ "$(cd "$DIR" && docker compose port slipcase 8080 | head -n 1 | sed 's/.*://')" = "$E2E_PORT" ] || fail "app port mismatch"
 
 log "slipcase setup-link (real QR from slipcase-admin qr)"
 "$DIR/slipcase" setup-link | tee "$WORK/link.out"
@@ -130,7 +116,6 @@ log "slipcase status"
 "$DIR/slipcase" status | tee "$WORK/status.out"
 grep -q "Setup:               done" "$WORK/status.out" || fail "status does not say setup is done"
 grep -q "Ready:               yes" "$WORK/status.out" || fail "status does not say ready"
-grep -q "Secure (built in):   https://[^ ]*:$E2E_HTTPS_PORT\$" "$WORK/status.out" || fail "status shows no built-in https address"
 
 log "claimed: a name answers only once allowed (slipcase-admin hosts, as for a Tailscale name)"
 host_status() { curl -s -o /dev/null -w '%{http_code}' -H "Host: $1" "$BASE/api/v1/version"; }
@@ -274,7 +259,7 @@ grep -q "setup#code" "$WORK/update.out" && fail "update printed a setup link for
 log "a second install with the same --name is refused and leaves nothing (the first is untouched)"
 WD_BEFORE="$(docker container inspect --format '{{index .Config.Labels "com.docker.compose.project.working_dir"}}' "$E2E_NAME")"
 if sh "$BUNDLE/install.sh" --yes --no-tailscale --dir "$WORK/second" --name "$E2E_NAME" \
-    --port 18112 --https-port 18113 >"$WORK/second.out" 2>&1 </dev/null; then
+    --port 18112 >"$WORK/second.out" 2>&1 </dev/null; then
     cat "$WORK/second.out" >&2; fail "a second install with the same name was not refused"
 fi
 cat "$WORK/second.out"
@@ -294,14 +279,14 @@ docker run --rm --user 0 --entrypoint sh -v "${P0}_slipcase-data:/data" "$REL_IM
 case "$(docker info --format '{{.OperatingSystem}}' 2>/dev/null)" in
     *"Docker Desktop"*)
         # The volume of an earlier install of that name: refused until the person says to use it.
-        if sh "$BUNDLE/install.sh" --yes --no-tailscale --dir "$WORK/p0" --name "$P0" --port 18114 --https-port 18115 \
+        if sh "$BUNDLE/install.sh" --yes --no-tailscale --dir "$WORK/p0" --name "$P0" --port 18114 \
             >"$WORK/p0a.out" 2>&1 </dev/null; then cat "$WORK/p0a.out" >&2; fail "an existing catalog volume did not stop a fresh install"; fi
         grep -q "a Docker volume named ${P0}_slipcase-data already exists" "$WORK/p0a.out" || { cat "$WORK/p0a.out" >&2; fail "the refusal does not name the volume"; }
         [ ! -e "$WORK/p0" ] || fail "the refused install left $WORK/p0" ;;
 esac
 # Fails after `compose up --no-start` made the container: the https port is the first install's.
 if sh "$BUNDLE/install.sh" --yes --no-tailscale --dir "$WORK/p0" --name "$P0" --use-existing-data \
-    --port 18114 --https-port "$E2E_HTTPS_PORT" >"$WORK/p0b.out" 2>&1 </dev/null; then
+    --port 18114 >"$WORK/p0b.out" 2>&1 </dev/null; then
     cat "$WORK/p0b.out" >&2; fail "the install on a busy https port did not fail"
 fi
 cat "$WORK/p0b.out"
@@ -321,4 +306,4 @@ docker inspect "$E2E_NAME" >/dev/null 2>&1 && fail "the container still exists"
 docker volume inspect "${E2E_NAME}_slipcase-data" >/dev/null 2>&1 && fail "the data volume still exists"
 
 PASSED=1
-echo "install e2e: PASS (bundle install, built-in https, claim, status, agent add/list/check/access/remove, offline client bundle, backup, update, same-name second install refused, a failed install keeps a volume it did not make, uninstall)"
+echo "install e2e: PASS (bundle install, single published port, claim, status, agent add/list/check/access/remove, offline client bundle, backup, update, same-name second install refused, a failed install keeps a volume it did not make, uninstall)"

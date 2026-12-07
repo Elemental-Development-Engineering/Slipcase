@@ -126,7 +126,7 @@ export function settingsBody(baseUrl: string | null, source: "env" | "database" 
     timezone: { value: "UTC", source: "default", read_only: false, env_var: "TZ" },
     mcp_enabled: { value: false, source: "default", read_only: false, env_var: "MCP_ENABLED" },
     ai_enabled: { value: false, source: "default", read_only: false, env_var: "AI_ENABLED" },
-    allowed_hosts: { value: [] as string[], source: "default" as "default" | "database", env_value: [] as string[], env_var: "ALLOWED_HOSTS", https_hosts: [] as string[] },
+    allowed_hosts: { value: [] as string[], source: "default" as "default" | "database", env_value: [] as string[], env_var: "ALLOWED_HOSTS" },
     ai: {
       enabled: false, usable: false, reason: "disabled" as const, endpoint_host: null, endpoint_scheme: null, endpoint_port: null, model: null,
       api_key_configured: false, api_key_env: null, image_transfer: "confirm" as const, max_image_bytes: 4194304, timeout_seconds: 60,
@@ -179,7 +179,6 @@ export const loggedIn: Record<string, Handler> = {
   "GET /api/v1/digital-providers": { body: { items: [], total: 0, limit: 200, offset: 0 } },
   "GET /api/v1/media-formats": { body: { items: [], total: 0, limit: 200, offset: 0 } },
   "GET /api/v1/setup": { body: { setup_required: false } },
-  "GET /api/v1/connection": { body: { auto_https: false, https_port: null } },
   "GET /api/v1/auth/me": { body: meBody },
   "GET /api/v1/ai/status": { body: aiStatusOff },
   "GET /api/v1/settings": { body: settingsBody("https://catalog.example.lan", "database") },

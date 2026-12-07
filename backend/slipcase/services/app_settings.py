@@ -294,9 +294,6 @@ def _allowed_hosts_view(settings: Settings, snapshot: SettingsSnapshot) -> dict[
         "source": "database" if isinstance(raw, list) else "default",
         "env_value": list(settings.allowed_hosts),
         "env_var": "ALLOWED_HOSTS",
-        # Accepted addresses too (security.md §5): the page lists them and needs them to tell
-        # whether removing an Other addresses entry still leaves the current address working.
-        "https_hosts": list(settings.https_names),
     }
 
 

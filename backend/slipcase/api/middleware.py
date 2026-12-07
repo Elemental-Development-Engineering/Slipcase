@@ -24,7 +24,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from slipcase.errors import ErrorCode, error_body
-from slipcase.log import request_id_var
+from slipcase.log import actor_label_var, request_id_var
 
 __all__ = [
     "JSON_BODY_LIMIT",
@@ -86,9 +86,10 @@ class RequestContextMiddleware:
         request_id = supplied if supplied and _REQUEST_ID.fullmatch(supplied) else _new_request_id()
         state: dict[str, Any] = scope.setdefault("state", {})
         state["request_id"] = request_id
+        actor_token = actor_label_var.set(None)
         token = request_id_var.set(request_id)
         path: str = scope.get("path", "")
-        no_store = path.startswith("/api/") or path == "/openapi.json"
+        no_store = path.startswith(("/api/", "/mcp/")) or path in ("/mcp", "/openapi.json")
         started = False
         status = 500
         t0 = time.perf_counter()
@@ -144,6 +145,7 @@ class RequestContextMiddleware:
                     "client_ip": (scope.get("client") or (None,))[0],
                 },
             )
+            actor_label_var.reset(actor_token)
             request_id_var.reset(token)
 
 

@@ -1,7 +1,8 @@
 # ADR-0014 — Automatic HTTPS with a self-signed certificate
 
-- **Status:** Accepted, 2026-12-05 (phone behaviour provisional until checked on real devices,
-  see "Verification" below)
+- **Status:** Superseded, 2026-12-06. Slipcase now uses one application port. Follow
+  [ADR-0008](ADR-0008-mobile-https-and-scanner.md) and the [deployment guide](../deployment.md)
+  for reverse proxy, Tailscale Serve and operator TLS configuration. The original decision is recorded below.
 - **Supersedes in part:** ADR-0008 "HTTPS options" (the rejected "self-signed auto cert"
   alternative), D29 (the app never opening a TLS port by itself)
 - **Related:** ADR-0010 (environment contract), `docs/security.md` §4.2, §5 and T15/T20,

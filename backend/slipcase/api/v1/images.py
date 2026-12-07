@@ -14,6 +14,8 @@
 from __future__ import annotations
 
 import hashlib
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from typing import Annotated, Any, Final
 
 import anyio.to_thread
@@ -33,11 +35,12 @@ from slipcase.api.mutation import (
     with_fingerprint,
 )
 from slipcase.api.v1.catalog import AppSettings, CatalogRoute, PipelineDep, Reader, ReadSession
-from slipcase.api.v1.contract import READ_ERRORS, entry, mutation_for, spec
+from slipcase.api.v1.contract import READ_ERRORS, WRITE_ERRORS, entry, mutation_for, spec
 from slipcase.db.models import Image
 from slipcase.errors import AppError, ErrorCode, FieldError, validation_failed
 from slipcase.images.store import ImageStore
 from slipcase.images.views import get_image_view
+from slipcase.schemas.common import ErrorEnvelope
 from slipcase.schemas.images import IMAGE_MAX_BYTES, ImagePatch, ImageUploadFields
 from slipcase.security.actor import Actor, Scope, require_scope
 from slipcase.security.throttle import SlidingWindowLimiter, rate_limited
@@ -63,6 +66,11 @@ UPLOAD_BODY_LIMIT: Final = IMAGE_MAX_BYTES + MULTIPART_ALLOWANCE
 #: ``POST /images``: at most this many uploads per actor per window (seconds).
 UPLOAD_LIMIT: Final = 60
 UPLOAD_WINDOW: Final = 60.0
+UPLOAD_ERRORS = {
+    **WRITE_ERRORS,
+    429: {"model": ErrorEnvelope, "description": "Too many requests from this actor."},
+    503: {"model": ErrorEnvelope, "description": "Upload capacity or service unavailable."},
+}
 VARIANT_CACHE_CONTROL: Final = "private, max-age=31536000, immutable"
 _FORM_FIELDS: Final = frozenset(ImageUploadFields.model_fields)
 _FORM_FIELD_MAX: Final = 1024
@@ -167,6 +175,30 @@ async def read_form(
     return fields, upload
 
 
+@asynccontextmanager
+async def spooled_form(
+    request: Request,
+    allowed: frozenset[str] = _FORM_FIELDS,
+) -> AsyncIterator[tuple[dict[str, str], UploadFile]]:
+    """Hold a process slot from before the first body read until the spool file closes."""
+    limiter: anyio.CapacityLimiter = request.app.state.upload_spool_limiter
+    try:
+        limiter.acquire_nowait()
+    except anyio.WouldBlock as exc:
+        raise AppError(
+            503, ErrorCode.UPLOAD_BUSY, "All upload slots are busy.", headers={"Retry-After": "1"}
+        ) from exc
+    try:
+        fields, upload = await read_form(request, allowed)
+        try:
+            yield fields, upload
+        finally:
+            with anyio.CancelScope(shield=True):
+                await upload.close()
+    finally:
+        limiter.release()
+
+
 def _upload_fields(raw: dict[str, str]) -> ImageUploadFields:
     data: dict[str, Any] = dict(raw)
     if "is_primary" in data and data["is_primary"] in ("true", "false"):
@@ -192,7 +224,7 @@ def file_sha256(upload: UploadFile) -> str:
 
 
 @router.api_route(
-    **spec("POST", "/images"),
+    **spec("POST", "/images", errors=UPLOAD_ERRORS),
     openapi_extra={
         "requestBody": {
             "required": True,
@@ -214,12 +246,10 @@ async def upload_image_route(
     master is re-encoded without EXIF/GPS; WebP variants follow from an ``IMAGE_VARIANTS`` job."""
     limiter = upload_limiter(request)
     key = f"{actor.kind.value}:{actor.id}"
-    retry = limiter.retry_after(key)
+    retry = limiter.consume(key)
     if retry is not None:
         raise rate_limited(retry, "Too many image uploads; try again later.")
-    limiter.hit(key)
-    raw, upload = await read_form(request)
-    try:
+    async with spooled_form(request) as (raw, upload):
         fields = _upload_fields(raw)
         images.owner_fields(fields)
         size = upload.size if upload.size is not None else 0
@@ -237,8 +267,6 @@ async def upload_image_route(
             size,
             limiter=request.app.state.image_decode_limiter,
         )
-    finally:
-        await upload.close()
     command = images.UploadImage(
         _store(settings), fields, master, notify=request.app.state.job_worker.notify
     )

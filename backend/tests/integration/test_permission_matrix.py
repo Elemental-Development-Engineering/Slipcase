@@ -92,7 +92,7 @@ UNSAFE = {"POST", "PUT", "PATCH", "DELETE"}
 
 # --------------------------------------------------------------------------- the matrix
 
-Kind = Literal["anonymous", "logout", "any", "scope", "relation"]
+Kind = Literal["anonymous", "any", "scope", "relation"]
 
 
 @dataclass(frozen=True)
@@ -141,13 +141,12 @@ ROUTES: dict[tuple[str, str], Rule] = {
     ("GET", "/readyz"): anonymous(),
     ("HEAD", "/readyz"): anonymous(),
     ("GET", f"{API}/version"): anonymous(),
-    ("GET", f"{API}/connection"): anonymous(),  # ADR-0014: the secure address, before sign-in
     ("GET", f"{API}/setup"): anonymous(),
     ("POST", f"{API}/setup"): anonymous(),
     ("POST", f"{API}/auth/login"): anonymous(),
     ("GET", "/{path:path}"): anonymous(),  # SPA shell and assets; data loads through the API
     ("HEAD", "/{path:path}"): anonymous(),
-    ("POST", f"{API}/auth/logout"): Rule("logout"),  # session-optional no-op without a session
+    ("POST", f"{API}/auth/logout"): human_only("session", code="CSRF_FAILED", contract="session"),
     ("GET", f"{API}/auth/me"): Rule("any"),
     ("GET", "/openapi.json"): Rule("any"),
     ("GET", f"{API}/agent-guide"): Rule("any"),
@@ -655,7 +654,7 @@ def _cases() -> list[Case]:
         if rule is None:
             out.append(Case(method, path, "NO_MATRIX_ENTRY"))
             continue
-        if rule.kind in ("anonymous", "logout"):
+        if rule.kind == "anonymous":
             continue
         out.extend(Case(method, path, c) for c in ("no_token", "revoked", "expired"))
         out.append(Case(method, path, "sponsor_disabled"))
@@ -815,7 +814,7 @@ def test_the_matrix_agrees_with_the_contract_index() -> None:
 def test_every_agent_reachable_route_is_probed_for_each_bad_credential() -> None:
     probed = {(c.method, c.path) for c in CASES}
     for key, rule in ROUTES.items():
-        if rule.kind in ("anonymous", "logout"):
+        if rule.kind == "anonymous":
             continue
         assert key in probed, key
     # the gate's own list (plan §14 M8): admin, approve, AI analyses, settings writes, tokens
@@ -835,7 +834,6 @@ def test_anonymous_routes_are_exactly_the_documented_set() -> None:
         ("GET", "/readyz"),
         ("HEAD", "/readyz"),
         ("GET", f"{API}/version"),
-        ("GET", f"{API}/connection"),
         ("GET", f"{API}/setup"),
         ("POST", f"{API}/setup"),
         ("POST", f"{API}/auth/login"),
@@ -863,12 +861,11 @@ def test_the_analysis_probed_by_an_unrelated_agent_exists(world: World) -> None:
 
 
 def test_logout_with_a_bad_token_touches_nothing(world: World) -> None:
-    """Logout is session-optional (an anonymous logout is a 204 no-op): a bad bearer still
-    cannot end anyone's session."""
+    """Invalid credentials cannot end a session."""
     before = world.fingerprint()
     for case in ("revoked", "expired", "sponsor_disabled"):
         r = world.call("POST", f"{API}/auth/logout", world.token(case))
-        assert r.status_code in (204, 401), (case, r.status_code)
+        assert r.status_code == 401, (case, r.status_code)
     assert world.fingerprint() == before
 
 

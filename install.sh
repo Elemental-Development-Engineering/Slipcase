@@ -233,10 +233,6 @@ http_body() {
     if [ "$FETCH" = curl ]; then curl -ksfS --max-time 5 "$1" 2>/dev/null || true
     else wget -q -O - -T 5 --no-check-certificate "$1" 2>/dev/null || true; fi
 }
-https_answers() {
-    if [ "$FETCH" = curl ]; then curl -ksf -o /dev/null --max-time 5 "$1" 2>/dev/null
-    else wget -q -O /dev/null -T 5 --no-check-certificate "$1" 2>/dev/null; fi
-}
 # download URL FILE: HTTPS only, redirects included. curl enforces that itself. wget cannot, so
 # when it knows --max-redirect (GNU wget) each redirect is followed here, only to another https
 # address; BusyBox wget follows redirects itself (the checksums still decide what is used).
@@ -993,14 +989,14 @@ port_busy() {
     docker ps --format '{{.Ports}}' 2>/dev/null | grep -Eq "[:.]$_p->" && return 0
     return 1
 }
-# pick_port START AVOID
+# pick_port START
 pick_port() {
     _c="$1"
     while [ "$_c" -lt "$(($1 + 200))" ]; do
-        if [ "$_c" != "$2" ] && ! port_busy "$_c"; then echo "$_c"; return 0; fi
+        if ! port_busy "$_c"; then echo "$_c"; return 0; fi
         _c=$((_c + 1))
     done
-    die "no free port found between $1 and $(($1 + 199))." "$RERUN --port 18080 --https-port 18443"
+    die "no free port found between $1 and $(($1 + 199))." "$RERUN --port 18080"
 }
 valid_port() {
     case "$1" in "" | *[!0-9]*) return 1 ;; esac
@@ -1041,23 +1037,6 @@ detect_addresses() {
         [ -n "$LAN_IP" ] || LAN_IP="$(ipconfig getifaddr en1 2>/dev/null || true)"
     fi
     case "$LAN_IP" in *[!0-9.]* | "" | 127.*) LAN_IP="" ;; esac
-    HOST_FULL="$(hostname 2>/dev/null || uname -n 2>/dev/null || true)"
-    HOST_SHORT="${HOST_FULL%%.*}"
-    case "$HOST_SHORT" in localhost | *[!A-Za-z0-9-]* | -* | *- ) HOST_SHORT="" ;; esac
-}
-# https_hosts_value: the existing list plus this host's LAN IP and names (deduplicated).
-https_hosts_value() {
-    _list="$(env_get HTTPS_HOSTS)"
-    if [ "$(env_get SLIPCASE_BIND)" != 127.0.0.1 ]; then
-        for _h in $LAN_IP $HOST_SHORT; do
-            case ",$_list," in *",$_h,"*) ;; *) _list="${_list:+$_list,}$_h" ;; esac
-        done
-        # Only a plain DNS name (the app leaves anything else out of its certificate, with a warning).
-        case "$HOST_FULL" in *[!A-Za-z0-9.-]* | .* | *. | *..* | -* | *-.* | *.-* ) ;; *.*)
-            case ",$_list," in *",$HOST_FULL,"*) ;; *) _list="${_list:+$_list,}$HOST_FULL" ;; esac ;;
-        esac
-    fi
-    printf '%s\n' "$_list"
 }
 
 # ------------------------------------------------------------------------------- release source
@@ -1242,8 +1221,6 @@ write_env() {
     env_set PGID "$PGID"
     env_set SLIPCASE_BIND "$BIND"
     env_set SLIPCASE_HTTP_PORT "$HTTP_PORT"
-    env_set SLIPCASE_HTTPS_PORT "$HTTPS_PORT"
-    env_set HTTPS_HOSTS "$(https_hosts_value)"
 }
 
 
@@ -1369,7 +1346,7 @@ init_volume() {
 
 # ------------------------------------------------------------------------------- start and wait
 # compose_up: `docker compose up -d`; a port taken in the meantime moves to the next free one
-# (unless it was given with --port/--https-port). Never --remove-orphans, never --force-recreate:
+# (unless it was given with --port). Never --remove-orphans, never --force-recreate:
 # Compose makes the container again only when its settings changed. The container it leaves is
 # recorded.
 compose_up() {
@@ -1388,23 +1365,19 @@ compose_up() {
                 if [ "$UNDO" = 1 ]; then die "docker compose could not start Slipcase (its last lines are above)." "" "Run this again once that is fixed."; fi
                 die "docker compose could not start Slipcase." "$HELPER doctor" ;;
         esac
-        if printf '%s' "$_out" | grep -Eq "[:.]$HTTP_PORT([^0-9]|\$)"; then _which=http; _taken="$HTTP_PORT"
-        else _which=https; _taken="$HTTPS_PORT"; fi
-        if [ "$_tries" -ge 10 ] || { [ "$_which" = http ] && [ "$PORT_FIXED" = 1 ]; } || { [ "$_which" = https ] && [ "$HTTPS_FIXED" = 1 ]; }; then
+        _taken="$HTTP_PORT"
+        if [ "$_tries" -ge 10 ] || [ "$PORT_FIXED" = 1 ]; then
             # Within an operation, a run with other ports is refused until it is finished: say
             # how to finish it once the port is free.
             if [ -n "$(ir_get op)" ]; then
                 { printf '\nSlipcase: port %s is already in use by another program, so Slipcase could not start. Stop that program (or free the port), then carry on:\n' "$_taken"; op_text; } >&2
                 exit 1
             fi
-            die "port $_taken is already in use by another program." "$RERUN --port $((HTTP_PORT + 10)) --https-port $((HTTPS_PORT + 10))"
+            die "port $_taken is already in use by another program." "$RERUN --port $((HTTP_PORT + 10))"
         fi
-        if [ "$_which" = http ]; then
-            HTTP_PORT="$(pick_port $((HTTP_PORT + 1)) "$HTTPS_PORT")"; env_set SLIPCASE_HTTP_PORT "$HTTP_PORT"
-        else
-            HTTPS_PORT="$(pick_port $((HTTPS_PORT + 1)) "$HTTP_PORT")"; env_set SLIPCASE_HTTPS_PORT "$HTTPS_PORT"
-        fi
-        step "Port $_taken was taken; using $(if [ "$_which" = http ]; then echo "$HTTP_PORT"; else echo "$HTTPS_PORT"; fi) instead"
+        HTTP_PORT="$(pick_port $((HTTP_PORT + 1)))"
+        env_set SLIPCASE_HTTP_PORT "$HTTP_PORT"
+        step "Port $_taken was taken; using $HTTP_PORT instead"
     done
 }
 
@@ -1552,7 +1525,7 @@ ts_used_ports() {
 ts_pick_port() {
     _used=" $(ts_used_ports | tr '\n' ' ') "
     for _c in 443 10000 4443 9443 8444; do
-        [ "$_c" = "$HTTP_PORT" ] || [ "$_c" = "$HTTPS_PORT" ] && continue
+        [ "$_c" = "$HTTP_PORT" ] && continue
         case "$_used" in *" $_c "*) continue ;; esac
         echo "$_c"
         return 0
@@ -1680,31 +1653,21 @@ ts_refresh() {
 # --------------------------------------------------------------------------------------- output
 load_settings() {
     HTTP_PORT="$(env_get SLIPCASE_HTTP_PORT)"; HTTP_PORT="${HTTP_PORT:-8080}"
-    HTTPS_PORT="$(env_get SLIPCASE_HTTPS_PORT)"; HTTPS_PORT="${HTTPS_PORT:-8443}"
     BIND="$(env_get SLIPCASE_BIND)"; BIND="${BIND:-0.0.0.0}"
     TS_URL="$(ir_get tailscale_url)"
     # Helper commands keep the ports in .env: a port taken by another program is an error.
     PORT_FIXED=1
-    HTTPS_FIXED=1
 }
 
-# addresses: sets LOCAL_URL, LAN_URL, LAN_HTTPS_URL, BEST_URL and prints them.
+# addresses: sets LOCAL_URL, LAN_URL, BEST_URL and prints them.
 print_addresses() {
     LOCAL_URL="$(local_url | sed 's|127\.0\.0\.1|localhost|')"
     LAN_URL=""
-    LAN_HTTPS_URL=""
-    if [ "$BIND" != 127.0.0.1 ] && [ -n "$LAN_IP" ]; then LAN_URL="http://$LAN_IP:$HTTP_PORT"; fi
-    if https_answers "https://127.0.0.1:$HTTPS_PORT/readyz"; then
-        if [ -n "$LAN_URL" ]; then LAN_HTTPS_URL="https://$LAN_IP:$HTTPS_PORT"; else LAN_HTTPS_URL="https://localhost:$HTTPS_PORT"; fi
-    fi
+    if [ "$BIND" != 127.0.0.1 ] && [ -n "$LAN_IP" ]; then LAN_URL="${LOCAL_URL%%:*}://$LAN_IP:$HTTP_PORT"; fi
     say "  On this computer:    $LOCAL_URL"
     if [ -n "$LAN_URL" ]; then say "  On your network:     $LAN_URL"
     else say "  On your network:     (off: this install answers on this computer only)"; fi
     if [ -n "$TS_URL" ]; then say "  Secure (Tailscale):  $TS_URL"; fi
-    if [ -n "$LAN_HTTPS_URL" ]; then
-        say "  Secure (built in):   $LAN_HTTPS_URL"
-        say "                       (your browser warns once: this server made its own certificate)"
-    fi
     BEST_URL="${TS_URL:-${LAN_URL:-$LOCAL_URL}}"
 }
 
@@ -1813,7 +1776,6 @@ Options:
   --bundle DIR       install from a side-loaded bundle (automatic when image.tar.gz is next to
                      this script)
   --port N           http port on this computer (default: the first free one from 8080)
-  --https-port N     built-in https port (default: the first free one from 8443)
   --local-only       answer on this computer only (127.0.0.1), not on your network
   --lan              answer on your network again after --local-only
   --tailscale        publish on your tailnet with `tailscale serve` without asking
@@ -3437,7 +3399,6 @@ cmd_install() {
     ARG_DIR=""
     ARG_NAME=""
     ARG_PORT=""
-    ARG_HTTPS_PORT=""
     ARG_BIND=""
     FORCE=0
     TS_CHOICE=offer
@@ -3453,8 +3414,6 @@ cmd_install() {
             --bundle=*) BUNDLE="${1#*=}" ;;
             --port) [ $# -ge 2 ] || die "--port needs a number." "$RERUN --port 8090"; ARG_PORT="$2"; shift ;;
             --port=*) ARG_PORT="${1#*=}" ;;
-            --https-port) [ $# -ge 2 ] || die "--https-port needs a number." "$RERUN --https-port 8444"; ARG_HTTPS_PORT="$2"; shift ;;
-            --https-port=*) ARG_HTTPS_PORT="${1#*=}" ;;
             --local-only) ARG_BIND=127.0.0.1 ;;
             --lan) ARG_BIND=0.0.0.0 ;;
             --tailscale) TS_CHOICE=force ;;
@@ -3472,8 +3431,6 @@ cmd_install() {
     done
     case "$WANT_VERSION" in *[!0-9A-Za-z.+-]*) die "not a version: $WANT_VERSION" "$RERUN --version 1.0.0" ;; esac
     if [ -n "$ARG_PORT" ] && ! valid_port "$ARG_PORT"; then die "--port must be a number from 1 to 65535." "$RERUN --port 8090"; fi
-    if [ -n "$ARG_HTTPS_PORT" ] && ! valid_port "$ARG_HTTPS_PORT"; then die "--https-port must be a number from 1 to 65535." "$RERUN --https-port 8444"; fi
-    if [ -n "$ARG_PORT" ] && [ "$ARG_PORT" = "$ARG_HTTPS_PORT" ]; then die "--port and --https-port must differ." "$RERUN --port 8080 --https-port 8443"; fi
     [ -n "$ARG_DIR" ] && DIR="$ARG_DIR"
     case "$DIR" in /*) ;; *) DIR="$(pwd)/$DIR" ;; esac
     set_helper
@@ -3575,20 +3532,13 @@ cmd_install() {
 
     # Bind address and ports: flags win, then .env, then the defaults.
     PORT_FIXED=0
-    HTTPS_FIXED=0
     BIND="${ARG_BIND:-$(env_get SLIPCASE_BIND)}"
     [ -n "$BIND" ] || BIND=0.0.0.0
     HTTP_PORT="${ARG_PORT:-$(env_get SLIPCASE_HTTP_PORT)}"
-    HTTPS_PORT="${ARG_HTTPS_PORT:-$(env_get SLIPCASE_HTTPS_PORT)}"
     [ -n "$ARG_PORT" ] && PORT_FIXED=1
-    [ -n "$ARG_HTTPS_PORT" ] && HTTPS_FIXED=1
     if [ -z "$HTTP_PORT" ]; then
-        HTTP_PORT="$(pick_port 8080 "${HTTPS_PORT:-0}")"
+        HTTP_PORT="$(pick_port 8080)"
         [ "$HTTP_PORT" = 8080 ] || step "Port 8080 is in use; using $HTTP_PORT for http"
-    fi
-    if [ -z "$HTTPS_PORT" ]; then
-        HTTPS_PORT="$(pick_port 8443 "$HTTP_PORT")"
-        [ "$HTTPS_PORT" = 8443 ] || step "Port 8443 is in use; using $HTTPS_PORT for https"
     fi
     if [ "$PORT_FIXED" = 1 ] && [ "$KIND" = new ] && port_busy "$HTTP_PORT"; then
         die "port $HTTP_PORT is already in use by another program." "$RERUN --port $((HTTP_PORT + 10))"
@@ -3597,13 +3547,9 @@ cmd_install() {
         # An update keeps its ports: one taken by another program stops it before anything
         # changes (asked while the app is stopped; a running app holds its own).
         PORT_FIXED=1
-        HTTPS_FIXED=1
-        if [ "$(container_state)" != running ]; then
-            for _pp in "$HTTP_PORT" "$HTTPS_PORT"; do
-                port_busy "$_pp" || continue
-                die "port $_pp is in use by another program, and an update keeps the install's ports, so nothing was changed." \
-                    "$RERUN --port $((HTTP_PORT + 10)) --https-port $((HTTPS_PORT + 10))" "(Or stop that program, then update again.)"
-            done
+        if [ "$(container_state)" != running ] && port_busy "$HTTP_PORT"; then
+            die "port $HTTP_PORT is in use by another program, and an update keeps the install's ports, so nothing was changed." \
+                "$RERUN --port $((HTTP_PORT + 10))" "(Or stop that program, then update again.)"
         fi
     fi
     choose_ids
@@ -3663,7 +3609,7 @@ install_new() {
     install_files
     [ "$DESKTOP" = 1 ] && desktop_override
     if [ -f "$DIR/compose.override.yaml" ] && ! override_is_ours && grep -q 'ports:' "$DIR/compose.override.yaml"; then
-        warn "compose.override.yaml publishes ports of its own; they are added to the ports in compose.yaml ($HTTP_PORT, $HTTPS_PORT)."
+        warn "compose.override.yaml publishes ports of its own; they are added to the ports in compose.yaml ($HTTP_PORT)."
     fi
     _cerr="$(dc up --no-start 2>&1)" || { dc_error_lines "$_cerr"; die "docker compose rejected the configuration." "$HELPER doctor"; }
     record_container

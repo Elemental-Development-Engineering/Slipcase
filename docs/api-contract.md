@@ -38,7 +38,7 @@ in `docs/domain-model.md`. Authorization rules are in `docs/security.md`.
 | Header | Direction | Rules |
 |---|---|---|
 | `Authorization: Bearer slp_<public>_<secret>` | request | Agent token (D24). When present, cookies are ignored and the request is exempt from CSRF (D23). A token is accepted only in this header. A query parameter named `access_token` or `token` is rejected with `422 VALIDATION_FAILED`. |
-| `Cookie: __Host-slipcase_session=…` / `slipcase_session=…` | request | Human session (D22). Set as `__Host-slipcase_session` (with `Secure`) over HTTPS and as `slipcase_session` over plain HTTP; when both are sent the `__Host-` one is used (ADR-0014). |
+| `Cookie: __Host-slipcase_session=…` / `slipcase_session=…` | request | Human session (D22). Set as `__Host-slipcase_session` (with `Secure`) over HTTPS and as `slipcase_session` over plain HTTP; only the cookie for the current transport authenticates. |
 | `X-CSRF-Token` | request | Required on cookie-authenticated `POST/PUT/PATCH/DELETE`. A missing or mismatched token gives `403 CSRF_FAILED` (D23). |
 | `Idempotency-Key` | request | 1–200 visible ASCII characters (`[\x21-\x7E]`) (D17). |
 | `If-Match` | request | `"<revision>"`. A quoted integer. Weak validators are rejected. |
@@ -86,11 +86,11 @@ on the person.
 | HTTP | Code | When / client behaviour | `details` |
 |---|---|---|---|
 | 400 | `INVALID_IDENTIFIER` | The check digit is wrong or normalisation is unsupported. When only the check digit is wrong, the client may resubmit with `accept_invalid: true` (a body field of the identifier input, §8.16) to store a flagged `CUSTOM` identifier on a Release (not available for unsupported normalisation). A malformed provider ID (M2) comes with warning `MALFORMED_PROVIDER_ID`. | `scheme_guess`, `raw`, `expected_check_digit?`, `warnings[]` (classifier codes, §3.1); M2: `loc` (where the value was sent) and `declared_scheme` (§8.16) |
-| 400 | `HOST_NOT_ALLOWED` | The `Host` header is not in the runtime allowlist: `ALLOWED_HOSTS` ∪ Settings → Other addresses (`app_settings.allowed_hosts`) ∪ host of the effective base URL (`BASE_URL` env, else `app_settings.base_url`) ∪ every valid `HTTPS_HOSTS` entry ∪ loopback ∪ any private IP literal (RFC 1918, CGNAT `100.64/10`, link-local, IPv6 ULA; strict parsing), all on any port. Our `HostOriginMiddleware` runs before routing on every route, including `/mcp`. `/healthz` and `/readyz` are always exempt. A browser navigation (`GET`/`HEAD` whose `Accept` lists `text/html`) gets a small static `text/html` page with the same status instead of this JSON body; the page names neither the host nor the allowlist. The `hint` points to Settings → Other addresses (and `slipcase-admin hosts add`). **First-run exemption:** until the first account exists, while no base URL is configured (`BASE_URL` env or `app_settings.base_url`), the check is not enforced at all, and Origin checks compare only the Origin's host with the `Host` header (security.md §4.3, §5). | `host` |
+| 400 | `HOST_NOT_ALLOWED` | The `Host` header is not in the runtime allowlist: `ALLOWED_HOSTS` ∪ Settings → Other addresses (`app_settings.allowed_hosts`) ∪ host of the effective base URL (`BASE_URL` env, else `app_settings.base_url`) ∪ loopback ∪ any private IP literal (RFC 1918, CGNAT `100.64/10`, link-local, IPv6 ULA; strict parsing), all on any port. Our `HostOriginMiddleware` runs before routing on every route, including `/mcp`. `/healthz` and `/readyz` are always exempt. A browser navigation (`GET`/`HEAD` whose `Accept` lists `text/html`) gets a small static `text/html` page with the same status instead of this JSON body; the page names neither the host nor the allowlist. The `hint` points to Settings → Other addresses (and `slipcase-admin hosts add`). **First-run exemption:** until the first account exists, while no base URL is configured (`BASE_URL` env or `app_settings.base_url`), the check is not enforced at all, and Origin checks compare only the Origin's host with the `Host` header (security.md §4.3, §5). | `host` |
 | 401 | `UNAUTHENTICATED` | The credential is missing, invalid, expired or revoked, the sponsor is disabled, the login failed, or the setup code is wrong. | `reason`: `missing` · `invalid` · `expired` · `revoked` · `sponsor_disabled` · `user_disabled` · `session_expired` · `invalid_credentials` · `invalid_setup_code` |
 | 403 | `INSUFFICIENT_SCOPE` | The caller is authenticated but lacks the capability. There is never a fallback to admin. | `required_scope`, `effective_scopes` |
 | 403 | `PROFILE_FORBIDDEN` | No `view` or `edit` grant on the person. | `person_id`, `required_permission` |
-| 403 | `CSRF_FAILED` | A cookie-authenticated unsafe request without a matching `X-CSRF-Token`, or whose origin fails the check in security.md §4.3: once a base URL is configured the origin must be loopback, the base-URL origin, or the origin the browser addressed (same host and port as the `Host` header; a `Host` without a port means the scheme's default; plain `http` is refused on a request the server knows is HTTPS); `Origin: null`, or neither `Origin` nor `Referer` on a cookie request, also fail. Bearer requests are exempt, except that `/mcp` rejects a *present* foreign `Origin` with this code. | `reason`: `missing_token` · `mismatch` · `origin` |
+| 403 | `CSRF_FAILED` | A cookie-authenticated unsafe request without a matching `X-CSRF-Token`, or whose origin fails the check in security.md §4.3: once a base URL is configured the origin must be loopback on a loopback request Host, the base-URL origin, or the origin the browser addressed (same host and port as the `Host` header; a `Host` without a port means the scheme's default; plain `http` is refused on a request the server knows is HTTPS); `Origin: null`, or neither `Origin` nor `Referer` on a cookie request, also fail. Bearer requests are exempt, except that `/mcp` rejects a *present* foreign `Origin` with this code. | `reason`: `missing_token` · `mismatch` · `origin` |
 | 403 | `REVIEW_REQUIRED` | Policy requires review (§6.2, §13.2). | `reasons[]`, `proposal` (a ready-to-submit `ProposalCreate`, or `null` when the command cannot be proposed, §13.1 P3) |
 | 403 | `SELF_APPROVAL_FORBIDDEN` (M6) | The reviewer is the submitter, on approve (without admin `break_glass`) or reject (§13.1 P9). | `proposal_id` |
 | 403 | `HUMAN_REQUIRED` (M7) | The route needs a person signed in; an agent token cannot make the choice (`POST /ai/analyses`, §14.1 I4). | `actor_kind` |
@@ -114,6 +114,7 @@ on the person.
 | 429 | `RATE_LIMITED` | Login, setup, lookup, upload or provider-relay limits; `/mcp` requests over 300 per token per minute (M6-01). | `retry_after_seconds` |
 | 500 | `INTERNAL_ERROR` | Unexpected failure. The transaction was rolled back. | — |
 | 503 | `PROVIDER_UNAVAILABLE` (M4) | A route that needs a metadata provider found none enabled, or every provider asked failed (§11.2, §11.4). Local and manual paths stay usable. Sent with `Retry-After` when upstream gave one. | `reason`: `none_enabled` · `all_failed` · `invalid_credentials` (every provider asked refused its API key: fix the key, retrying cannot help; no `Retry-After`); `failures[]` (`{provider, reason, retry_after_seconds?}`) |
+| 503 | `UPLOAD_BUSY` | All four multipart upload slots are in use. Retry after the interval in `Retry-After`. | — |
 | 503 | `AI_UNAVAILABLE` (M7) | `POST /ai/analyses` while AI-assisted intake is not usable (§14.1 I16). Manual entry and every other route are unaffected. | `reason`: `disabled` · `not_configured` · `key_file_unreadable` |
 | 503 | `SCHEMA_NOT_READY` | The DB is not at the Alembic head (D12). | `current`, `head` |
 | 503 | `STORAGE_UNAVAILABLE` | `/data` is not writable (`/readyz`, writes). M8-08: a write that finds the volume full (`ENOSPC` on an image file, `SQLITE_FULL` in the database) gets this code with `reason: disk_full` and `Retry-After: 60`; nothing was kept, so retry with the same `Idempotency-Key` once space is freed (docs/resilience.md). A write that waited the full 5 s `busy_timeout` for the SQLite writer lock gets it with `reason: database_busy` and `Retry-After: 1`; the transaction rolled back and no idempotency record was stored, so retry with the same key. MCP tools return the same body as a tool error. | `path`; or `reason: disk_full` / `database_busy` (no path) |
@@ -321,7 +322,6 @@ mutate.
 | M1 | GET | `/healthz` | none (exempt from host allowlist) | – | – |
 | M1 | GET | `/readyz` | none (exempt from host allowlist) | – | – |
 | M1 | GET | `/api/v1/version` | none (host allowlist not enforced until the instance is claimed) | – | – |
-| 1.0 | GET | `/api/v1/connection` | none (host allowlist not enforced until the instance is claimed) | – | – |
 | M1 | GET | `/openapi.json` | any | – | – |
 | M1 | GET | `/`, `/assets/*`, SPA deep links | none (static SPA; data loads via the API; host allowlist not enforced until the instance is claimed) | – | – |
 | M1 | GET | `/api/v1/setup` | none (host allowlist not enforced until the instance is claimed) | – | – |
@@ -461,19 +461,6 @@ when everything is ready. Otherwise it returns `503` with the error envelope: `S
 
 `GET /api/v1/version` returns `200 {"app_version": "0.1.0", "api_version": "1", "schema_revision": "db005_activity"}`.
 
-`GET /api/v1/connection` (ADR-0014, no authentication, non-sensitive) says whether the automatic
-HTTPS listener is serving and on which port a browser reaches it:
-
-```json
-{"auto_https": true, "https_port": 8443}
-```
-
-`https_port` is `PUBLISHED_HTTPS_PORT`, else `HTTPS_PORT`; the secure address of a page is
-`https://<the host the browser used>:<https_port><same path>`. `{"auto_https": false,
-"https_port": null}` when `AUTO_HTTPS=false`, when `TLS_CERT_FILE`/`TLS_KEY_FILE` are set (the
-main port is HTTPS then), or when the listener could not start. Nothing about the certificate
-is returned here (its fingerprint is in the log and `doctor`).
-
 ### 8.3 Setup (D26)
 
 `GET /api/v1/setup` returns `200 {"setup_required": true}` while the `users` table is empty.
@@ -508,7 +495,7 @@ POST /api/v1/setup
   protection (security.md §4.1, §5).
 - **Origin check.** While that lasts, the Origin's **host** must equal the host of
   the request's `Host` header. Scheme and port are not compared, because a proxy may terminate
-  TLS. Otherwise the base URL's origin, loopback, or the origin the browser addressed (same host
+  TLS. Otherwise the base URL's origin, a loopback origin on a loopback Host, or the origin the browser addressed (same host
   and port as `Host`) is accepted, but never a plain-`http` Origin on an HTTPS request
   (security.md §4.3).
   A failure gives `403 CSRF_FAILED` (`reason: origin`).
@@ -553,9 +540,10 @@ Set-Cookie: __Host-slipcase_session=<opaque>; Path=/; HttpOnly; SameSite=Lax; Se
 
 `Secure` is decided per request (D22, security.md §4.2): set when the request is HTTPS (scheme
 after trusted-proxy handling), or when the effective base URL (`BASE_URL` env, else
-`app_settings.base_url`) is `https` and the request's `Host` is the base URL's host; not set
+`app_settings.base_url`) is `https` and the request's `Host` is the base URL's host and port (default 443); not set
 otherwise, so a plain-HTTP LAN address such as `http://192.168.1.20:8090` can hold a session
-beside an `https` base URL. Logout clears the cookie with the same attributes. The response is always
+beside an `https` base URL. HTTPS accepts only the host-prefixed session cookie. HTTPS login
+also expires the plain cookie. Logout clears the cookie with the same attributes. The response is always
 the same for an unknown user and for a wrong password: `401 UNAUTHENTICATED`
 (`reason: invalid_credentials`). Five failures per username and client IP within 15 minutes give
 `429` (D22). A fresh session id is issued on every login.
@@ -568,7 +556,8 @@ carries the optional `"notice": {"code": "BASE_URL_DERIVED", "base_url": "https:
 logins, logins without an `Origin`, and loopback Origins never derive it.
 
 `POST /api/v1/auth/logout` (requires CSRF) returns `204`. It deletes the session row and expires
-the cookie. It is idempotent.
+the cookie for the current transport. Missing or stale sessions give `401`; missing or invalid
+CSRF tokens give `403`.
 
 `GET /api/v1/auth/me`:
 
@@ -2035,7 +2024,7 @@ boolean; `null` gives `null_not_allowed`):
 
 `PATCH /api/v1/settings` (admin; idempotent; dry run) also accepts `allowed_hosts`, the **whole**
 list of extra host names or IP addresses the app answers to, on any port, besides the base-URL
-host, `HTTPS_HOSTS`, loopback and private IP literals (which always work; security.md §5). From
+host, loopback and private IP literals (which always work; security.md §5). From
 the host, `slipcase-admin hosts list|add|remove` edits the same list:
 
 <!-- example: SettingsPatch -->
@@ -2051,12 +2040,11 @@ the host, `slipcase-admin hosts list|add|remove` edits the same list:
   `loc: ["body", "allowed_hosts", <index>]` and a message a person can act on; `null` gives
   `null_not_allowed`; more than 32 entries give a validation error. `[]` clears the list.
 - Never read-only: `ALLOWED_HOSTS` is merged with it at runtime rather than replacing it.
-  `GET /settings` reports `allowed_hosts: { value, source, env_value, env_var, https_hosts }`,
+  `GET /settings` reports `allowed_hosts: { value, source, env_value, env_var }`,
   where `value` is the stored (editable) list, `source` is `database` or `default`, `env_value`
-  lists the `ALLOWED_HOSTS` entries and `https_hosts` the valid `HTTPS_HOSTS` entries (both
-  read-only and always accepted). The page lists them, and asks before removing the address in
+  lists the `ALLOWED_HOSTS` entries (read-only and always accepted). The page lists them, and asks before removing the address in
   use only when nothing else accepts it (not localhost, a private IP address, the base URL's
-  host, `env_value` or `https_hosts`).
+  host or `env_value`).
 - Audit: `settings.updated` (`entity_id: "allowed_hosts"`, before and after lists).
 - `HostOriginMiddleware` reads the list on each request, so a change applies from the next
   request without a restart.
@@ -2419,7 +2407,7 @@ the saved one (a no-op when none is saved). The key is stored in `$DATA_DIR/secr
 (`0600`), **never in the database**: it is never returned by any route (the `200` body is the
 settings view), never logged, never in an error message, audit row, export, backup archive or
 `doctor` output. The provider reads it on every call, so it applies from the next lookup; no
-restart. `dry_run=true` is accepted (nothing written; the key is still tried).
+restart. `dry_run=true` is accepted (local validation only, with no provider request or write).
 
 **The key is tried before it is stored.** `PUT` first makes one cheap authenticated request
 (TMDB: `GET /3/configuration`, at most 5 s, not cached, not logged), outside any transaction:
@@ -2981,11 +2969,12 @@ PNG, WebP and HEIC/HEIF, recognised by signature and a full decode, never by nam
 type (anything else `415 UNSUPPORTED_MEDIA_TYPE`, `details.accepted`); an undecodable file is
 `422 image_decode_failed` (so is an empty file); more than 50 megapixels (including a file whose
 header declares a decompression bomb) `422 image_too_many_pixels`; more than 50
-images on one owner `422 image_limit_reached`; uploads are rate-limited per actor (60 a minute,
-`429 RATE_LIMITED`). The 15 MB limit is enforced while the body streams: a body over 15 MB plus
+images on one owner `422 image_limit_reached`; uploads and AI analyses share a per-actor limit (60 a minute,
+`429 RATE_LIMITED`). At most four multipart bodies can be parsed or held at once. Each image axis is limited
+to 16,383 pixels. The 15 MB limit is enforced while the body streams: a body over 15 MB plus
 64 KiB of multipart framing is cut off by the body-limit middleware, and a file part over 15 MB
 by the route; both answer `limit_bytes: 15728640`. The stored master is re-encoded with every
-metadata block dropped (EXIF incl. GPS, XMP, ICC — converted to sRGB first — comments and text
+metadata block dropped (EXIF incl. GPS, XMP, ICC — profiles up to 65,536 bytes are used for sRGB conversion first — comments and text
 chunks) and orientation applied: JPEG stays JPEG, PNG stays PNG, WebP stays WebP, HEIC/HEIF
 becomes JPEG (PNG when it has transparency); `sha256` and `byte_size` describe the master. WebP
 variants 320 px and 1200 px **wide** (never upscaled) are made by an `IMAGE_VARIANTS` job

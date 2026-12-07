@@ -24,7 +24,6 @@ from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 from slipcase.security.origins import (
     OriginError,
-    normalize_allowed_host,
     normalize_base_url,
     normalize_host,
 )
@@ -46,10 +45,7 @@ ENV_NAMES: dict[str, str] = {
     "backup_dir": "BACKUP_DIR",
     "tls_cert_file": "TLS_CERT_FILE",
     "tls_key_file": "TLS_KEY_FILE",
-    "auto_https": "AUTO_HTTPS",
-    "https_port": "HTTPS_PORT",
-    "https_hosts": "HTTPS_HOSTS",
-    "published_https_port": "PUBLISHED_HTTPS_PORT",
+    "trust_forwarded_host": "TRUST_FORWARDED_HOST",
     "trusted_proxies": "TRUSTED_PROXIES",
     "allowed_hosts": "ALLOWED_HOSTS",
     "mcp_enabled": "MCP_ENABLED",
@@ -92,19 +88,6 @@ def _split_list(value: Any) -> Any:
     return value
 
 
-def _check_https_hosts(
-    hosts: tuple[str, ...],
-) -> tuple[tuple[str, ...], tuple[tuple[str, str], ...]]:
-    valid: list[str] = []
-    ignored: list[tuple[str, str]] = []
-    for item in hosts:
-        try:
-            valid.append(normalize_allowed_host(item))
-        except OriginError as exc:
-            ignored.append((item, str(exc)))
-    return tuple(dict.fromkeys(valid)), tuple(ignored)
-
-
 class Settings(BaseSettings):
     """Process configuration. Construct with keyword arguments in tests."""
 
@@ -123,18 +106,7 @@ class Settings(BaseSettings):
     backup_dir: Path = Path("/backups")
     tls_cert_file: Path | None = None
     tls_key_file: Path | None = None
-    #: Automatic HTTPS (ADR-0014): unless the operator supplies ``TLS_CERT_FILE``/``TLS_KEY_FILE``,
-    #: the same process also serves HTTPS on ``HTTPS_PORT`` with a self-signed certificate it
-    #: keeps in ``$DATA_DIR/tls/``.
-    auto_https: bool = True
-    https_port: int = Field(default=8443, ge=1, le=65535)
-    #: Extra DNS names and IP addresses for the certificate's subjectAltName, as given (split
-    #: on commas). Unlike other variables, a bad entry does not stop start-up: automatic HTTPS
-    #: must never block the app, and the installer fills this in from the host's own name.
-    #: :attr:`https_names` holds the valid entries, :attr:`https_hosts_ignored` the rest.
-    https_hosts: Annotated[tuple[str, ...], NoDecode] = ()
-    #: The host port mapped to ``HTTPS_PORT`` (compose), used to build the secure address.
-    published_https_port: int | None = Field(default=None, ge=1, le=65535)
+    trust_forwarded_host: bool = False
     trusted_proxies: Annotated[tuple[IPNetwork, ...], NoDecode] = ()
     allowed_hosts: Annotated[tuple[str, ...], NoDecode] = ()
     mcp_enabled: bool = False
@@ -250,14 +222,6 @@ class Settings(BaseSettings):
             return tuple(dict.fromkeys(out))
         return value
 
-    @field_validator("https_hosts", mode="before")
-    @classmethod
-    def _parse_https_hosts(cls, value: Any) -> Any:
-        items = _split_list(value)
-        if isinstance(items, list | tuple):
-            return tuple(dict.fromkeys(str(item).strip() for item in items if str(item).strip()))
-        return value
-
     @field_validator("providers_enabled", mode="before")
     @classmethod
     def _parse_providers(cls, value: Any) -> Any:
@@ -284,11 +248,6 @@ class Settings(BaseSettings):
     def _check_tls_pair(self) -> Settings:
         if (self.tls_cert_file is None) != (self.tls_key_file is None):
             raise ValueError("TLS_CERT_FILE and TLS_KEY_FILE must be set together")
-        if self.auto_https_active and self.https_port == self.port:
-            raise ValueError(
-                f"HTTPS_PORT ({self.https_port}) must differ from PORT: automatic HTTPS needs "
-                "its own port (or set AUTO_HTTPS=false)"
-            )
         return self
 
     @model_validator(mode="after")
@@ -309,28 +268,6 @@ class Settings(BaseSettings):
     @property
     def tls_enabled(self) -> bool:
         return self.tls_cert_file is not None and self.tls_key_file is not None
-
-    @property
-    def auto_https_active(self) -> bool:
-        """The automatic HTTPS listener is wanted: ``AUTO_HTTPS`` on and no operator certificate."""
-        return self.auto_https and not self.tls_enabled
-
-    @property
-    def effective_published_https_port(self) -> int:
-        """The port a browser uses for the secure address: ``PUBLISHED_HTTPS_PORT`` or
-        ``HTTPS_PORT``."""
-        return self.published_https_port or self.https_port
-
-    @property
-    def https_names(self) -> tuple[str, ...]:
-        """The valid ``HTTPS_HOSTS`` entries, normalized like Settings → Other addresses
-        (lower case, IPv6 in brackets), without duplicates: these go into the certificate."""
-        return _check_https_hosts(self.https_hosts)[0]
-
-    @property
-    def https_hosts_ignored(self) -> tuple[tuple[str, str], ...]:
-        """``HTTPS_HOSTS`` entries left out of the certificate, each with the reason."""
-        return _check_https_hosts(self.https_hosts)[1]
 
     @cached_property
     def database_path(self) -> Path:

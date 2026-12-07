@@ -14,7 +14,6 @@ from slipcase.admin import cli
 from slipcase.config import Settings
 from slipcase.db.engine import create_db_engine
 from slipcase.db.session import Database
-from slipcase.security.auto_tls import ensure_certificate
 from slipcase.services import search_index
 from tests.factory import count, insert_work
 
@@ -169,30 +168,6 @@ def test_doctor_base_url_wording_follows_the_claim(
     assert "localhost and private IP addresses" in checks["allowed_hosts"]["message"]
 
 
-def test_doctor_shows_https_hosts_as_allowed_and_warns_on_refused_certificate_names(
-    env: Settings,
-    db: Database,
-    capsys: pytest.CaptureFixture[str],
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    from tests.factory import insert_user
-
-    insert_user(db, "ada")
-    monkeypatch.setenv("HTTPS_HOSTS", "192.168.0.163,Harrison-Personal-MBP.local,bad_name")
-    ensure_certificate(env.data_dir, ("192.168.0.163", "harrison-personal-mbp.local", "old.lan"))
-    _, out, _ = _run(capsys, "doctor", "--json")
-    checks = {c["name"]: c for c in json.loads(out)}
-    assert "harrison-personal-mbp.local" in checks["allowed_hosts"]["message"]
-    assert "bad_name" not in checks["allowed_hosts"]["message"]
-    # old.lan is still in the certificate (from an earlier HTTPS_HOSTS) but no longer allowed.
-    assert checks["https_names"]["status"] == "warn"
-    assert "old.lan" in checks["https_names"]["message"]
-    assert "harrison-personal-mbp" not in checks["https_names"]["message"]
-    monkeypatch.setenv("HTTPS_HOSTS", "192.168.0.163,Harrison-Personal-MBP.local,old.lan")
-    _, out, _ = _run(capsys, "doctor", "--json")
-    assert "https_names" not in {c["name"] for c in json.loads(out)}
-
-
 def test_doctor_reports_checks(
     env: Settings, db: Database, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -258,11 +233,11 @@ def test_doctor_describes_the_host_allowlist(
     assert checks["allowed_hosts"]["status"] == "ok"
     assert "private IP addresses" in message and "nas.lan, books.lan" in message
     assert "Settings → Other addresses" in message
-    assert checks["base_url_https"]["status"] == "ok"
-    assert "https://192.168.0.9:8443" in checks["base_url_https"]["message"]
+    assert checks["base_url_https"]["status"] == "warn"
+    assert "Tailscale Serve" in checks["base_url_https"]["message"]
 
 
-def test_doctor_warns_on_a_plain_http_base_url_without_automatic_https(
+def test_doctor_warns_on_a_plain_http_base_url(
     env: Settings,
     db: Database,
     capsys: pytest.CaptureFixture[str],
@@ -270,13 +245,12 @@ def test_doctor_warns_on_a_plain_http_base_url_without_automatic_https(
 ) -> None:
     from slipcase.services.app_settings import store_setting
 
-    monkeypatch.setenv("AUTO_HTTPS", "false")
     with db.write() as s:
         store_setting(s, "base_url", "http://192.168.0.9:8090", actor_label="a", now="x")
     _, out, _ = _run(capsys, "doctor", "--json")
     checks = {c["name"]: c for c in json.loads(out)}
     assert checks["base_url_https"]["status"] == "warn"
-    assert "photo-capture" in checks["base_url_https"]["message"]
+    assert "photo capture" in checks["base_url_https"]["message"]
 
 
 def test_doctor_warns_when_the_data_dir_is_readable_by_others(
@@ -308,57 +282,18 @@ def _tls_check(capsys: pytest.CaptureFixture[str]) -> dict[str, str]:
     return check
 
 
-def test_doctor_reports_automatic_https(
-    env: Settings,
-    db: Database,
-    capsys: pytest.CaptureFixture[str],
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """ADR-0014: port, fingerprint, expiry and names; never creates the certificate itself."""
-    check = _tls_check(capsys)
-    assert check["status"] == "ok" and "automatic HTTPS on port 8443" in check["message"]
-    assert "no certificate yet" in check["message"]
-    assert not (env.data_dir / "tls").exists()
-
-    cert = ensure_certificate(env.data_dir, ("nas.lan",), hostname="box")
-    monkeypatch.setenv("HTTPS_HOSTS", "nas.lan")
-    monkeypatch.setenv("PUBLISHED_HTTPS_PORT", "18443")
-    check = _tls_check(capsys)
-    assert check["status"] == "ok", check
-    message = check["message"]
-    assert "port 8443 (published as 18443)" in message
-    assert cert.fingerprint_sha256 in message
-    assert cert.not_after.date().isoformat() in message
-    assert "localhost, box, nas.lan, 127.0.0.1, ::1" in message
-
-    monkeypatch.setenv("HTTPS_HOSTS", "nas.lan,10.0.0.7")  # the next start must replace it
-    check = _tls_check(capsys)
-    assert check["status"] == "warn" and "HTTPS_HOSTS" in check["message"]
-    assert "warning once more" in check["message"]
-
-    monkeypatch.setenv("HTTPS_HOSTS", "nas.lan,bad_name.lan")  # left out, never fatal
-    _, out, _ = _run(capsys, "doctor", "--json")
-    checks = {c["name"]: c for c in json.loads(out)}
-    assert checks["tls"]["status"] == "ok", checks["tls"]
-    assert checks["https_hosts"]["status"] == "warn"
-    assert "'bad_name.lan'" in checks["https_hosts"]["message"]
-
-
-def test_doctor_tls_with_auto_https_off_and_operator_files(
+def test_doctor_tls_with_operator_files(
     env: Settings,
     db: Database,
     capsys: pytest.CaptureFixture[str],
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
 ) -> None:
-    monkeypatch.setenv("AUTO_HTTPS", "false")
-    check = _tls_check(capsys)
-    assert check["status"] == "ok" and "AUTO_HTTPS=false" in check["message"]
-    monkeypatch.delenv("AUTO_HTTPS")
-    (tmp_path / "own").mkdir()
-    own = ensure_certificate(tmp_path / "own", ())
-    monkeypatch.setenv("TLS_CERT_FILE", str(own.cert_path))
-    monkeypatch.setenv("TLS_KEY_FILE", str(own.key_path))
+    assert "HTTP listener" in _tls_check(capsys)["message"]
+    for name in ("TLS_CERT_FILE", "TLS_KEY_FILE"):
+        path = tmp_path / name
+        path.touch()
+        monkeypatch.setenv(name, str(path))
     assert _tls_check(capsys) == {"name": "tls", "status": "ok", "message": "built-in TLS on"}
 
 

@@ -164,3 +164,76 @@ def test_rate_limited_error_shape() -> None:
     err = rate_limited(42)
     assert err.status == 429 and err.code == "RATE_LIMITED"
     assert err.details == {"retry_after_seconds": 42} and err.headers == {"Retry-After": "42"}
+
+
+def test_argon2_hash_and_verify_share_four_slots(monkeypatch: pytest.MonkeyPatch) -> None:
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier
+    from unittest.mock import Mock
+
+    # Synchronize a mix of hash and verify calls inside the fake hasher.
+    inside = Barrier(4, timeout=5)
+    fake = Mock()
+    observed = []
+
+    def check_slot(*args: str) -> str:
+        inside.wait()
+        extra_slot = passwords._HASH_SLOTS.acquire(blocking=False)
+        if extra_slot:
+            passwords._HASH_SLOTS.release()
+        observed.append(extra_slot)
+        inside.wait()
+        return "hash"
+
+    fake.hash.side_effect = check_slot
+    fake.verify.side_effect = check_slot
+    monkeypatch.setattr(passwords, "_HASHER", fake)
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        tasks = [pool.submit(passwords.hash_password, "test") for _ in range(2)]
+        checks = [pool.submit(passwords.verify_password, "hash", "test") for _ in range(2)]
+        assert all(t.result() == "hash" for t in tasks)
+        assert all(t.result().ok for t in checks)
+    assert observed == [False] * 4
+
+
+def test_password_reservations_survive_a_concurrent_success() -> None:
+    from contextlib import ExitStack
+
+    from slipcase.errors import AppError
+    from slipcase.security.auth import AuthState
+
+    state = AuthState()
+    with ExitStack() as stack:
+        for _ in range(4):
+            stack.enter_context(state.password_check("user-key", "ip"))
+        with state.password_check("user-key", "ip"):
+            pass
+        with (
+            state.password_check("user-key", "ip"),
+            pytest.raises(AppError) as refused,
+            state.password_check("user-key", "ip"),
+        ):
+            pytest.fail("admitted a sixth password check")
+        assert refused.value.status == 429
+    assert not state.pending_checks
+
+
+def test_limiter_evicts_oldest_key_and_prunes_expired_events(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from slipcase.security import throttle
+
+    monkeypatch.setattr(throttle, "MAX_KEYS", 2)
+    now = [0.0]
+    limiter = SlidingWindowLimiter(2, 5, clock=lambda: now[0])
+    for key in ("one", "two", "one", "three"):
+        assert limiter.consume(key) is None
+    assert list(limiter._events) == ["one", "three"]
+    assert limiter.consume("one") == 5
+    now[0] = 6
+    assert limiter.consume("one") is None
+    assert limiter.consume("four") is None
+    assert list(limiter._events) == ["one", "four"]
+    now[0] = 12
+    assert limiter.consume("fresh") is None
+    assert list(limiter._events) == ["fresh"]

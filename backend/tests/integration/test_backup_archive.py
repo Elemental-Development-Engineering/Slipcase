@@ -32,7 +32,6 @@ from slipcase.domain.clock import parse_timestamp, utc_now
 from slipcase.images.store import ImageStore
 from slipcase.jobs import JobState
 from slipcase.security.actor import Role
-from slipcase.security.auto_tls import ensure_certificate
 from slipcase.services.portability import archive as archive_mod
 from slipcase.services.portability.archive import (
     REDACTED_SECRET,
@@ -874,11 +873,14 @@ def test_the_https_certificate_and_private_key_are_never_archived(
     rich: RichCatalog, settings: Settings
 ) -> None:
     """ADR-0014: $DATA_DIR/tls is machine state, like secrets/: never in a backup or export."""
-    cert = ensure_certificate(settings.data_dir, ("nas.lan",))
-    key_pem = cert.key_path.read_bytes()
+    tls = settings.data_dir / "tls"
+    tls.mkdir()
+    key_pem = b"private-key-marker"
+    (tls / "key.pem").write_bytes(key_pem)
+    (tls / "cert.pem").write_bytes(b"certificate-marker")
     result = _backup(settings)
     z = zipfile.ZipFile(result.path)
     assert not [n for n in z.namelist() if n.startswith("tls") or "/tls/" in n or ".pem" in n]
     blob = b"".join(z.read(n) for n in z.namelist())
     assert b"PRIVATE KEY" not in blob and key_pem not in blob
-    assert cert.cert_path.read_bytes() not in blob
+    assert b"certificate-marker" not in blob

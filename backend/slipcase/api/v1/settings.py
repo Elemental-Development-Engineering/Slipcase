@@ -147,7 +147,7 @@ def put_provider_credential(
         settings, _policy(request, name), body.api_key, providers=_policies(request)
     )
     value = command.validated()
-    if value is not None:
+    if value is not None and not mutation.options.dry_run:
         command.check = get_provider_service(request.app).check_credential(name, value)
     return outcome_response(pipeline.run(command, actor, mutation.options))
 

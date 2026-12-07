@@ -418,8 +418,8 @@ class InstallerCases:
         t.assertEqual(env["PGID"], "1000")
         t.assertEqual(env["SLIPCASE_BIND"], "0.0.0.0")
         t.assertEqual(env["SLIPCASE_HTTP_PORT"], "8080")
-        t.assertEqual(env["SLIPCASE_HTTPS_PORT"], "8443")
-        t.assertEqual(env["HTTPS_HOSTS"], "192.168.1.20,garage-agent")
+        t.assertNotIn("SLIPCASE_HTTPS_PORT", env)
+        t.assertNotIn("HTTPS_HOSTS", env)
         t.assertEqual(env["COMPOSE_PROJECT_NAME"], "slipcase")
         for forbidden in ("TZ", "ALLOWED_HOSTS", "BASE_URL", "TRUSTED_PROXIES"):
             t.assertNotIn(forbidden, env)
@@ -441,27 +441,6 @@ class InstallerCases:
         t.assertFalse([c for c in self.sb.calls() if c.startswith(("tailscale serve --bg", "sudo"))])
         # Short: the real QR adds about 17 lines to the one stub line.
         t.assertLessEqual(len(out.splitlines()) + 17, 42, out)
-
-    def test_https_address_is_printed_only_when_the_listener_answers(self) -> None:
-        self.sb.set("https_ok")
-        out = self.ok(self.sb.run("--yes"))
-        self.assertIn("Secure (built in):   https://192.168.1.20:8443", out)
-        self.assertIn("warns once", out)
-
-    def test_https_hosts_takes_only_names_the_certificate_can_hold(self) -> None:
-        # The app leaves a bad HTTPS_HOSTS entry out of its certificate (ADR-0014); the
-        # installer does not write one in the first place.
-        for hostname, expected in (
-            ("nas.home.lan", "192.168.1.20,nas,nas.home.lan"),
-            ("my_box.lan", "192.168.1.20"),
-            ("box-.lan", "192.168.1.20"),
-        ):
-            with self.subTest(hostname=hostname):
-                shutil.rmtree(self.sb.dir, ignore_errors=True)
-                (self.sb.state / "containers").unlink(missing_ok=True)  # the last round's install is gone
-                self.sb.set("hostname", hostname + "\n")
-                self.ok(self.sb.run("--yes"))
-                self.assertEqual(self.sb.dotenv()["HTTPS_HOSTS"], expected)
 
     def test_no_qr_command_in_the_image_just_prints_the_link(self) -> None:
         self.sb.set("no_qr")
@@ -506,7 +485,6 @@ class InstallerCases:
         out = self.ok(self.sb.run("--yes"))
         env = self.sb.dotenv()
         self.assertEqual(env["SLIPCASE_HTTP_PORT"], "8081")
-        self.assertEqual(env["SLIPCASE_HTTPS_PORT"], "8445")
         self.assertIn("http://192.168.1.20:8081/setup#code=", out)
 
     def test_a_bind_failure_at_start_moves_to_the_next_port(self) -> None:
@@ -522,9 +500,9 @@ class InstallerCases:
         self.assertIn("--port 9010", err)
 
     def test_port_flags(self) -> None:
-        self.ok(self.sb.run("--yes", "--port", "8090", "--https-port", "8453"))
+        self.ok(self.sb.run("--yes", "--port", "8090"))
         env = self.sb.dotenv()
-        self.assertEqual((env["SLIPCASE_HTTP_PORT"], env["SLIPCASE_HTTPS_PORT"]), ("8090", "8453"))
+        self.assertEqual(env["SLIPCASE_HTTP_PORT"], "8090")
         self.assertIn("must be a number", self.fails(self.sb.run("--yes", "--port", "http")))
 
     def test_local_only(self) -> None:
@@ -532,7 +510,6 @@ class InstallerCases:
         env = self.sb.dotenv()
         t = self
         t.assertEqual(env["SLIPCASE_BIND"], "127.0.0.1")
-        t.assertEqual(env["HTTPS_HOSTS"], "")
         t.assertIn("On your network:     (off", out)
         t.assertIn("http://localhost:8080/setup#code=ABCD-EFGH-0001", out)
         t.assertNotIn("QR[", out)  # a phone cannot reach localhost
@@ -1411,7 +1388,7 @@ class InstallerCases:
         self.ok(self.sb.run("--yes", "--tailscale"))
         lab = self.sb.tmp / "lab" / "slipcase"
         self.ok(self.sb.run("--yes", "--tailscale", "--dir", str(lab), "--name", "slipcase-lab",
-                            "--port", "18100", "--https-port", "18101"))
+                            "--port", "18100"))
         hosts = (self.sb.state / "hosts").read_text().splitlines()
         self.assertEqual(hosts, ["slipcase add garage-agent.tail1234.ts.net",
                                  "slipcase-lab add garage-agent.tail1234.ts.net"])
@@ -3382,7 +3359,7 @@ class InstallerCases:
     def test_r7_a_helper_whose_compose_file_is_gone_never_acts_on_another_install(self) -> None:
         self.ok(self.sb.run("--yes"))
         lab = self.sb.tmp / "lab" / "slipcase"
-        self.ok(self.sb.run("--yes", "--dir", str(lab), "--name", "slipcase-lab", "--port", "18100", "--https-port", "18101"))
+        self.ok(self.sb.run("--yes", "--dir", str(lab), "--name", "slipcase-lab", "--port", "18100"))
         (lab / "compose.yaml").unlink()
         for args in (("stop",), ("start",), ("restart",), ("update",), ("rollback", "--yes"), ("backup",), ("status",)):
             with self.subTest(args=args):

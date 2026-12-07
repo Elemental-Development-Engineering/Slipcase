@@ -16,6 +16,10 @@ CORPUS = [
     ("url?api_key=SECRETVALUE&x=1", "SECRETVALUE"),
     ("password=hunter2hunter2", "hunter2hunter2"),
     ("token=opaque-token-value", "opaque-token-value"),
+    ('{"password": "two words"}', "two words"),
+    ('{"api_key":"key-here"}', "key-here"),
+    (json.dumps({"secret": 'quote"inside'}), "inside"),
+    ("token eyJtest.eyJdata.sig_test", "eyJtest"),
     ("secret=s3cr3t", "s3cr3t"),
     ("setup code 7KQ2-M9XA-4VTD in text", "7KQ2-M9XA-4VTD"),
 ]

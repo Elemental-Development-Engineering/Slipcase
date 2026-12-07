@@ -1,13 +1,11 @@
 import { tapLink } from "@/lib/utils";
 import { Link } from "react-router";
-import { SecureAddressOffer, useSecureAddress } from "./SecureAddress";
 
 /**
  * In-app summary of docs/deployment.md section 4 ("HTTPS on phones"), linked from the plain-HTTP
  * notice on the Scan screen. Plain text only: no external URLs ship in the bundle.
  */
 export function HttpsHelpPage() {
-  const secureUrl = useSecureAddress();
   return (
     <article className="mx-auto flex max-w-xl flex-col gap-4">
       <h1 className="font-serif text-2xl">Set up HTTPS for live scanning</h1>
@@ -19,31 +17,15 @@ export function HttpsHelpPage() {
         uploaded), or type the code.
       </p>
 
-      {secureUrl && (
-        <section className="flex flex-col gap-2" aria-labelledby="secure-address-heading">
-          <h2 id="secure-address-heading" className="text-base font-semibold">
-            Use this server&apos;s secure address
-          </h2>
-          <p className="text-sm">
-            Slipcase makes its own HTTPS certificate and also answers on a secure address. You stay signed in when you switch.
-          </p>
-          <SecureAddressOffer url={secureUrl} />
-        </section>
-      )}
-
       <section className="flex flex-col gap-2">
-        <h2 className="text-base font-semibold">Without the warning</h2>
-        <p className="text-sm">
-          Slipcase&apos;s own certificate is accepted once per phone, after a warning. A certificate your phones already trust
-          avoids the warning and is the better choice when you have one:
-        </p>
+        <h2 className="text-base font-semibold">Connection options</h2>
         <ul className="flex list-disc flex-col gap-2 pl-5 text-sm">
           <li>
             <strong>Tailscale</strong> (simplest, when the host and your phones are on a tailnet): in the install folder, run{" "}
             <code>./slipcase https on</code>. It publishes Slipcase at a <code>*.ts.net</code> address with a certificate your phones
             already trust, prints that address, and adds that name to Settings → Other addresses for you. By hand: run Tailscale Serve on the host so it proxies a{" "}
-            <code>*.ts.net</code> address to Slipcase on loopback, then set <code>BASE_URL</code> to that https address
-            (<code>TRUSTED_PROXIES</code> is optional; the deployment guide, Profile 2, explains the trade-off).
+            <code>*.ts.net</code> address to Slipcase on loopback. With either method, set <code>BASE_URL</code> to the HTTPS address or configure
+            {" "}<code>TRUSTED_PROXIES</code> with the proxy’s exact IP so Slipcase issues secure session cookies.
           </li>
           <li>
             <strong>An existing reverse proxy</strong> (Caddy, nginx, Traefik and similar) in front of Slipcase, with a real or
@@ -58,7 +40,7 @@ export function HttpsHelpPage() {
       </section>
 
       <p className="text-sm">
-        After changing the address, open Slipcase from the phone using the new https address and allow the camera when asked.
+        Open the HTTPS address on your phone, sign in, and allow the camera when asked.
         Test the exact path your phones will use. Full steps are in the deployment guide shipped with Slipcase, section 4
         (<code>docs/deployment.md</code>).
       </p>

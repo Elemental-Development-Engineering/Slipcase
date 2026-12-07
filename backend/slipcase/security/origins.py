@@ -193,25 +193,12 @@ def is_private_ip_literal(literal: str) -> bool:
 def request_is_https(
     scheme: str, host: str | None, base: Origin | None, *, port: int | None = None
 ) -> bool:
-    """Whether a request is HTTPS as far as the server can tell.
-
-    ``scheme`` is the ASGI scheme after trusted-proxy handling (``ProxyHeadersMiddleware``).
-    A request is also HTTPS when the effective base URL is ``https`` and the request's host is
-    the base URL's host: that covers a TLS-terminating proxy that is not in ``TRUSTED_PROXIES``.
-    When the ``Host`` header names a ``port`` it must be the base URL's port too: with automatic
-    HTTPS the base URL can be ``https://192.168.1.20:8443`` while ``http://192.168.1.20:8080``
-    is the same host in plain HTTP (ADR-0014).
-
-    Known limit, fails closed: with ``https://host`` (default port) as the base URL, a plain
-    request to ``http://host`` on port 80 also counts as HTTPS, because its ``Host: host`` is
-    exactly what an untrusted TLS-terminating proxy forwards, on the same plain listener; the
-    two cannot be told apart without trusting the proxy (deployment.md §7, ``BASE_URL``).
-    """
-    if scheme in ("https", "wss"):
+    """Use the transport scheme or the exact authority of the configured HTTPS base URL."""
+    if scheme == "https":
         return True
     if base is None or base.scheme != "https" or host is None or host != base.host:
         return False
-    return port is None or port == base.port
+    return (443 if port is None else port) == base.port
 
 
 #: Limits for one Settings → Other addresses entry (RFC 1035 lengths).

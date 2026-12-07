@@ -278,6 +278,8 @@ def write_json(conn: sqlite3.Connection, out: IO[str], meta: ExportMeta) -> None
 
 
 def _cell(value: Any) -> Any:
+    if isinstance(value, str) and value.startswith(("=", "+", "-", "@", "\t", "\r")):
+        return "'" + value
     return "" if value is None else value
 
 
@@ -288,6 +290,7 @@ One CSV file per table, UTF-8, comma-separated, header row = column names.
 
 * An empty cell is NULL. Flags are 0/1 integers. Timestamps are UTC ISO 8601 (Z); calendar dates
   are YYYY-MM-DD. Money is an integer amount in minor units plus an ISO 4217 currency code.
+* Text starting with a spreadsheet formula prefix is escaped with a leading apostrophe.
 * Columns listed under "json_columns" in manifest.json hold JSON text.
 * "relationships" in manifest.json lists every foreign key (table.column -> table.column).
   IDs are UUIDs; media formats and work types are keyed by their code.

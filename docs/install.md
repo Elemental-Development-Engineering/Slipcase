@@ -36,8 +36,6 @@ It takes a minute or two. The end looks like this (your version, addresses and c
 Slipcase 1.0.0 is installed and running.
   On this computer:    http://localhost:8080
   On your network:     http://192.168.1.20:8080
-  Secure (built in):   https://192.168.1.20:8443
-                       (your browser warns once: this server made its own certificate)
 
 Finish setting up: open this link and create your administrator account.
   http://192.168.1.20:8080/setup#code=7KQ2-M9XA-4VTD
@@ -61,13 +59,9 @@ Lost the link? `~/slipcase/slipcase setup-link` shows it again.
 
 ## Optional: phones and the camera
 
-Phones only let a web page use the camera on a secure (`https://`) address. Open Slipcase on
-your phone, tap **Scan**, then **Switch to the secure address**. The phone warns once, because
-your own server made the certificate: tap **Show Details** then **visit this website** (iPhone),
-or **Advanced** then **Proceed** (Android). If you use [Tailscale](https://tailscale.com) with
-HTTPS turned on for your tailnet, the installer offers a secure address with no warning at all:
-answer yes, or add it later with `~/slipcase/slipcase https` (it tells Slipcase about the new
-name itself). Without either, you can still photograph a barcode or type it.
+For the live camera, open Slipcase over HTTPS and sign in there. If the host and phone
+use Tailscale, run `~/slipcase/slipcase https` and open the address it prints. You can also
+use your existing reverse proxy. On plain HTTP, photograph the barcode or type its digits.
 
 ## Optional: connect an AI agent
 

@@ -157,7 +157,7 @@ def test_first_run_exemption_unchanged(tmp_path: Path, migrated_template: Path) 
         ("192.168.0.9:8090", {"Referer": "http://192.168.0.9:8090/works/1"}, 401),
         # The configured base URL and loopback are still accepted from any allowed Host
         ("192.168.0.9:8090", {"Origin": "https://catalog.example.lan"}, 401),
-        ("192.168.0.9:8090", {"Origin": "http://localhost:5173"}, 401),
+        ("192.168.0.9:8090", {"Origin": "http://localhost:5173"}, 403),
         # Cross-site against an allowed IP Host
         ("192.168.0.9:8090", {"Origin": "https://evil.example"}, 403),
         ("192.168.0.9:8090", {"Origin": "http://192.168.0.10:8090"}, 403),  # another device
@@ -266,7 +266,8 @@ def test_login_behind_a_trusted_proxy_on_an_allowed_host(
         migrated_template,
         base_url="http://192.168.0.9:8090",
         allowed_hosts=("catalog.home.arpa",),
-        trusted_proxies=("172.16.0.0/12",),
+        trusted_proxies=("172.17.0.1",),
+        trust_forwarded_host=True,
     )
     forwarded = {
         "X-Forwarded-Proto": "https",
@@ -298,11 +299,10 @@ def test_untrusted_proxy_cannot_claim_a_host_or_scheme(
         r = login(c, "ada", origin=None, **forwarded)
         assert r.status_code == 200, r.text
         assert "Secure" not in cookie_attributes(r)
-        # ADR-0014: the browser's own https Origin for exactly this Host does (the proxy is
-        # simply not listed in TRUSTED_PROXIES); the forwarded headers still change nothing.
+        # Origin carries no transport authority.
         r = login(c, "ada", origin="https://catalog.home.arpa", **forwarded)
         assert r.status_code == 200, r.text
-        assert "Secure" in cookie_attributes(r)
+        assert "Secure" not in cookie_attributes(r)
         r = login(c, "ada", origin="https://x.ts.net:8443", **forwarded)
         assert r.status_code == 403
     db.dispose()

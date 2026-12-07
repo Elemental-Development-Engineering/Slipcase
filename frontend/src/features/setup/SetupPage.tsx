@@ -3,7 +3,6 @@ import { Link, Navigate, useLocation, useNavigate } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, ApiError, NETWORK_ERROR_MESSAGE, ok, type Schemas } from "@/lib/api/client";
 import { Alert } from "@/components/ui/alert";
-import { SecureAddressOffer, useSecureAddress } from "@/features/help/SecureAddress";
 import { tapLink } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -153,7 +152,6 @@ export function SetupPage() {
   const [failed, setFailed] = useState(0);
   const [zones] = useState(knownTimeZones);
   // Offered on the done screen when this page is plain HTTP and the server also answers securely.
-  const secureScan = useSecureAddress("/scan");
 
   // Take the code out of the address bar so it is not left in history, bookmarks or screenshots.
   useEffect(() => {
@@ -411,12 +409,7 @@ export function SetupPage() {
             <p className="font-medium">You are signed in as the administrator.</p>
             <LookupsOutcome lookups={outcome} />
           </Alert>
-          {secureScan && (
-            <div className="flex flex-col gap-2 rounded-md border bg-muted p-3 text-sm">
-              <p>To scan with your phone&apos;s camera, switch to the secure address.</p>
-              <SecureAddressOffer url={secureScan} />
-            </div>
-          )}
+          {!window.isSecureContext && <Link to="/help/https">Set up HTTPS for live scanning</Link>}
           <Button asChild>
             <Link to="/scan" replace>
               Add your first item

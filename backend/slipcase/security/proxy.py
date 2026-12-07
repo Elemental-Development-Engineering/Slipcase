@@ -1,7 +1,8 @@
 """Forwarded-header trust (security.md §4.2, T16; ADR-0010 §4 "Reverse proxies").
 
 ``X-Forwarded-For``, ``X-Forwarded-Proto`` and ``X-Forwarded-Host`` are honoured **only** when
-the socket peer is inside ``TRUSTED_PROXIES``. The client address is the right-most address in
+the socket peer is in ``TRUSTED_PROXIES``. Forwarded Host also requires ``TRUST_FORWARDED_HOST``.
+The client address is the right-most address in
 ``X-Forwarded-For`` that is not itself a trusted proxy. The rewritten scope (``client``,
 ``scheme``, ``Host``) is what every inner layer sees, including the Host/Origin checks. Uvicorn's
 own proxy-header handling is disabled (``python -m slipcase``) so this is the only copy.
@@ -36,8 +37,11 @@ def _values(headers: Sequence[tuple[bytes, bytes]], name: bytes) -> list[str]:
 
 
 class ProxyHeadersMiddleware:
-    def __init__(self, app: ASGIApp, trusted: Sequence[IPNetwork]) -> None:
+    def __init__(
+        self, app: ASGIApp, trusted: Sequence[IPNetwork], trust_forwarded_host: bool = False
+    ) -> None:
         self.app = app
+        self.trust_forwarded_host = trust_forwarded_host
         self.trusted = tuple(trusted)
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
@@ -54,7 +58,12 @@ class ProxyHeadersMiddleware:
     def _rewrite(self, scope: Scope) -> Scope:
         headers: list[tuple[bytes, bytes]] = list(scope.get("headers", ()))
         new_scope = dict(scope)
-        forwarded_for = _values(headers, b"x-forwarded-for")
+        forwarded_for = []
+        for token in _values(headers, b"x-forwarded-for"):
+            try:
+                forwarded_for.append(str(ipaddress.ip_address(token)))
+            except ValueError:
+                continue
         if forwarded_for:
             client_ip = forwarded_for[0]
             for address in reversed(forwarded_for):
@@ -69,7 +78,7 @@ class ProxyHeadersMiddleware:
                 scheme = "wss" if scheme == "https" else "ws"
             new_scope["scheme"] = scheme
         forwarded_host = _values(headers, b"x-forwarded-host")
-        if forwarded_host:
+        if self.trust_forwarded_host and forwarded_host:
             headers = [(k, v) for k, v in headers if k != b"host"]
             headers.append((b"host", forwarded_host[-1].encode("latin-1")))
             new_scope["headers"] = headers

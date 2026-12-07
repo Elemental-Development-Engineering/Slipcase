@@ -49,6 +49,7 @@ from slipcase.providers.http import (
     PinnedTransport,
     host_allowed,
     pinned,
+    system_resolver,
 )
 from slipcase.providers.mock import MOCK_ADDRESS, MOCK_HOST, MockProvider, MockRecord, MockServer
 from slipcase.providers.throttle import ProviderThrottle, ThrottleRegistry
@@ -988,3 +989,71 @@ def test_app_registers_the_builtin_providers_and_install_swaps_them(tmp_path: Pa
     service = ProviderService(app.state.db, app.state.settings, ProviderRegistry(MockProvider()))
     install_provider_service(app, service)
     assert app.state.providers is service and app.state.job_services.providers is service
+
+
+def test_cross_host_redirect_drops_authorization_for_remaining_hops() -> None:
+    seen: list[str | None] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request.headers.get("authorization"))
+        locations = ["/next", "https://cdn.mock.test/image", f"https://{MOCK_HOST}/final"]
+        if len(seen) <= len(locations):
+            return httpx.Response(302, headers={"Location": locations[len(seen) - 1]})
+        return _json({})
+
+    client = _client(handler, **{"cdn.mock.test": [MOCK_ADDRESS]})
+    client.get(URL, hosts=(*HOSTS, "cdn.mock.test"), headers={"aUtHoRiZaTiOn": "Bearer fixture"})
+    assert seen == ["Bearer fixture", "Bearer fixture", None, None]
+
+
+@pytest.mark.parametrize("fallback", [False, True])
+def test_system_resolver_prefers_ipv4_and_retries_unsupported_flags(
+    monkeypatch: pytest.MonkeyPatch, fallback: bool
+) -> None:
+    import socket
+
+    calls: list[int] = []
+
+    def resolve(host: str, port: int, *, type: int, flags: int = 0) -> list[Any]:
+        calls.append(flags)
+        if fallback and flags:
+            raise socket.gaierror("flags unsupported")
+        return [
+            (socket.AF_INET6, type, 0, "", ("2606:4700::1", port, 0, 0)),
+            (socket.AF_INET, type, 0, "", ("93.184.216.34", port)),
+        ]
+
+    monkeypatch.setattr(socket, "getaddrinfo", resolve)
+    assert system_resolver("fixture") == ["93.184.216.34", "2606:4700::1"]
+    assert calls == ([socket.AI_ADDRCONFIG, 0] if fallback else [socket.AI_ADDRCONFIG])
+
+
+def test_concurrent_first_use_builds_one_ai_and_one_transport_client(
+    settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import time
+    from concurrent.futures import ThreadPoolExecutor
+
+    from slipcase.ai.client import AiService
+    from slipcase.ai.config import AiConfig
+    from slipcase.providers import http
+
+    config = AiConfig.from_settings(settings)
+
+    def new_transport() -> httpx.BaseTransport:
+        time.sleep(0.01)
+        return httpx.MockTransport(lambda req: _json({}))
+
+    def new_client() -> OutboundClient:
+        time.sleep(0.01)
+        return OutboundClient()
+
+    monkeypatch.setattr(http, "default_transport", new_transport)
+    service = AiService(new_client)
+    try:
+        with ThreadPoolExecutor(max_workers=8) as pool:
+            clients = list(pool.map(lambda _: service.client(config).http, range(8)))
+            transports = list(pool.map(lambda c: c._http(), clients))
+        assert len(set(clients)) == len(set(transports)) == 1
+    finally:
+        service.close()

@@ -6,7 +6,7 @@ import { apiError, loggedIn, mockApi, meBody, openMore, renderApp, settingsBody,
 import { alwaysAllowedHost, removalLocksOut } from "@/features/settings/OtherAddresses";
 
 describe("removalLocksOut (names compared the way the server's normalize_host does)", () => {
-  const none = { baseHost: null, envHosts: [], httpsHosts: [] };
+  const none = { baseHost: null, envHosts: [] };
   it("a trailing dot in the address bar is the same name as the stored entry", () => {
     expect(removalLocksOut("nas.lan", "nas.lan.", none)).toBe(true);
     expect(removalLocksOut("nas.lan", "NAS.LAN.", none)).toBe(true);
@@ -24,7 +24,7 @@ describe("removalLocksOut (names compared the way the server's normalize_host do
 });
 
 describe("alwaysAllowedHost (the server's rules without Other addresses, security.md §5)", () => {
-  const none = { baseHost: null, envHosts: [], httpsHosts: [] };
+  const none = { baseHost: null, envHosts: [] };
   it.each([
     "localhost",
     "127.0.0.1",
@@ -47,10 +47,9 @@ describe("alwaysAllowedHost (the server's rules without Other addresses, securit
     (host) => expect(alwaysAllowedHost(host, none)).toBe(false),
   );
 
-  it("the base URL host, ALLOWED_HOSTS and HTTPS_HOSTS also keep a name working", () => {
+  it("the base URL host, ALLOWED_HOSTS also keep a name working", () => {
     expect(alwaysAllowedHost("nas.local", { ...none, baseHost: "nas.local" })).toBe(true);
     expect(alwaysAllowedHost("NAS.local", { ...none, envHosts: ["nas.local"] })).toBe(true);
-    expect(alwaysAllowedHost("box.tail1234.ts.net", { ...none, httpsHosts: ["box.tail1234.ts.net"] })).toBe(true);
   });
 });
 
@@ -546,28 +545,6 @@ describe("other addresses", () => {
     expect(server.state.allowed_hosts.value).toEqual(["nas.local"]);
   });
 
-  it("removes the address in use without asking when HTTPS_HOSTS still lets it in, and lists those names read-only", async () => {
-    // HTTPS_HOSTS names are accepted addresses (security.md §5), so removing the same stored entry locks nobody out.
-    const here = window.location.hostname;
-    const hosts = withHosts([here, "nas.local"]);
-    const server = settingsServer({
-      ...hosts,
-      base_url: { ...hosts.base_url, value: "https://books.example.net" },
-      allowed_hosts: { ...hosts.allowed_hosts, https_hosts: [here, "box.tail1234.ts.net"] },
-    });
-    const api = mockApi({ ...loggedIn, ...server.routes });
-    const user = userEvent.setup();
-    renderApp("/settings");
-    const list = await screen.findByRole("list", { name: "Other addresses" });
-    expect(within(list).getByText("box.tail1234.ts.net")).toBeInTheDocument();
-    expect(within(list).getByText(/Set by the HTTPS_HOSTS environment variable/)).toBeInTheDocument();
-    expect(within(list).queryByRole("button", { name: "Remove box.tail1234.ts.net" })).not.toBeInTheDocument();
-    await user.click(within(list).getByRole("button", { name: `Remove ${here}` }));
-    await waitFor(() => expect(api.callsTo("PATCH /api/v1/settings")).toHaveLength(1));
-    expect(screen.queryByTestId("remove-current-host")).not.toBeInTheDocument();
-    expect(server.state.allowed_hosts.value).toEqual(["nas.local"]);
-  });
-
   it("removes the address in use without asking when ALLOWED_HOSTS also names it", async () => {
     const here = window.location.hostname;
     const hosts = withHosts([here], [here]);
@@ -578,20 +555,6 @@ describe("other addresses", () => {
     await user.click(await screen.findByRole("button", { name: `Remove ${here}` }));
     await waitFor(() => expect(api.callsTo("PATCH /api/v1/settings")).toHaveLength(1));
     expect(screen.queryByTestId("remove-current-host")).not.toBeInTheDocument();
-  });
-
-  it("an HTTPS_HOSTS name counts as already in the list", async () => {
-    const hosts = withHosts([]);
-    const api = mockApi({
-      ...loggedIn,
-      "GET /api/v1/settings": { body: { ...hosts, allowed_hosts: { ...hosts.allowed_hosts, https_hosts: ["box.tail1234.ts.net"] } } },
-    });
-    const user = userEvent.setup();
-    renderApp("/settings");
-    await user.type(await screen.findByLabelText("Add an address"), "Box.Tail1234.ts.net");
-    await user.click(screen.getByRole("button", { name: "Add address" }));
-    expect(await screen.findByText("This address is already in the list.")).toBeInTheDocument();
-    expect(api.callsTo("PATCH /api/v1/settings")).toHaveLength(0);
   });
 
   it("removes another address without asking", async () => {

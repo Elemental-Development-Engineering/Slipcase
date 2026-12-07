@@ -222,7 +222,7 @@ def test_is_private_ip_literal(literal: str, expected: bool) -> None:
     ("scheme", "host", "base", "expected"),
     [
         ("https", "192.168.0.9", None, True),
-        ("wss", "192.168.0.9", None, True),
+        ("wss", "192.168.0.9", None, False),
         ("http", "192.168.0.9", None, False),
         ("http", "x.ts.net", Origin("https", "x.ts.net", 443), True),  # TLS proxy not trusted
         ("http", "192.168.0.9", Origin("https", "x.ts.net", 443), False),
@@ -239,7 +239,7 @@ def test_request_is_https(
 @pytest.mark.parametrize(
     ("port", "expected"),
     [
-        (None, True),  # Host without a port: a proxy that preserved the base URL's Host
+        (None, False),  # Omitted port on an HTTPS authority means 443.
         (8443, True),
         (8080, False),  # ADR-0014: the plain-http listener on the same host
     ],

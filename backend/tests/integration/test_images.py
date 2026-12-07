@@ -949,3 +949,36 @@ def test_provider_cover_goes_through_the_same_checks(
     with pytest.raises(image_service.AppError) as exc:
         run("m-good")
     assert exc.value.code == "PROVIDER_UNAVAILABLE"
+
+
+@pytest.mark.parametrize("size", [(16384, 1), (1, 16384)])
+def test_decode_caps_each_dimension_before_pixel_load(
+    size: tuple[int, int], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from PIL import PngImagePlugin
+
+    from slipcase.images import codec
+
+    data = io.BytesIO()
+    Image.new("L", size).save(data, format="PNG")
+    monkeypatch.setattr(
+        PngImagePlugin.PngImageFile, "load", lambda *args: pytest.fail("decoded oversized axis")
+    )
+    with pytest.raises(codec.ImageTooManyPixels):
+        codec.decode(data, "PNG")
+    assert Image.MAX_IMAGE_PIXELS == codec.IMAGE_MAX_PIXELS
+
+
+def test_oversized_icc_profile_is_dropped_before_colour_management(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from slipcase.images import codec
+
+    image = Image.new("RGB", (4, 4))
+    image.info["icc_profile"] = b"x" * (codec.MAX_ICC_PROFILE_BYTES + 1)
+    monkeypatch.setattr(
+        codec.ImageCms, "ImageCmsProfile", lambda *args: pytest.fail("parsed oversized profile")
+    )
+    result = codec.sanitize(image, "PNG")
+    with Image.open(io.BytesIO(result.data)) as master:
+        assert "icc_profile" not in master.info

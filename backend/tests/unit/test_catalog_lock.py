@@ -212,7 +212,6 @@ def _server_env(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Path:
     settings = make_settings(tmp_path)
     monkeypatch.setenv("DATA_DIR", str(settings.data_dir))
     monkeypatch.setenv("BACKUP_DIR", str(settings.backup_dir))
-    monkeypatch.setenv("AUTO_HTTPS", "false")
     return settings.data_dir
 
 
