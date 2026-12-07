@@ -195,7 +195,6 @@ def test_restore_and_migrate_refuse_next_to_a_live_server_and_the_rest_work(
     assert not [n for n in names if "lock" in n], names  # never in a backup archive
 
     for argv in (
-        ("restore", str(archive), "--verify-only"),
         ("hosts", "list"),
         ("backup", "--list-kept"),
         ("tokens", "list"),
@@ -204,7 +203,11 @@ def test_restore_and_migrate_refuse_next_to_a_live_server_and_the_rest_work(
         assert done.returncode == 0, (argv, done.stdout, done.stderr)
 
     expected = f"error: {in_use_message(settings.data_dir)}\n"
-    for argv in (("restore", str(archive), "--force"), ("migrate",)):
+    for argv in (
+        ("restore", str(archive), "--force"),
+        ("restore", str(archive), "--verify-only"),
+        ("migrate",),
+    ):
         refused = _admin(settings, *argv)
         assert refused.returncode == EXIT_CATALOG_IN_USE, (argv, refused.stderr)
         assert refused.stderr == expected
@@ -218,14 +221,14 @@ def test_a_server_refuses_to_start_while_a_restore_runs(
     scratch = make_settings(tmp_path / "scratch")
     entered = threading.Event()  # the restore holds its locks once it gets here
     release = threading.Event()
-    real = restore_module._restore_verified
+    real = restore_module._prepare
 
     def slow(*args: Any, **kwargs: Any) -> Any:
         entered.set()
         assert release.wait(60)
         return real(*args, **kwargs)
 
-    monkeypatch.setattr(restore_module, "_restore_verified", slow)
+    monkeypatch.setattr(restore_module, "_prepare", slow)
     outcome: list[Any] = []
     worker = threading.Thread(
         target=lambda: outcome.append(restore_archive(archive, scratch.data_dir)), daemon=True

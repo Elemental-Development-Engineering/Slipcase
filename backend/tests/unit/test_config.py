@@ -8,7 +8,7 @@ import pytest
 from slipcase.config import ConfigError, Settings, effective_base_url, load_settings
 
 
-def test_defaults_match_adr_0010() -> None:
+def test_defaults_match_adr_0010(tmp_path: Path) -> None:
     s = Settings()
     assert s.base_url is None
     assert s.port == 8080
@@ -26,7 +26,7 @@ def test_defaults_match_adr_0010() -> None:
     assert s.backup_retention == 7
     assert s.log_level == "info"
     assert s.auto_migrate is True
-    assert s.database_path == Path("/data/db/catalog.sqlite3")
+    assert Settings(data_dir=tmp_path).database_path == tmp_path / "current/db/catalog.sqlite3"
     assert not s.is_env_set("tz")
 
 

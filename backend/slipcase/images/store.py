@@ -1,4 +1,4 @@
-"""Image files under ``$DATA_DIR/images/{originals,variants}/`` (ADR-0007 "Storage"; M4-07).
+"""Image files under ``$DATA_DIR/current/images/{originals,variants}/`` (ADR-0007 "Storage"; M4-07).
 
 * Storage keys are **generated** from the image UUID, the variant size and the file's SHA-256;
   nothing a client sends ever becomes a path segment. :data:`KEY_PATTERN` is the only shape a
@@ -14,14 +14,13 @@
 
 from __future__ import annotations
 
-import os
 import re
-import secrets
 from pathlib import Path
 from typing import Final
 
 from slipcase.config import Settings
 from slipcase.db.engine import make_private_dirs
+from slipcase.fs import atomic_write_bytes
 from slipcase.storage import disk_full, is_disk_full
 
 __all__ = ["KEY_PATTERN", "ImageStore", "UnsafeStorageKey"]
@@ -47,7 +46,7 @@ class ImageStore:
 
     @classmethod
     def for_settings(cls, settings: Settings) -> ImageStore:
-        return cls(settings.data_dir / "images")
+        return cls(settings.images_dir)
 
     # ------------------------------------------------------------------ keys
 
@@ -82,32 +81,16 @@ class ImageStore:
         make_private_dirs(target.parent)
         if not target.parent.resolve().is_relative_to(self.root.resolve()):
             raise UnsafeStorageKey("storage directory leaves the images directory")
-        temp = target.parent / f".{target.name}.{secrets.token_hex(8)}.tmp"
+        existed = target.exists()
         try:
-            fd = os.open(temp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
-            try:
-                with os.fdopen(fd, "wb") as handle:
-                    handle.write(data)
-                    handle.flush()
-                    os.fsync(handle.fileno())
-                os.replace(temp, target)
-            except BaseException:
-                temp.unlink(missing_ok=True)
-                raise
+            atomic_write_bytes(target, data)
         except OSError as exc:
+            if not existed:
+                # Parent fsync can fail after the file has been published.
+                target.unlink(missing_ok=True)
             if is_disk_full(exc):
                 raise disk_full() from exc
             raise
-        try:
-            dir_fd = os.open(target.parent, os.O_RDONLY)
-        except OSError:  # pragma: no cover - platforms without directory fds
-            return
-        try:
-            os.fsync(dir_fd)
-        except OSError:  # pragma: no cover
-            pass
-        finally:
-            os.close(dir_fd)
 
     def read(self, key: str) -> bytes:
         return self.path(key).read_bytes()

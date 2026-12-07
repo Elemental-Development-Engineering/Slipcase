@@ -273,7 +273,7 @@ def test_auto_migrate_on_first_boot_creates_private_dirs(tmp_path: Path) -> None
 
 def test_auto_migrate_failure_keeps_app_up_but_not_ready(tmp_path: Path) -> None:
     settings = make_settings(tmp_path)
-    settings.database_path.parent.mkdir(parents=True)
+    settings.database_path.parent.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(settings.database_path)
     conn.execute("CREATE TABLE works (x)")  # conflicts with the baseline
     conn.commit()

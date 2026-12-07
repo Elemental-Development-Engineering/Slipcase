@@ -110,7 +110,7 @@ class Readiness:
         except Exception:  # any driver/IO failure means "not usable"
             log.warning("database readiness check failed", exc_info=True)
             database = "error"
-        db_dir = self.data_dir / "db"
+        db_dir = self.data_dir / "current" / "db"
         writable = check_storage_writable(self.data_dir) and (
             not db_dir.is_dir() or check_storage_writable(db_dir)
         )

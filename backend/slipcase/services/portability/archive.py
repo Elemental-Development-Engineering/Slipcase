@@ -43,6 +43,7 @@ people can sign in after a restore; the archive is therefore sensitive (security
 from __future__ import annotations
 
 import contextlib
+import copy
 import fcntl
 import hashlib
 import json
@@ -54,17 +55,19 @@ import shutil
 import sqlite3
 import time
 import zipfile
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any, BinaryIO, Final
 
 from slipcase import __version__
+from slipcase.catalog_lock import lock_unsupported
 from slipcase.config import Settings
 from slipcase.db.engine import make_private_dirs
 from slipcase.db.snapshot import snapshot_database
 from slipcase.domain.clock import format_timestamp, new_id, utc_now
+from slipcase.fs import PRIVATE_CREATE, fsync_dir, publish_file, sibling_temp
 from slipcase.images.store import KEY_PATTERN, ImageStore, UnsafeStorageKey
 from slipcase.services.portability import export
 from slipcase.services.portability.gate import MaintenanceGate
@@ -330,7 +333,7 @@ def mark_kept(destination: Path, name: str, kind: str, *, instance: str | None) 
     if target.is_file() and not target.is_symlink() and os.path.samefile(path, target):
         # A mark cut off between the link and the unlink: the same file under both names.
         path.unlink()
-        _fsync_dir(destination)
+        fsync_dir(destination)
         return KeptInfo(target.name, target, kind, _stamp_to_iso(match[1]), target.stat().st_size)
     if target.exists() or target.is_symlink():
         raise ArchiveError(f"{target} already exists")
@@ -342,7 +345,7 @@ def mark_kept(destination: Path, name: str, kind: str, *, instance: str | None) 
         os.rename(path, target)  # a filesystem without hard links
     else:
         path.unlink()
-    _fsync_dir(destination)
+    fsync_dir(destination)
     return KeptInfo(target.name, target, kind, _stamp_to_iso(match[1]), target.stat().st_size)
 
 
@@ -368,7 +371,11 @@ ArchiveSource = Path | BinaryIO
 
 
 def _label(source: ArchiveSource) -> str:
-    return source.name if isinstance(source, Path) else Path(str(source.name)).name
+    return (
+        source.name
+        if isinstance(source, Path)
+        else Path(str(getattr(source, "name", "archive"))).name
+    )
 
 
 def file_sha256(source: ArchiveSource) -> str:
@@ -386,6 +393,29 @@ def file_sha256(source: ArchiveSource) -> str:
     return digest.hexdigest()
 
 
+def member_chunks(archive: zipfile.ZipFile, name: str, size: int) -> Iterator[bytes]:
+    """Read at most one byte beyond the agreed size, even if the ZIP header understates it."""
+    info = copy.copy(archive.getinfo(name))
+    if info.orig_filename != name:
+        raise ArchiveError(f"invalid member name {info.orig_filename!r}")
+    if size < 0 or info.file_size != size:
+        raise ArchiveError(f"size mismatch for {name}")
+    if info.compress_type not in (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED):
+        raise ArchiveError(f"unsupported compression for {name}")
+    # ZipExtFile truncates at file_size, hiding surplus decompressed bytes. Give it one
+    # sentinel byte of headroom. Its ordinary CRC and local header checks still apply.
+    info.file_size += 1
+    remaining = size
+    with archive.open(info) as src:
+        while chunk := src.read(min(_CHUNK, remaining + 1)):
+            if len(chunk) > remaining:
+                raise ArchiveError(f"{name} exceeds its declared size")
+            remaining -= len(chunk)
+            yield chunk
+    if remaining:
+        raise ArchiveError(f"truncated member {name}")
+
+
 def read_manifest(path: ArchiveSource) -> dict[str, Any]:
     """``manifest.json`` of the archive at ``path`` (checked for format, not for checksums)."""
     label = _label(path)
@@ -394,7 +424,7 @@ def read_manifest(path: ArchiveSource) -> dict[str, Any]:
             info = archive.getinfo(MANIFEST)
             if info.file_size > 64 * 1024 * 1024:
                 raise ArchiveError("manifest.json is implausibly large")
-            manifest = json.loads(archive.read(info))
+            manifest = json.loads(b"".join(member_chunks(archive, MANIFEST, info.file_size)))
     except ArchiveError:
         raise
     except Exception as exc:  # zipfile/zlib raise many types for unreadable data
@@ -461,20 +491,15 @@ def instance_id(data_dir: Path) -> str:
     path = data_dir / INSTANCE_ID_FILE
     make_private_dirs(data_dir)
     fresh = new_id()
-    tmp = data_dir / f".{INSTANCE_ID_FILE}.{secrets.token_hex(4)}"
-    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
-    try:
-        with os.fdopen(fd, "w", encoding="ascii") as handle:
-            handle.write(fresh + "\n")
-            handle.flush()
-            os.fsync(handle.fileno())
+    with sibling_temp(path) as (tmp, handle):
+        handle.write((fresh + "\n").encode("ascii"))
+        handle.flush()
+        os.fsync(handle.fileno())
         try:
-            os.link(tmp, path)  # atomic, and never replaces an id another process just made
+            os.link(tmp, path)  # Another process may have published its id first.
         except FileExistsError:
             return instance_id(data_dir)
-    finally:
-        tmp.unlink(missing_ok=True)
-    _fsync_dir(data_dir)
+    fsync_dir(data_dir)
     return fresh
 
 
@@ -565,14 +590,11 @@ def prune_archives(
 # --------------------------------------------------------------------------- verify
 
 
-def _hash_member(archive: zipfile.ZipFile, name: str) -> tuple[str, int]:
+def _hash_member(archive: zipfile.ZipFile, name: str, size: int) -> str:
     digest = hashlib.sha256()
-    size = 0
-    with archive.open(name) as handle:  # zipfile also checks each member's CRC-32
-        for chunk in iter(lambda: handle.read(_CHUNK), b""):
-            digest.update(chunk)
-            size += len(chunk)
-    return digest.hexdigest(), size
+    for chunk in member_chunks(archive, name, size):
+        digest.update(chunk)
+    return digest.hexdigest()
 
 
 def verify_archive(path: ArchiveSource) -> dict[str, Any]:
@@ -616,8 +638,7 @@ def verify_archive(path: ArchiveSource) -> dict[str, Any]:
                     f"missing {missing}, unexpected {extra}"
                 )
             for name, (sha, size) in expected.items():
-                got_sha, got_size = _hash_member(archive, name)
-                if got_sha != sha or got_size != size:
+                if _hash_member(archive, name, size) != sha:
                     raise ArchiveError(f"checksum mismatch for {name}")
     except ArchiveError:
         raise
@@ -809,19 +830,6 @@ def _add_file(
     return digest.hexdigest(), size
 
 
-def _fsync_dir(path: Path) -> None:
-    try:
-        fd = os.open(path, os.O_RDONLY)
-    except OSError:  # pragma: no cover
-        return
-    try:
-        os.fsync(fd)
-    except OSError:  # pragma: no cover
-        pass
-    finally:
-        os.close(fd)
-
-
 def _hold_work_dir(work: Path) -> int:
     """Lock ``work/.lock`` exclusive for the backup's lifetime (released when the fd closes,
     which the kernel also does when the process dies): how :func:`sweep_work_dirs` tells a
@@ -835,6 +843,10 @@ def _hold_work_dir(work: Path) -> int:
     )
     try:
         fcntl.flock(fd, fcntl.LOCK_EX)
+    except OSError as exc:
+        if not lock_unsupported(exc, work.parent.parent):
+            os.close(fd)
+            raise
     except BaseException:
         os.close(fd)
         raise
@@ -858,6 +870,10 @@ def _work_dir_in_use(path: Path, moment: float) -> bool:
         fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
     except BlockingIOError:
         return True  # a live backup holds it
+    except OSError as exc:
+        if not lock_unsupported(exc, path.parent.parent):
+            raise
+        return True  # ownership cannot be determined safely
     finally:
         os.close(fd)
     # Free: its backup ended without removing it. The grace period covers the moment between a
@@ -991,7 +1007,7 @@ def create_backup(
         files: list[dict[str, Any]] = []
         # Created 0600 (never with the umask's mode, not even for a moment) and never over an
         # existing file; the zip is written through this one descriptor.
-        fd = os.open(partial, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+        fd = os.open(partial, PRIVATE_CREATE, 0o600)
         created_partial = True
         with (
             os.fdopen(fd, "wb") as zip_out,
@@ -1062,9 +1078,8 @@ def create_backup(
         # 6: verify as a restore would, then publish atomically.
         verify_archive(partial)
         archive_sha, archive_size = _file_sha256(partial)
-        os.replace(partial, final)
+        publish_file(partial, final)
         created_partial = False
-        _fsync_dir(destination)
     except BaseException:
         if created_partial:
             with contextlib.suppress(FileNotFoundError):

@@ -18,13 +18,13 @@ from __future__ import annotations
 import contextlib
 import hashlib
 import os
-import secrets
 import sqlite3
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
 from slipcase.db.engine import make_private_dirs
+from slipcase.fs import publish_file, sibling_temp
 
 __all__ = [
     "COUNTED_TABLES",
@@ -106,16 +106,9 @@ def _sha256(path: Path) -> str:
     return digest.hexdigest()
 
 
-def _fsync(path: Path) -> None:
-    fd = os.open(path, os.O_RDONLY)
-    try:
-        os.fsync(fd)
-    finally:
-        os.close(fd)
-
-
 def _connect(path: Path) -> sqlite3.Connection:
     conn = sqlite3.connect(path, timeout=5.0, isolation_level=None)
+    conn.execute("PRAGMA trusted_schema = OFF")
     conn.execute("PRAGMA busy_timeout=5000")
     return conn
 
@@ -124,9 +117,10 @@ def verify_database_file(path: Path) -> tuple[str | None, dict[str, int]]:
     """Open ``path`` read-only, run the integrity checks, return (schema revision, counts)."""
     if not path.is_file():
         raise SnapshotError(f"{path} does not exist")
-    conn = sqlite3.connect(f"file:{path}?mode=ro", uri=True, isolation_level=None)
+    conn = sqlite3.connect(f"{path.resolve().as_uri()}?mode=ro", uri=True, isolation_level=None)
     try:
         try:
+            conn.execute("PRAGMA trusted_schema = OFF")
             tables = _tables(conn)
         except sqlite3.DatabaseError as exc:
             raise SnapshotError(f"{path} is not a SQLite database: {exc}") from exc
@@ -154,9 +148,7 @@ def snapshot_database(
     if out.exists() and not overwrite:
         raise SnapshotError(f"{out} already exists")
     make_private_dirs(out.parent)
-    tmp = out.with_name(f".{out.name}.partial-{secrets.token_hex(4)}")
-    src = _connect(source)
-    try:
+    with sibling_temp(out) as (tmp, handle), contextlib.closing(_connect(source)) as src:
         dest = _connect(tmp)
         try:
             src.backup(dest)  # one step: a consistent read snapshot of the WAL database
@@ -173,15 +165,8 @@ def snapshot_database(
             counts = _counts(dest, tables)
         finally:
             dest.close()
-        _fsync(tmp)
-        os.chmod(tmp, 0o600)
-        os.replace(tmp, out)
-    except BaseException:
-        with contextlib.suppress(FileNotFoundError):
-            tmp.unlink()
-        raise
-    finally:
-        src.close()
+        os.fsync(handle.fileno())
+        publish_file(tmp, out)
     return SnapshotResult(out, out.stat().st_size, _sha256(out), revision, counts)
 
 
@@ -199,10 +184,12 @@ def restore_snapshot(snapshot: Path, target: Path, *, force: bool = False) -> Re
             "(pass --force to replace it)"
         )
     make_private_dirs(target.parent)
-    tmp = target.with_name(f".{target.name}.restore-{secrets.token_hex(4)}")
-    try:
-        src = sqlite3.connect(f"file:{snapshot}?mode=ro", uri=True, isolation_level=None)
+    with sibling_temp(target) as (tmp, handle):
+        src = sqlite3.connect(
+            f"{snapshot.resolve().as_uri()}?mode=ro", uri=True, isolation_level=None
+        )
         try:
+            src.execute("PRAGMA trusted_schema = OFF")
             dest = _connect(tmp)
             try:
                 src.backup(dest)
@@ -214,13 +201,9 @@ def restore_snapshot(snapshot: Path, target: Path, *, force: bool = False) -> Re
                 dest.close()
         finally:
             src.close()
-        _fsync(tmp)
-        os.chmod(tmp, 0o600)
+        os.fsync(handle.fileno())
         for path in existing:
-            path.unlink()
-        os.replace(tmp, target)
-    except BaseException:
-        with contextlib.suppress(FileNotFoundError):
-            tmp.unlink()
-        raise
+            if path != target:
+                path.unlink()
+        publish_file(tmp, target)
     return RestoreResult(target, revision, counts)

@@ -55,6 +55,8 @@ from slipcase.api.spa import install_spa
 from slipcase.api.v1 import ROUTERS
 from slipcase.api.v1.ai import ANALYSES_PATH
 from slipcase.api.v1.images import UPLOAD_BODY_LIMIT, UPLOAD_PATH
+from slipcase.catalog_layout import ensure_catalog_layout, sweep_staging
+from slipcase.catalog_lock import CatalogLock
 from slipcase.config import Settings, load_settings
 from slipcase.db.engine import create_db_engine
 from slipcase.db.migrations import upgrade_to_head
@@ -84,8 +86,7 @@ from slipcase.services.metadata import MetadataFetchHandler
 from slipcase.services.pipeline import Pipeline
 from slipcase.services.portability.archive import sweep_work_dirs
 from slipcase.services.portability.backups import BackupCreateHandler
-from slipcase.services.portability.gate import InstanceBusy, InstanceLock, MaintenanceGate
-from slipcase.services.portability.restore import find_restore_leftovers, format_recovery
+from slipcase.services.portability.gate import MaintenanceGate
 from slipcase.services.proposals import ProposalFiler
 from slipcase.storage import (
     DataDirError,
@@ -131,39 +132,24 @@ def check_data_dir(settings: Settings) -> None:
         )
 
 
-def _warn_restore_leftovers(settings: Settings) -> None:
-    """A restore that crashed (or could not roll back) leaves directories in ``$DATA_DIR``; the
-    one holding the replaced catalog is never deleted automatically (M8 R2-06)."""
-    for leftover in find_restore_leftovers(settings.data_dir):
-        log.warning(
-            "%s was left by an interrupted restore.\n%s",
-            leftover.path,
-            format_recovery(leftover, settings.data_dir),
-            extra={
-                "event": "startup.restore_leftover",
-                "detail": {"path": str(leftover.path), "kind": leftover.kind},
-            },
-        )
-
-
 def startup(app: FastAPI) -> None:
     """Synchronous start-up work (run in a worker thread by the lifespan)."""
     settings: Settings = app.state.settings
     db: Database = app.state.db
     readiness: Readiness = app.state.readiness
+    if app.state.catalog_lock is not None:
+        try:
+            ensure_catalog_layout(settings.data_dir)
+            app.state.catalog_lock.acquire()
+        except OSError as exc:
+            raise DataDirError(settings.data_dir, settings.data_dir, str(exc)) from exc
     if not app.state.data_dir_checked:
-        check_data_dir(settings)  # raises: the lifespan fails and the server exits
-    try:
-        # M8-03: held for the process lifetime; `slipcase-admin restore` refuses while it is.
-        app.state.instance_lock.acquire_shared()
-    except InstanceBusy as exc:
-        log_always(log, logging.CRITICAL, str(exc), extra={"event": "startup.restore_running"})
-        raise
+        check_data_dir(settings)
+    sweep_staging(settings.data_dir)
     try:
         sweep_work_dirs(settings.data_dir)  # a crashed backup's work files (M8 R1A-04)
     except OSError:
         log.exception("could not sweep stale backup work directories")
-    _warn_restore_leftovers(settings)
     if settings.auto_migrate:
         try:
             upgrade_to_head(
@@ -196,17 +182,18 @@ async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
     anyio.to_thread.current_default_thread_limiter().total_tokens = (
         app.state.settings.request_threads
     )
-    await anyio.to_thread.run_sync(startup, app)
     worker: JobWorker = app.state.job_worker
     try:
+        await anyio.to_thread.run_sync(startup, app)
         async with app.state.mcp.serve():  # the SDK session manager behind /mcp (ADR-0009)
             yield
     finally:
         await anyio.to_thread.run_sync(worker.stop)
-        app.state.instance_lock.release()
         app.state.providers.http.close()
         app.state.ai.close()
         app.state.db.dispose()
+        if app.state.catalog_lock is not None:
+            app.state.catalog_lock.release()
 
 
 def _rewrite_validation_refs(node: Any) -> Any:
@@ -269,7 +256,9 @@ def create_app(settings: Settings | None = None, *, web_dir: Path | None = None)
         docs_url=None,  # Swagger/ReDoc pull assets from a CDN, which the CSP forbids
         redoc_url=None,
     )
-    engine = create_db_engine(settings.database_path, create_dirs=False)
+    engine = create_db_engine(
+        settings.data_dir / "current" / "db" / "catalog.sqlite3", create_dirs=False
+    )
     db = Database(engine)
     readiness = Readiness(engine, settings.data_dir)
     app.state.settings = settings
@@ -279,9 +268,9 @@ def create_app(settings: Settings | None = None, *, web_dir: Path | None = None)
     # ADR-0006 §4, api-contract §13.2: agents' catalog writes are judged by the M6 policy; a
     # review-required write is 403 REVIEW_REQUIRED or, with ?review_fallback=proposal, a filed
     # proposal (202). Humans and system actors are never reviewed.
-    # M8-02: the backup maintenance gate (ADR-0007 step 1) and the instance lock (M8-03).
+    # Embedded ASGI lifespans share ownership; the server entry point already owns it exclusively.
     app.state.maintenance_gate = MaintenanceGate(settings.data_dir)
-    app.state.instance_lock = InstanceLock(settings.data_dir)
+    app.state.catalog_lock = CatalogLock(settings.data_dir, shared=True)
     app.state.pipeline = Pipeline(
         db,
         readiness=readiness,

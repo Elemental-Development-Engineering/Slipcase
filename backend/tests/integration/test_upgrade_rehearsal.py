@@ -268,7 +268,7 @@ def test_a_migration_failure_during_restore_rolls_back_to_the_previous_catalog(
     )
     current = make_settings(tmp_path / "current")
     restore_archive(pre.path, current.data_dir)  # a catalog already at the real head
-    marker = current.data_dir / "images" / "originals" / "previous-only.bin"
+    marker = current.images_dir / "originals" / "previous-only.bin"
     marker.parent.mkdir(parents=True, exist_ok=True)
     marker.write_bytes(b"only in the previous catalog")
     before = _fingerprint(current.database_path, restored=True)

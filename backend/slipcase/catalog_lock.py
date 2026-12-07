@@ -18,12 +18,6 @@ its contents (pid, host name, start time, for a person looking at it) are never 
   as the ``OSError`` it is, and by :func:`hold_catalog` as :class:`CatalogLockError` (one plain
   line, never a traceback, in ``slipcase-admin``).
 
-Taken only by those entry points, never by :func:`slipcase.main.create_app` or its lifespan
-(the in-process test apps), the health check, or the admin commands meant to run next to a live
-server (``backup``, ``export``, ``snapshot``, ``hosts``, ``tokens``, ``doctor`` …). The M8-03
-instance lock (:class:`slipcase.services.portability.gate.InstanceLock`) still covers the
-in-process app against a restore.
-
 The file lives in ``$DATA_DIR/locks/`` with the other advisory locks: backups, exports and
 restores never read or replace that directory, and the "is this a fresh catalog" checks look at
 ``db/`` and ``images/`` only.
@@ -43,6 +37,7 @@ import time
 from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import UTC, datetime
+from functools import lru_cache
 from pathlib import Path
 from types import FrameType, TracebackType
 from typing import Final
@@ -70,6 +65,22 @@ CONTENDED_PAUSE_SECONDS: Final = 5.0
 
 _CONTENDED: Final = frozenset({errno.EWOULDBLOCK, errno.EAGAIN})
 _UNSUPPORTED: Final = frozenset({errno.ENOLCK, errno.ENOTSUP, errno.EOPNOTSUPP, errno.ENOSYS})
+
+
+@lru_cache(maxsize=128)
+def _warn_unsupported(data_dir: Path) -> None:
+    log.warning(
+        "the filesystem of %s cannot lock files; carrying on without advisory locking",
+        data_dir,
+        extra={"event": "catalog_lock.unsupported", "path": str(data_dir)},
+    )
+
+
+def lock_unsupported(exc: OSError, data_dir: Path) -> bool:
+    if exc.errno not in _UNSUPPORTED:
+        return False
+    _warn_unsupported(data_dir)
+    return True
 
 
 def catalog_lock_path(data_dir: Path) -> Path:
@@ -109,7 +120,8 @@ class CatalogLock:
     """An exclusive ``flock`` on :func:`catalog_lock_path`, held from :meth:`acquire` until
     :meth:`release` (or the end of the process). Also a context manager."""
 
-    def __init__(self, data_dir: Path) -> None:
+    def __init__(self, data_dir: Path, *, shared: bool = False) -> None:
+        self.shared = shared
         self.data_dir = data_dir
         self.path = catalog_lock_path(data_dir)
         self._fd: int | None = None
@@ -123,27 +135,18 @@ class CatalogLock:
         make_private_dirs(self.path.parent)
         fd = os.open(self.path, os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW | os.O_CLOEXEC, 0o600)
         try:
-            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            mode = fcntl.LOCK_SH if self.shared else fcntl.LOCK_EX
+            fcntl.flock(fd, mode | fcntl.LOCK_NB)
         except OSError as exc:
             os.close(fd)
             if exc.errno in _CONTENDED:
                 raise CatalogInUse(self.data_dir) from None
-            if exc.errno in _UNSUPPORTED:
-                log.warning(
-                    "the filesystem of %s cannot lock files (%s), so Slipcase cannot make sure "
-                    "no other server or restore uses this catalog at the same time; carrying on",
-                    self.data_dir,
-                    errno.errorcode.get(exc.errno or 0, exc.errno),
-                    extra={
-                        "event": "catalog_lock.unsupported",
-                        "path": str(self.path),
-                        "detail": {"errno": errno.errorcode.get(exc.errno or 0)},
-                    },
-                )
+            if lock_unsupported(exc, self.data_dir):
                 return False
             raise
         self._fd = fd
-        _note_holder(fd)
+        if not self.shared:
+            _note_holder(fd)
         return True
 
     def release(self) -> None:

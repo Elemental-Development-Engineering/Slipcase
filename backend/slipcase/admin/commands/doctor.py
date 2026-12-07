@@ -23,20 +23,15 @@ from typing import Any, Literal
 from sqlalchemy.exc import SQLAlchemyError
 
 from slipcase.admin.cli import CliContext, cannot_use
+from slipcase.catalog_layout import sweep_staging
+from slipcase.catalog_lock import CatalogInUse, CatalogLock
 from slipcase.config import Settings, effective_base_url
 from slipcase.db.migrations import head_revision
 from slipcase.services import search_index
 from slipcase.services.accounts import users_exist
 from slipcase.services.app_settings import stored_allowed_hosts, stored_base_url
 from slipcase.services.portability.archive import instance_id_problem
-from slipcase.services.portability.journal import read_journal, unfinished_message
-from slipcase.services.portability.restore import (
-    STAGING_GRACE,
-    find_restore_leftovers,
-    format_recovery,
-    kept_asides,
-    leftover_state,
-)
+from slipcase.services.portability.journal import RestoreRecordState, read_record
 from slipcase.storage import chown_hint, filesystem_type, filesystem_warning
 
 __all__ = ["Check", "filesystem_type", "register", "run", "run_checks"]
@@ -54,8 +49,7 @@ class Check:
 def register(subparsers: Any) -> None:
     parser = subparsers.add_parser("doctor", help="check the installation and print warnings")
     parser.add_argument("--json", action="store_true", help="print the checks as JSON")
-    # Runs while a restore is unfinished: it reads the journal first (run_checks).
-    parser.set_defaults(handler=run, unfinished_restore_ok=True)
+    parser.set_defaults(handler=run)
 
 
 def check_data_dir(settings: Settings) -> list[Check]:
@@ -310,61 +304,24 @@ def check_instance_id(settings: Settings) -> list[Check]:
     ]
 
 
-def check_restore_leftovers(settings: Settings) -> list[Check]:
-    """What a restore that crashed or could not roll back left in ``$DATA_DIR`` (M8 R2-06).
-
-    ``.restore-previous-*`` holding the replaced catalog (all or part of it): FAIL (a decision is
-    owed, and it is never deleted automatically). An *empty* one, stale ``.restore-*`` staging
-    directories and ``.restore-done-*`` (what a restore replaced, left by a kill before it was
-    deleted) only waste space: WARN. The steps are printed one per line."""
-    checks: list[Check] = []
-    for leftover in find_restore_leftovers(settings.data_dir, staging_grace=STAGING_GRACE):
-        steps = format_recovery(leftover, settings.data_dir)
-        if leftover.kind == "previous" and leftover_state(leftover) != "empty":
-            checks.append(Check("restore_leftover", "fail", f"{leftover.path} exists.\n{steps}"))
-        elif leftover.kind == "previous":
-            checks.append(
-                Check(
-                    "restore_leftover",
-                    "warn",
-                    f"{leftover.path} is empty (nothing is left to recover).\n{steps}",
-                )
-            )
-        elif leftover.kind == "done":
-            checks.append(
-                Check(
-                    "restore_leftover",
-                    "warn",
-                    f"{leftover.path} holds what a restore replaced, left by a restore stopped "
-                    f"before it deleted it.\n{steps}",
-                )
-            )
-        else:
-            checks.append(
-                Check(
-                    "restore_leftover",
-                    "warn",
-                    f"{leftover.path} is a stale restore staging directory "
-                    f"({int(leftover.age.total_seconds() // 3600)} h old).\n{steps}",
-                )
-            )
+def check_restore(settings: Settings) -> list[Check]:
+    checks = []
+    if read_record(settings.data_dir).state == RestoreRecordState.UNREADABLE:
+        checks.append(
+            Check("restore_record", "warn", "Cannot read the last completed restore record")
+        )
+    if (settings.data_dir / "catalogs").is_dir():
+        try:
+            with CatalogLock(settings.data_dir):
+                for path in sweep_staging(settings.data_dir):
+                    checks.append(
+                        Check(
+                            "restore_staging", "ok", f"Removed abandoned staging directory {path}"
+                        )
+                    )
+        except CatalogInUse:
+            pass
     return checks
-
-
-def check_restore_kept(settings: Settings) -> list[Check]:
-    """``.restore-kept-*``: a catalog a restore that took over from an unfinished one left
-    rather than delete (api-contract §15.4). WARN, one line each, with the command that deletes
-    it; never FAIL, and never "put it back" (it may be another version's catalog)."""
-    return [Check("restore_kept", "warn", kept.line()) for kept in kept_asides(settings.data_dir)]
-
-
-def check_restore_journal(settings: Settings) -> list[Check]:
-    """A restore that did not finish (the journal says ``started``, or cannot be read): FAIL,
-    with the journal's way out. While it says so the catalog is not checked at all."""
-    state = read_journal(settings.data_dir)
-    if state.state != "started":
-        return []
-    return [Check("restore_journal", "fail", unfinished_message(settings.data_dir, state))]
 
 
 def _guarded(name: str, settings: Settings, check: Callable[[], list[Check]]) -> list[Check]:
@@ -385,30 +342,15 @@ def _guarded(name: str, settings: Settings, check: Callable[[], list[Check]]) ->
 def run_checks(ctx: CliContext) -> list[Check]:
     settings = ctx.settings
     checks = _guarded("data_dir", settings, lambda: check_data_dir(settings))
-    journal_state = read_journal(settings.data_dir)
-    unfinished = check_restore_journal(settings)
     if any(c.name == "data_dir" and c.status == "fail" for c in checks):
         checks.extend(_guarded("base_url", settings, lambda: check_base_url(settings, None)))
-    elif unfinished:
-        # The catalog may be half restored (or the journal cannot be read): opening it could
-        # make an empty one, and any advice about it (`migrate`, `reindex`) would be wrong. The
-        # journal's message is the only advice.
-        checks.extend(unfinished)
-        why = (
-            "the restore journal cannot be read"
-            if journal_state.unreadable is not None
-            else "a restore did not finish"
-        )
-        checks.append(Check("database", "fail", f"not checked: {why} (restore_journal, above)"))
-        checks.extend(_guarded("secrets", settings, lambda: check_secrets(settings)))
     else:
         checks.extend(_guarded("database", settings, lambda: check_database(ctx)))
         checks.extend(_guarded("secrets", settings, lambda: check_secrets(settings)))
     checks.extend(_guarded("tls", settings, lambda: check_tls(settings)))
     checks.extend(_guarded("backups", settings, lambda: check_backups(settings)))
     checks.extend(_guarded("instance_id", settings, lambda: check_instance_id(settings)))
-    checks.extend(_guarded("restore_leftover", settings, lambda: check_restore_leftovers(settings)))
-    checks.extend(_guarded("restore_kept", settings, lambda: check_restore_kept(settings)))
+    checks.extend(_guarded("restore", settings, lambda: check_restore(settings)))
     return checks
 
 

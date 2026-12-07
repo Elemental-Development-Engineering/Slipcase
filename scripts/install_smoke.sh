@@ -114,7 +114,7 @@ wait_ready
     || fail "setup_required did not stay false after restart (data not persisted?)"
 # Checked from inside the container: on Linux the data dir is 0700 and owned by the container UID,
 # so the host user running this script cannot stat files in it.
-docker exec "$NAME" test -f /data/db/catalog.sqlite3 \
+docker exec "$NAME" test -f /data/current/db/catalog.sqlite3 \
     || fail "catalog database missing in the mounted volume"
 
 # Spec scenario 16: the real image, under this non-default UID with a read-only root, writes a
@@ -131,7 +131,7 @@ OWNER="$(docker exec "$NAME" stat -c '%u' "/backups/$ARCHIVE")"
 SIZE="$(docker exec "$NAME" stat -c '%s' "/backups/$ARCHIVE")"
 [ "$SIZE" -gt 0 ] || fail "backup archive $ARCHIVE is empty"
 log "restore --verify-only on $ARCHIVE (changes nothing)"
-docker exec "$NAME" slipcase-admin restore "/backups/$ARCHIVE" --verify-only >"$WORK/verify.txt" 2>&1 \
+docker exec "$NAME" slipcase-admin restore "/backups/$ARCHIVE" --verify-only --data-dir /data/tmp/verify >"$WORK/verify.txt" 2>&1 \
     || { cat "$WORK/verify.txt" >&2; fail "the backup archive does not verify"; }
 
 PASSED=1

@@ -6,14 +6,8 @@ blocks a release; each is small unless it says otherwise. Checks that need a rea
 
 ## Restore
 
-- A kill in the middle of a takeover can leave the database and its WAL in different kept folders;
-  each folder alone does not open as the catalog it was.
-- An older image continuing a takeover a newer one began does not know kept folders, so it does
-  not keep or list them.
-- A completed restore that could not clear its own set-aside folder (its warnings say so) leaves it
-  to the next restore, which keeps it instead of clearing it.
-- A takeover still clears `.restore-done-*`, which can hold the replaced catalog when the earlier
-  kill came after the swap and before the journal said completed.
+- A host interruption after a staged generation receives its final name can leave an inactive
+  generation on disk. Compare its name with the target of `current` before reclaiming space.
 - Kept archives are not shown in Settings → Backups.
 
 ## Installer
@@ -47,8 +41,7 @@ blocks a release; each is small unless it says otherwise. Checks that need a rea
 ## Guards without a test of their own
 
 - The engine clause in `vol_ours`; old records taken as registry installs; `J_FILE` (the
-  journal asked with the new version's compose file); the CLI-side `op_mismatch` check; the hex
-  check on `origins` keys.
+  journal asked with the new version's compose file).
 
 ## Wording
 

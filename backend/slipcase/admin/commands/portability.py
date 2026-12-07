@@ -1,42 +1,19 @@
-"""``export``, ``backup`` and ``restore`` (M8-01…M8-03; plan §13.4, deployment.md §6).
-
-* ``export --format json|csv --out PATH`` — the complete export (api-contract §15.2), written
-  atomically with mode 0600. Safe while the app runs (one read snapshot).
-* ``backup [--dry-run]`` — one full archive into ``$BACKUP_DIR`` (or ``$DATA_DIR/backups``) now,
-  then retention pruning. Safe while the app runs: it takes the same maintenance gate as the
-  server's backup job, so the app's writes pause (``503`` + ``Retry-After``) for the snapshot.
-  The run is recorded as a ``BACKUP_CREATE`` job so Settings shows it. ``--keep KIND`` writes a
-  kept archive (``…-kept-KIND.zip``) that retention never prunes, and prunes nothing;
-  ``--mark-kept ARCHIVE --keep KIND`` keeps an existing archive of this instance instead (a
-  rename); ``--list-kept`` lists the kept archives. Neither of the last two needs the database.
-* ``restore ARCHIVE [--data-dir DIR] [--force] [--no-migrate] [--verify-only] [--op TOKEN]
-  [--json]`` — verify the archive, then restore it into a **stopped** or clean instance (refused
-  while an app process uses the data directory, and over an existing catalog without
-  ``--force``). Exit status 0 completed, 75 catalog in use, 76 refused with nothing changed, 77
-  started and did not finish (:func:`run_restore`). ``--verify-only`` also says when the
-  archive's schema is unknown to this version (written by a newer one). ``restore --status``
-  prints the restore journal (:mod:`slipcase.services.portability.journal`). ``backup`` refuses
-  (76) while that journal says a restore is unfinished; ``backup --keep KIND --op TOKEN`` makes at
-  most one kept archive per KIND and TOKEN.
-"""
+"""Operator commands for catalog backups, exports and offline restore."""
 
 from __future__ import annotations
 
 import argparse
 import os
-import re
 import secrets
 import sqlite3
-from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
-from slipcase import __version__
 from slipcase.admin.cli import CliContext, CliError
 from slipcase.admin.output import emit_json, one_line
-from slipcase.catalog_lock import EXIT_CATALOG_IN_USE, CatalogInUse
+from slipcase.catalog_lock import EXIT_CATALOG_IN_USE, CatalogInUse, CatalogLockError
 from slipcase.db.engine import create_db_engine, make_private_dirs
-from slipcase.db.migrations import head_revision, schema_status
+from slipcase.db.migrations import schema_status
 from slipcase.db.session import Database
 from slipcase.domain.clock import utc_now
 from slipcase.services.app_settings import stored_allowed_hosts
@@ -51,32 +28,12 @@ from slipcase.services.portability.archive import (
     mark_kept,
     plan_backup,
     read_instance_id,
-    read_manifest,
     verify_archive,
 )
 from slipcase.services.portability.backups import DISK_FULL_ERROR, record_cli_backup
 from slipcase.services.portability.gate import GateTimeout, MaintenanceGate
-from slipcase.services.portability.journal import (
-    EXIT_RESTORE_INCOMPLETE,
-    EXIT_RESTORE_REFUSED,
-    journal_path,
-    read_journal,
-    unfinished_message,
-    valid_op,
-)
-from slipcase.services.portability.restore import (
-    KeptAside,
-    RestoreCancelled,
-    RestoreError,
-    check_archive,
-    defer_signals,
-    kept_aside_view,
-    kept_asides,
-    op_mismatch_message,
-    restore_archive,
-    schema_known,
-    signal_guard,
-)
+from slipcase.services.portability.journal import EXIT_RESTORE_REFUSED, read_record, valid_op
+from slipcase.services.portability.restore import AlreadyCompleted, RestoreError, restore_archive
 from slipcase.storage import is_disk_full
 
 CLI_LABEL = "system:admin-cli"
@@ -130,9 +87,7 @@ def register(subparsers: Any) -> None:
         help="with --keep KIND: tie the kept archive to this operation; if one of KIND was "
         "already made for TOKEN, it is returned (existing: true) and none is written",
     )
-    # Runs while a restore is unfinished: it refuses by itself (code restore_unfinished), and
-    # --list-kept reads no catalog.
-    backup.set_defaults(handler=run_backup, unfinished_restore_ok=True)
+    backup.set_defaults(handler=run_backup)
 
     restore = subparsers.add_parser(
         "restore",
@@ -174,17 +129,16 @@ def register(subparsers: Any) -> None:
         metavar="TOKEN",
         default=None,
         help="the caller's token for this restore (letters, digits, . _ : -), recorded in the "
-        "restore journal: the same TOKEN and ARCHIVE again after it completed does nothing and "
-        "exits 0; after it was cut off, it continues it",
+        "restore record: the same TOKEN and ARCHIVE again after it completed does nothing and "
+        "exits 0",
     )
     restore.add_argument(
         "--status",
         action="store_true",
-        help="print the restore journal (none, started or completed); takes no lock and needs "
+        help="print the restore record (none, completed or unreadable); takes no lock and needs "
         "no database",
     )
-    # The way out of an unfinished restore; its signals are handled from the start (cli.main).
-    restore.set_defaults(handler=run_restore, unfinished_restore_ok=True, cancellable=True)
+    restore.set_defaults(handler=run_restore)
 
 
 def _counts_line(counts: dict[str, int]) -> str:
@@ -285,18 +239,6 @@ def run_mark_kept(args: argparse.Namespace, ctx: CliContext) -> int:
     return 0
 
 
-def _refuse_while_unfinished(ctx: CliContext) -> None:
-    """``backup`` (any form that writes) refuses while a restore is unfinished: the catalog may
-    be half replaced, and a backup of it would look like a good one."""
-    state = read_journal(ctx.settings.data_dir)
-    if state.state == "started":
-        raise CliError(
-            "no backup was made: " + unfinished_message(ctx.settings.data_dir, state),
-            code=EXIT_RESTORE_REFUSED,
-            refusal="restore_unfinished",
-        )
-
-
 def _existing_kept(ctx: CliContext, kind: str, op: str) -> dict[str, Any] | None:
     """The kept archive of KIND already made for ``op``, verified, as ``backup --json`` shows a
     new one (with ``existing: true``); ``None`` if there is none."""
@@ -352,7 +294,6 @@ def run_backup(args: argparse.Namespace, ctx: CliContext) -> int:
                 f"--op {args.op!r}: use 1-128 letters, digits and . _ : - (starting with a "
                 "letter or digit)"
             )
-    _refuse_while_unfinished(ctx)
     if args.mark_kept is not None:
         if args.keep is None:
             raise CliError("--mark-kept needs --keep KIND (like pre-update)")
@@ -446,352 +387,107 @@ def run_backup(args: argparse.Namespace, ctx: CliContext) -> int:
 # --------------------------------------------------------------------------- restore
 
 
-class _Refused(Exception):
-    """A restore that ends before anything is changed: its code, message and exit status."""
-
-    def __init__(self, code: str, reason: str, status: int = EXIT_RESTORE_REFUSED) -> None:
-        super().__init__(reason)
-        self.code = code
-        self.reason = reason
-        self.status = status
-
-
-def _archive_facts(archive: Path | None) -> dict[str, Any]:
-    """What the archive's manifest says about its schema and version (best effort: the facts a
-    refusal can still give; ``None`` when the manifest cannot be read)."""
-    facts: dict[str, Any] = {
-        "archive_id": None,
-        "archive_created_at": None,
-        "archive_app_version": None,
-        "archive_schema_revision": None,
-        "schema_known": None,
-    }
-    if archive is None:
-        return facts
-    try:
-        manifest = read_manifest(archive)
-    except (ArchiveError, OSError):
-        return facts
-    facts["archive_id"] = manifest.get("archive_id")
-    facts["archive_created_at"] = manifest.get("created_at")
-    facts["archive_app_version"] = manifest.get("app_version")
-    revision = manifest.get("schema_revision")
-    facts["archive_schema_revision"] = revision
-    facts["schema_known"] = schema_known(revision)
-    return facts
-
-
-def _result(args: argparse.Namespace, data_dir: Path, result: str, **fields: Any) -> dict[str, Any]:
-    """The one JSON object ``restore --json`` prints (see :func:`run_restore`)."""
-    view: dict[str, Any] = {
-        "result": result,
-        "touched": False,
-        "already_completed": False,
-        "archive": str(args.archive) if args.archive is not None else None,
-        "op": args.op,
-        "code": None,
-        "reason": None,
-        "warnings": [],
-        "data_dir": str(data_dir),
-        "journal": str(journal_path(data_dir)),
-        "app_version": __version__,
-        "head_revision": head_revision(),
-    }
-    view.update(fields)
-    return view
-
-
-def _same_archive(recorded: str | None, recorded_sha256: str | None, archive: Path) -> bool:
-    """Whether ``archive`` is the one the journal recorded: by content (its SHA-256) when the
-    journal has one and the file can be read (the same archive at another path is the same;
-    other content at the same path is not); otherwise by path."""
-    if recorded_sha256 is not None:
-        try:
-            return file_sha256(archive) == recorded_sha256
-        except OSError:
-            pass  # gone or unreadable: the path is all there is to compare
-    if recorded is None:
-        return False
-    if recorded == str(archive):
-        return True
-    try:
-        return Path(recorded).resolve() == archive.resolve()
-    except OSError:
-        return False
-
-
-def _restore_args(args: argparse.Namespace) -> str | None:
-    """Check the arguments about the archive; the normalised --expect-sha256. :class:`_Refused`
-    (``bad_argument``) otherwise."""
-    if args.archive is None:
-        raise _Refused("bad_argument", "restore needs ARCHIVE (or --status)")
-    expect: str | None = None
-    if args.expect_sha256 is not None:
-        expect = args.expect_sha256.strip().lower()
-        if re.fullmatch(r"[0-9a-f]{64}", expect) is None:
-            raise _Refused(
-                "bad_argument",
-                f"--expect-sha256 {args.expect_sha256!r}: expected 64 hexadecimal characters "
-                "(a SHA-256); nothing was changed",
-            )
-    if args.op is not None and not valid_op(args.op):
-        raise _Refused(
-            "bad_argument",
-            f"--op {args.op!r}: use 1-128 letters, digits and . _ : - (starting with a letter or "
-            "digit); nothing was changed",
-        )
-    return expect
-
-
-def _human_err(ctx: CliContext, args: argparse.Namespace) -> Any:
-    """Where human text goes: stdout, or stderr when --json keeps stdout for the JSON."""
-    return ctx.err if args.json else ctx.out
-
-
 def run_restore(args: argparse.Namespace, ctx: CliContext) -> int:
-    """``restore``: exit 0 completed (archive-declared problems are warnings), 75 catalog in
-    use, 76 refused with nothing changed, 77 started changing the catalog and did not finish;
-    any other status means "unknown: ask ``restore --status``". ``--json`` prints exactly one
-    object on stdout (human text goes to stderr)."""
     data_dir: Path = args.data_dir or ctx.settings.data_dir
-    if args.status:
-        return _restore_status(args, ctx, data_dir)
-    # SIGINT, SIGTERM and SIGHUP: a refusal (76, "cancelled") until the restore's journal says
-    # "started", then deferred to the end of the command (it completes: 0). Never 77.
-    with signal_guard():
-        try:
-            try:
-                expect = _restore_args(args)
-                if args.verify_only:
-                    return _verify_only(args, ctx, data_dir, expect)
-                return _restore(args, ctx, data_dir, expect)
-            except RestoreCancelled as exc:
-                raise _Refused("cancelled", str(exc)) from exc
-        except _Refused as refused:
-            defer_signals()  # the answer is written whole
-            return _refused(args, ctx, data_dir, refused)
-
-
-def _refused(args: argparse.Namespace, ctx: CliContext, data_dir: Path, refused: _Refused) -> int:
-    print(f"error: {one_line(refused.reason)}", file=ctx.err)
-    if args.json:
-        view = _result(
-            args,
-            data_dir,
-            "refused",
-            code=refused.code,
-            reason=refused.reason,
-            **_archive_facts(args.archive),
-        )
-        if args.verify_only:
-            view["verified"] = False
-        emit_json(ctx, view)
-    return refused.status
-
-
-def _restore(args: argparse.Namespace, ctx: CliContext, data_dir: Path, expect: str | None) -> int:
-    archive: Path = args.archive
-    if args.op is not None:
-        done = read_journal(data_dir)
-        # The same --op names one restore: with another archive it is refused, after it
-        # completed and while it is unfinished alike (continuing it with another archive would
-        # clear away what it set aside). The restore checks it again under the catalog lock.
-        same_op = done.unreadable is None and done.op == args.op
-        if (
-            same_op
-            and done.state in ("started", "completed")
-            and not _same_archive(done.archive, done.archive_sha256, archive)
-        ):
-            raise _Refused(
-                "op_mismatch",
-                op_mismatch_message(
-                    args.op, done.archive, archive, finished=done.state == "completed"
-                ),
-            )
-        if same_op and done.state == "completed":
-            defer_signals()  # nothing to do: the answer is written whole
-            kept = kept_asides(data_dir)
-            view = _result(
-                args,
-                data_dir,
-                "completed",
-                already_completed=True,
-                warnings=list(done.warnings),
-                started_at=done.started_at,
-                finished_at=done.finished_at,
-                **_archive_facts(archive),
-                **kept_aside_view(kept),
-            )
-            if args.json:
-                emit_json(ctx, view)
-            print(
-                one_line(
-                    f"already restored: --op {args.op} completed the restore of {archive} at "
-                    f"{done.finished_at}; nothing was done"
-                ),
-                file=_human_err(ctx, args),
-            )
-            _print_kept(kept, _human_err(ctx, args))
-            return 0
     try:
+        if args.status:
+            if any(
+                (
+                    args.archive,
+                    args.force,
+                    args.no_migrate,
+                    args.verify_only,
+                    args.expect_sha256,
+                    args.op,
+                )
+            ):
+                raise RestoreError(
+                    "--status takes no archive or restore options", code="bad_argument"
+                )
+            record = read_record(data_dir)
+            if args.json:
+                emit_json(ctx, {**record.metadata, "state": record.state})
+            else:
+                ctx.print(f"restore record: {record.state}")
+                for key, value in record.metadata.items():
+                    if key != "state":
+                        ctx.print(f"{key}: {value}")
+            return 0
+        if args.archive is None:
+            raise RestoreError("restore needs ARCHIVE (or --status)", code="bad_argument")
         report = restore_archive(
-            archive,
+            args.archive,
             data_dir,
             force=args.force,
             migrate=not args.no_migrate,
-            expect_sha256=expect,
+            verify_only=args.verify_only,
+            expect_sha256=args.expect_sha256,
             op=args.op,
         )
-    except CatalogInUse as exc:
-        raise _Refused("catalog_in_use", str(exc), EXIT_CATALOG_IN_USE) from exc
-    except RestoreError as exc:
-        if exc.code == "catalog_in_use":
-            raise _Refused(exc.code, str(exc), EXIT_CATALOG_IN_USE) from exc
-        if not exc.touched:
-            raise _Refused(exc.code, str(exc)) from exc
+    except AlreadyCompleted as done:
+        if args.json:
+            emit_json(
+                ctx,
+                {
+                    **done.record.metadata,
+                    "result": "completed",
+                    "already_completed": True,
+                    "touched": False,
+                },
+            )
+        else:
+            ctx.print(f"already restored {args.archive}")
+        return 0
+    except (RestoreError, CatalogInUse, CatalogLockError) as exc:
+        touched = isinstance(exc, RestoreError) and exc.touched
+        code = (
+            exc.code
+            if isinstance(exc, RestoreError)
+            else "catalog_in_use"
+            if isinstance(exc, CatalogInUse)
+            else "cannot_prepare"
+        )
         print(f"error: {one_line(exc)}", file=ctx.err)
         if args.json:
-            view = _result(
-                args,
-                data_dir,
-                "incomplete",
-                touched=True,
-                code=exc.code,
-                reason=str(exc),
-                **_archive_facts(archive),
+            emit_json(
+                ctx,
+                {
+                    "result": "incomplete" if touched else "refused",
+                    "touched": touched,
+                    "code": code,
+                    "reason": str(exc),
+                    "verified": False,
+                    "op": args.op,
+                },
             )
-            emit_json(ctx, view)
-        return EXIT_RESTORE_INCOMPLETE
-    done = read_journal(data_dir)
+        if isinstance(exc, CatalogInUse):
+            return EXIT_CATALOG_IN_USE
+        return 77 if touched else EXIT_RESTORE_REFUSED
     if args.json:
-        view = {
-            **report.view(),
-            **_result(
-                args,
-                data_dir,
-                "completed",
-                touched=True,
-                warnings=list(report.warnings),
-                started_at=done.started_at,
-                finished_at=done.finished_at,
-            ),
-        }
-        emit_json(ctx, view)
-    out = _human_err(ctx, args)
-    print(
-        one_line(f"restored {archive.name} into {data_dir} (integrity and foreign keys ok)"),
-        file=out,
-    )
-    print(
-        f"sha256: {report.archive_sha256}"
-        + (" (matches --expect-sha256)" if report.sha256_expected else ""),
-        file=out,
-    )
-    print(
-        f"schema: {report.archive_schema_revision}"
-        + (f" -> {report.schema_revision} (migrated)" if report.migrated else ""),
-        file=out,
-    )
-    print(_counts_line(report.counts) + " (match the manifest)", file=out)
-    print(
-        f"images: {report.image_files_checked} files checked, "
-        f"{len(report.image_problems)} problem(s) the archive itself records",
-        file=out,
-    )
-    for warning in report.warnings:
-        print(f"warning: {one_line(warning)}", file=out)
-    _print_kept(report.kept_aside, out)
-    if report.search_index_rebuilt is not None:
-        print(f"search index rebuilt for {report.search_index_rebuilt} work(s)", file=out)
-    for note in report.notes:
-        print(f"note: {one_line(note)}", file=out)
-    if report.interrupted is not None:  # deferred until the restore had completed
-        print(f"note: {report.interrupted} received during the restore; it completed", file=out)
-    print(one_line(_other_addresses_note(ctx, data_dir)), file=out)
-    return 0
-
-
-def _verify_only(
-    args: argparse.Namespace, ctx: CliContext, data_dir: Path, expect: str | None
-) -> int:
-    """``--verify-only``: 0 when the archive verifies (``schema_known`` says whether this version
-    could restore it), 76 when it does not or the arguments are bad."""
-    archive: Path = args.archive
-    try:
-        manifest, sha256 = check_archive(archive, data_dir, expect_sha256=expect)
-    except RestoreError as exc:
-        raise _Refused(exc.code, str(exc)) from exc
-    defer_signals()  # verified: the answer is written whole
-    summary = {
-        "archive": str(archive),
-        "verified": True,
-        "sha256": sha256,
-        "sha256_expected": expect is not None,
-        "archive_id": manifest.get("archive_id"),
-        "created_at": manifest.get("created_at"),
-        "app_version": manifest.get("app_version"),
-        "schema_revision": manifest.get("schema_revision"),
-        "head_revision": head_revision(),
-        "schema_known": schema_known(manifest.get("schema_revision")),
-        "counts": manifest.get("counts", {}),
-        "files": len(manifest.get("files", [])),
-        "problems": manifest.get("problems", []),
-    }
-    if args.json:
-        emit_json(ctx, summary)
+        emit_json(
+            ctx,
+            {
+                **report.view(),
+                "result": "verified" if args.verify_only else "completed",
+                "verified": True,
+                "touched": not args.verify_only,
+                "already_completed": False,
+                "schema_known": True,
+            },
+        )
     else:
-        ctx.print(f"archive ok: {archive} ({summary['files']} files, checksums match)")
+        ctx.print(f"{'verified' if args.verify_only else 'restored'} {args.archive}")
         ctx.print(
-            f"sha256: {sha256}"
-            + (
-                " (matches --expect-sha256)"
-                if expect
-                else " (compare it with the one recorded when the backup was made)"
-            )
+            f"sha256: {report.archive_sha256}"
+            + (" (matches --expect-sha256)" if report.sha256_expected else "")
         )
-        ctx.print(
-            f"made {summary['created_at']} by Slipcase {summary['app_version']}, "
-            f"schema {summary['schema_revision']}"
-        )
-        ctx.print(_counts_line(dict(summary["counts"])))
-        if not summary["schema_known"]:
-            ctx.print(
-                f"note: schema {summary['schema_revision']} is unknown to this version "
-                f"(head {summary['head_revision']}): it was written by a newer Slipcase, "
-                "which this version cannot open or restore"
-            )
-    return 0
-
-
-def _print_kept(kept: Sequence[KeptAside], out: Any) -> None:
-    """One line each: a catalog a takeover left rather than delete (``kept: …``)."""
-    for item in kept:
-        print(f"kept: {one_line(item.line())}", file=out)
-
-
-def _restore_status(args: argparse.Namespace, ctx: CliContext, data_dir: Path) -> int:
-    """``restore --status``: the restore journal, read without a lock or the database, and the
-    catalogs kept aside by a takeover (``.restore-kept-*``)."""
-    state = read_journal(data_dir)
-    kept = kept_asides(data_dir)
-    if args.json:
-        emit_json(ctx, {**state.view(), **kept_aside_view(kept)})
-        return 0
-    if state.state == "none":
-        ctx.print(f"restore journal: none (no restore recorded in {data_dir})")
-    elif state.unreadable is not None:
-        ctx.print(f"restore journal: cannot be read ({state.unreadable_kind}): {state.unreadable}")
-        ctx.print(unfinished_message(data_dir, state))
-    else:
-        ctx.print(
-            f"restore journal: {state.state} (archive {state.archive}, op {state.op or '-'}, "
-            f"started {state.started_at}, finished {state.finished_at or '-'})"
-        )
-        for warning in state.warnings:
-            ctx.print(f"warning: {warning}")
-        if state.state == "started":
-            ctx.print(unfinished_message(data_dir, state))
-    _print_kept(kept, ctx.out)
+        ctx.print(_counts_line(report.counts))
+        for warning in report.warnings:
+            ctx.print(f"warning: {one_line(warning)}")
+        if not args.verify_only:
+            for note in report.notes:
+                ctx.print(f"note: {one_line(note)}")
+            ctx.print(one_line(_other_addresses_note(ctx, data_dir)))
     return 0
 
 

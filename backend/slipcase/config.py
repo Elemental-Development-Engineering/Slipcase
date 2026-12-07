@@ -13,7 +13,6 @@ from __future__ import annotations
 import ipaddress
 import os
 import re
-from functools import cached_property
 from pathlib import Path
 from typing import Annotated, Any, Literal
 from urllib.parse import urlsplit
@@ -22,6 +21,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from pydantic import Field, SecretStr, ValidationError, field_validator, model_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
+from slipcase.catalog_layout import ensure_catalog_layout
 from slipcase.security.origins import (
     OriginError,
     normalize_base_url,
@@ -269,9 +269,13 @@ class Settings(BaseSettings):
     def tls_enabled(self) -> bool:
         return self.tls_cert_file is not None and self.tls_key_file is not None
 
-    @cached_property
+    @property
     def database_path(self) -> Path:
-        return self.data_dir / "db" / "catalog.sqlite3"
+        return ensure_catalog_layout(self.data_dir) / "db" / "catalog.sqlite3"
+
+    @property
+    def images_dir(self) -> Path:
+        return ensure_catalog_layout(self.data_dir) / "images"
 
     def backup_destination(self) -> Path:
         """``$BACKUP_DIR`` if mounted and writable, else ``$DATA_DIR/backups`` (ADR-0007 §3)."""

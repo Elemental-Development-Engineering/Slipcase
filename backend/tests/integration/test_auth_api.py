@@ -635,3 +635,14 @@ def test_login_reserves_before_authentication(
         assert login(client, "ben").status_code == 401
     assert login(client, "ben").status_code == 429
     assert calls == ["ben"] * 5
+
+
+def test_backup_hold_blocks_login_transaction(
+    client: TestClient, app: FastAPI, admin: SeededUser, db: Database
+) -> None:
+    with app.state.maintenance_gate.hold():
+        response = login(client, "ada")
+        assert response.status_code == 503
+        assert response.json()["error"]["code"] == "MAINTENANCE_IN_PROGRESS"
+        assert count(db, "user_sessions") == 0
+    assert login(client, "ada").status_code == 200

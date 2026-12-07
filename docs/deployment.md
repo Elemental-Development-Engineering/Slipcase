@@ -673,7 +673,7 @@ docker compose up -d  # re-reads .env
 - **Backups do not contain it.** Full backup archives (section 6) leave out `data/secrets/`, and a
   restore never touches it, so the same holds for a key in `.env`. After a restore onto a new
   host, paste the key again (or copy `.env`). Keep it in your password manager too. A database
-  file copied by hand (`db/catalog.sqlite3`) does not contain it either.
+  file copied by hand (`current/db/catalog.sqlite3`) does not contain it either.
 - TMDB's terms require crediting TMDB; Slipcase shows the credit under "About data sources".
 - `PROVIDERS_OFFLINE=true` is a kill switch: no outbound provider request at all; answers come
   from the local cache. A provider outage never blocks manual entry (`docs/resilience.md`).
@@ -872,10 +872,9 @@ container in the foreground; (5) the old version starts. What the restore did is
 its exit status says it (0 done, with any problems the archive itself declares shown as warnings;
 75 the catalog is in use; 76 refused before it touched anything, so step 3 is put back, the
 version you had starts again as it was, and the helper says that nothing was changed and the
-safety copy was not needed; 77 started and not finished), and anything else is asked of
-the app's restore journal (`slipcase-admin restore --status`). Ctrl-C before the restore puts the
-newer version back in place with its catalog as it was, and leaves it stopped (`slipcase start`
-starts it); during it, the helper waits for the restore and then says what it did. It
+safety copy was not needed; 77 means the new generation is active but finalization failed).
+After an interruption, inspect the current generation and the last completed restore. The helper
+It
 prints where the safety copy is and how to return to it: `update --version <newer>`, then
 `slipcase restore <safety copy>`. Agent tokens need rotating afterwards (below), and the helper
 stays the newer one.
@@ -886,35 +885,9 @@ the same guarded restore: the archive is checked (one written by a newer Slipcas
 installed is refused here, before anything stops), you type `restore`, the app stops, the catalog
 as it is is kept first (`…-kept-pre-restore.zip`), then the restore, then the start.
 
-A restore that did not finish and that the helper did not start (one run by hand, cut off) leaves
-the catalog part-restored: the app then refuses to start (exit `77`), and every admin command
-that would open the catalog refuses (`76`, `restore_unfinished`); only `restore` (the way out),
-`doctor`, `qr` and `clients` run. With the app not up, the helper asks the app's journal before
-it changes anything, so `status`, `start`, `update`, `rollback` and every command that needs
-the app (`backup`, `hosts`, `agent …`, `setup-link`, `https on`) say so and print the way out
-instead of "start it": `slipcase restore NAME` with a whole backup (`status` lists those in
-`backups/`), or `--finish`/`--undo` of an operation of its own. No safety copy can be made of a
-part-restored catalog, so that restore makes none and says so; whatever was set aside before the
-interrupted restore is kept in the folder(s) the app lists after the restore (`status` and
-`doctor` list them too, each with the command that deletes it once you no longer need it).
-`start` stops the container rather than leave it restarting, and `doctor` shows the app's own
-check of the journal.
-
-Only a journal the app could read says "part-restored". When the app cannot read its journal
-(`/data/locks` owned by another user, a damaged file) or cannot be asked (Docker does not answer,
-the catalog's volume or `data/` is missing), the helper shows the app's own line ("cannot read the
-restore journal PATH: REASON.", with its advice: for a permission problem, the `chown` that gives
-the catalog back to the app's user) or what could not be asked, and no command that changes the
-install goes on, `restore` included, until it can be read; this holds with the app running too.
-Asking never creates anything: a missing catalog volume, network or image is reported, never made
-or downloaded. A missing network alone (after `docker compose down`) is said plainly: `start` makes
-it again. A missing image is said with the way back: an install from the registry downloads it on
-`start`; a side-loaded one never goes to the network: `slipcase update --bundle DIR` with the
-installed version's bundle (or that bundle's `install.sh`) loads its image, checksums verified,
-before anything else. A newer bundle is refused there, before anything changes: the backup it makes
-first needs the installed version's image, so load that bundle first, or add `--no-backup`
-(no backup is made, and rollback cannot undo that update).
-An app version older than the restore journal keeps none, so there is nothing to ask it.
+The active database and images belong to a single generation. If the host restarts during
+restore, the server opens the generation selected by `/data/current`. Check the selected
+generation and the last completed restore with the commands in section 6.
 
 When another Slipcase container uses the same catalog (section 8, "One server per catalog"), the
 app refuses with exit status `75`: a rollback's or restore's restore then restores nothing, and a
@@ -1150,324 +1123,34 @@ A backup on the same disk as `/data` does not survive that disk (Settings warns
 
 ### Restore
 
-Restore replaces the catalog with the archive's content. Run it with the app **stopped**: a
-restore refuses to run while a server uses the catalog, and a server refuses to start during a
-restore (both say "another Slipcase server or a restore is using the catalog" and exit `75`;
-section 8, "One server per catalog").
+Make a final backup if you need to keep changes made since the archive. Set `ARCHIVE` to the
+archive path inside the container and `SHA` to the digest you recorded off-host.
 
 ```sh
-# 1. Check the archive without touching anything; SHA is the hash you recorded at backup time
-SHA=<the 64-digit SHA-256 recorded when the backup was made>
-docker compose run --rm slipcase slipcase-admin restore /backups/slipcase-backup-<time>-<id>.zip --verify-only --expect-sha256 "$SHA"
-
-# 2. Optional: a last backup of the current state, in case you want it back
 docker compose exec slipcase slipcase-admin backup
-
-# 3. Stop, restore, start
 docker compose stop slipcase
-docker compose run --rm slipcase slipcase-admin restore /backups/slipcase-backup-<time>-<id>.zip --force --expect-sha256 "$SHA"
+docker compose run --rm slipcase slipcase-admin restore "$ARCHIVE" --verify-only --expect-sha256 "$SHA"
+docker compose run --rm slipcase slipcase-admin restore "$ARCHIVE" --force --expect-sha256 "$SHA"
 docker compose up -d
 ```
 
-`--expect-sha256` refuses, before anything changes, a file whose SHA-256 is not the one you
-recorded: a replaced or tampered archive. Without it the restore still verifies every member
-against the manifest, which catches damage but not a deliberate change.
+Both restore and verification take the target's catalog lock. To verify while the server runs,
+supply a separate scratch directory with `--data-dir`. Allow disk space for a private copy of the
+archive, the extracted files and migration work. Verification checks file sizes and hashes,
+SQLite integrity, foreign keys, row counts and image references. The report includes image
+problems already declared by the backup. Use `--no-migrate` to preserve the archived schema.
 
-`--force` is required when a catalog already exists. Restore verifies every checksum before it
-changes anything. It then extracts into a staging directory and, still there, checks the
-database, migrates an older archive to the current schema (`--no-migrate` keeps the archive's
-schema, for a rollback), rebuilds the search index and checks every photo. Only then does it swap
-the database and photos in, by renaming them (milliseconds), and delete the old ones. If a rename
-fails, the old ones are put back and nothing has changed; if even that fails, the error names the
-`/data/.restore-previous-<id>/` directory that holds them. Photos the archive itself records as
-missing or damaged (the backup found them so) are reported as warnings: the restore is complete.
+Restore publishes a verified database and its images together by replacing the relative symlink
+`/data/current`. Exit 75 means the target is in use. Exit 76 means the restore was refused
+before publication. Exit 77 reports a problem finalizing a published catalog. A failure removing
+the previous generation appears as a warning. After a process or host interruption, inspect
+`readlink /data/current` inside the container. Startup and offline `slipcase-admin doctor`
+remove abandoned staging directories. The server can open the selected generation immediately.
 
-**Exit status** (the installer and scripts rely on it):
-
-| Status | Meaning |
-|---|---|
-| `0` | The restore completed (warnings, if any, are the archive's own recorded problems). |
-| `75` | A server or another restore is using the catalog. Nothing changed (`code: catalog_in_use` in `--json`). |
-| `76` | Refused, nothing changed (`code` in `--json`): the archive cannot be read or fails verification, or `--expect-sha256` does not match (`archive_invalid`); its schema is newer than this version (`schema_unknown`); a catalog exists and `--force` was not given (`catalog_exists`); another restore did not finish and `--force` was not given (`restore_unfinished`); a bad argument (`bad_argument`), the same `--op` with another archive (`op_mismatch`); not enough space (`disk_full`); `/data` cannot be prepared or the journal cannot be written (`cannot_prepare`); a migration or check of the staged catalog failed (`migration_failed`, `check_failed`); a rename failed and everything was put back (`rolled_back`); Ctrl-C, `docker stop` or a closed terminal before the replacement began: it cleans up and stops (`cancelled`). |
-| `77` | The restore started replacing the catalog and did not finish (`code: incomplete`): it was killed (`kill -9`, `docker kill`, a crashed host) or the power failed; or a rename failed and putting everything back failed too; or the restored catalog is in place but the journal could not be marked completed (or the restore journal says `started` and could not be put back). Ctrl-C during the replacement is not one of these: it waits until the restore has completed, then exits `0`. The app will not start until a restore completes: run the same restore again, or restore another backup. |
-| other | Unknown: ask `slipcase-admin restore --status`. |
-
-`--json` prints one JSON object on stdout (human text goes to stderr): `result` (`completed`,
-`refused` or `incomplete`), `touched`, `archive`, `op`, `warnings` (plain strings), `code` and
-`reason` (for refused and incomplete), the archive's and this version's schema facts, and on
-success the full report, with `kept_aside` and `kept_aside_lines` (below, "If a restore is
-interrupted"). `--verify-only` exits `0` when the archive verifies (`schema_known` says
-whether this version could restore it) and `76` when it does not. The JSON layout (two-space
-indent, sorted keys, one key a line, UTF-8) is fixed: scripts may read it line by line
-(docs/api-contract.md §15.4).
-
-**The restore journal** (`/data/locks/restore-journal.json`) records the last restore: `started`
-is written just before the first rename, `completed` once the new catalog is safely in place.
-`slipcase-admin restore --status [--json]` prints it (`none`, `started` or `completed`, with the
-archive, times and warnings); it takes no lock and needs no database, so it works while the app
-runs. While it says `started`, the app refuses to start (one line, exit `77`, after the same
-5-second pause as "One server per catalog"), and so does every `slipcase-admin` command that
-would open the half-restored catalog (exit `76`, the same line; `--json`: `code:
-restore_unfinished`): `backup` (all but `--list-kept`), `migrate`, `restore-snapshot`,
-`snapshot`, `export`, `reindex`, `create-admin`, `reset-password`, `set-base-url`, `hosts`,
-`tokens` and `mcp`. `restore` (the way out), `restore --status` and `doctor` still run (and
-`qr` and `clients`, which need no catalog).
-
-**A journal that cannot be read** is not taken for a restore that was cut off, but the app still
-refuses to start (`77`) and to back up (`76`), because it cannot tell. `restore --status --json`
-says `readable: false` and why (`unreadable`), and what kind of problem it is
-(`unreadable_kind`); `state` stays `started` for older readers. Every message for it begins
-"cannot read the restore journal …" and says what to do for that kind:
-
-- `permission`: the file, or `/data/locks/` itself, cannot be opened (its owner or mode changed).
-  Give the data directory back to the container's user (for `data/`, `sudo chown -R PUID:PGID
-  data`; for a Docker volume, the one-time `chown` of section 2, step 1a), then check with
-  `docker compose run --rm --no-deps slipcase slipcase-admin restore --status` (from the
-  compose directory; every admin command the messages give is in this form, runnable as
-  printed): once the journal can be read, it says whether a restore was
-  cut off. With no `.restore-previous-*` folder in `/data` it is not a sign of one. Until then
-  nothing can use the catalog; a restore cannot take its lock either, and says it is a permission
-  problem.
-- `damaged` (it opens but is not a journal, an empty file included) or `obstructed` (a directory
-  or something else where the file belongs; or `/data/locks` itself is a file): with no
-  `.restore-previous-*` folder in `/data`, a restore was probably not in progress, and the
-  message gives the command that removes what is in the way; with one, a restore may have been
-  cut off, so leave both.
-
-With a `.restore-previous-*` folder there, `doctor` says the journal's line once and, for each
-folder, the way forward in order: for `permission`, fixing the ownership (the `chown` is in the
-journal's line, said there once) and `restore --status` again first; if the journal still cannot
-be read, the command that copies the folder into `backups/` (below); for `obstructed`, the
-command that removes what is in the journal's way; then the restore of a backup by hand (`docker
-compose run --rm slipcase slipcase-admin restore /backups/NAME --force`, with the app stopped;
-NAME is one of the archives `docker compose run --rm --no-deps --entrypoint sh slipcase -c 'ls
-/backups'` lists, which every message naming `/backups/NAME` also says). That restore is a
-takeover (below): it keeps the catalog in place, and every set-aside one, as
-`/data/.restore-kept-<id>`, and deletes neither. The restore's own refusals say the same (a
-`locks` that is a file, or a journal path that is a directory, is named with the `rm` that
-removes it), and following either, as printed, loses no original file. Scratch directories an earlier restore left (`.restore-<id>`) are not named
-by a journal it cannot read: once the restore completes, `doctor` gives the command that deletes
-them.
-
-No admin command prints a traceback for a permission or database problem under `/data`: one
-`error:` line, exit `1`, and `doctor` turns it into one `FAIL` line for the check that met it.
-For a permission problem (or a database SQLite may not open or write) the line names the path
-and the `chown` that fixes it; for a damaged database ("database disk image is malformed", "file
-is not a database") it says so, that the `chown` does not help, and to restore a backup (below);
-any other database error is printed as it is. `--op TOKEN` (letters, digits, `. _ : -`)
-labels a restore: the same restore with the same TOKEN after it completed does nothing and exits
-`0` (`already_completed: true`; the same archive is recognised by its SHA-256, wherever it is now),
-and after it was cut off it simply runs again (no `--force` needed). The same TOKEN with another
-archive is refused (`op_mismatch`), after it completed and while it is unfinished alike. Another
-restore (another
-TOKEN, or none) over one that did not finish needs `--force`: without it, it is refused
-(`restore_unfinished`, naming the unfinished one). With `--force` it **takes over**, and never
-deletes the catalog from before the interrupted restore: it leaves it as
-`/data/.restore-kept-<id>` (below).
-`backup --keep KIND --op TOKEN` likewise makes at most one kept archive per KIND and TOKEN (a
-second call returns the first, `existing: true`).
-
-The restore reads the archive **once**: after the cheap checks (a running app, an existing
-catalog without `--force`, free space: all refused before anything is copied) it copies the archive
-into `/data/.restore-<id>/archive.zip` (mode `0600`) while computing the SHA-256, and verifies and
-extracts only that copy, so a file changed in place after it was hashed cannot be restored. The
-directory holds a lock while the command runs, so a running restore (or `--verify-only`) is never
-reported as a leftover. The copy is removed when the command ends, also on Ctrl-C.
-
-**Ctrl-C, `docker stop`, a closed terminal** (SIGINT, SIGTERM, SIGHUP): before the restore
-begins replacing the catalog, it stops at once, removes its copy and exits `76` (`cancelled`,
-nothing changed), even in the first second while the command is still loading. Once it has
-begun, the signal waits: the restore completes and exits `0` (`--json` says which signal came,
-`interrupted`). Only a kill (`kill -9`, `docker kill`) or a power cut can leave it unfinished.
-
-**Free space in `/data`**: a restore needs about the copy plus the extracted catalog (the
-archive's size, plus the size of the database and photos inside it, plus 64 MiB). `--verify-only`
-needs only the copy, but because you may run it while the app is up, it refuses unless at least
-256 MiB plus 5% of the space free beforehand would remain afterwards. A full volume stops the
-command with `disk_full` and nothing changed; one that fills up during the restore also reports
-`disk_full` and the previous catalog is left as it was.
-
-**If a restore is interrupted** (a crash, a power cut, a killed container, or a rollback that
-failed) after it began replacing the catalog, the restore journal still says `started`: the app
-refuses to start (exit `77`, in a restart loop that `docker compose stop` ends at once) and says
-so in one line. **The way out is the journal's: run the same restore again, or restore another
-backup**; with the installer's helper, `slipcase rollback --finish` or `--undo` (after an
-update), or `slipcase restore NAME`; by hand, with the app stopped,
-`docker compose run --rm slipcase slipcase-admin restore /backups/NAME --force`. A restore that
-completes also removes the scratch directories the interrupted ones left. Until then:
-
-- **Do not delete `/data/.restore-previous-<id>/`, and do not move anything back by hand.** It
-  holds the catalog as it was before that restore (all of it, or the part already moved aside),
-  and putting it back by hand leaves the journal saying `started`, so the app still refuses.
-  What happens to it depends on the way out:
-  - **The same restore again** (the same `--op` and the same archive: the helper's `rollback
-    --finish`, `restore --finish`) finishes that restore, and deletes the folder, as a completed
-    restore deletes the catalog it replaced (the helper kept a safety copy first). A restore
-    that was run without `--op` has no "same restore": running it again is a takeover, as
-    below.
-  - **Another backup** (another `--op`, or none: a restore by hand, the helper's `rollback
-    --undo` or `restore NAME`) takes over, and **never deletes it**: once it completes, the
-    folder is left as `/data/.restore-kept-<id>/`, and so is every catalog set aside by a chain
-    of restores cut off one after another (each takeover carries the earlier ones forward in
-    the journal), the one this restore sets aside itself, and every one set aside by a
-    continuation of it (the takeover's own `--op` again, after it too was cut off).
-
-  To keep a copy of it anyway, copy it into `backups/` (next to `compose.yaml`): run this from
-  the compose directory, with the name `doctor` printed. It runs inside the container as its
-  user, so it reaches `/data` whether it is a folder (`data/`) or a Docker volume (Docker
-  Desktop), and it changes nothing in `/data`; run a second time it refuses (the copy is already
-  there) rather than put a second copy inside the first:
-
-  ```sh
-  docker compose run --rm --no-deps --entrypoint sh slipcase -c 'mkdir -m 700 /backups/catalog-before-restore-<id> && cp -a /data/.restore-previous-<id>/. /backups/catalog-before-restore-<id>/'
-  ```
-- App start-up and `slipcase-admin doctor` (a `restore_journal` FAIL line with the way out,
-  said once, and a `restore_leftover` one for each directory) print exactly this and nothing
-  else: that copy command is the only one, there is none to move or delete files, and the
-  catalog is not checked
-  (`migrate` and the other commands that would open it refuse, so none of them makes an empty
-  catalog inside the part-restored one).
-- A `/data/.restore-done-<id>/` while the journal says `started` holds what a restore replaced,
-  moved there to be deleted; the restore was killed just before it recorded that it completed.
-  The journal's message says so (instead of naming a `.restore-previous-<id>` that is gone), and
-  `doctor` lists it: leave it, a restore that completes deletes it.
-
-**A catalog kept by a takeover** (`/data/.restore-kept-<id>/`) holds what a restore set aside
-and no restore deleted. Its line says which: the catalog as it was before a restore (named by its
-archive, its `--op` or "a restore run by hand", and when it began), what a restore that did not
-finish had left in place (part of its result, part of the catalog before it, or both), what was
-in place while the journal could not be read, what was in place while a set-aside catalog was
-there with no unfinished restore recorded, or, for a folder the journal does not record (kept
-by an older version, or while the journal could not be read), exactly that. It may be another
-version's catalog (a rollback's newer one, say). Nothing uses it and no restore deletes it. The
-restore that kept it lists it (`--json`: `kept_aside`, one object each with `path`, `holds`
-(`full`, `db_only`, `images_only`, `empty` or `unknown`), `schema_revision`, `schema_known`,
-`origin` (`catalog_before_restore`, `left_by_unfinished_restore`,
-`in_place_unreadable_journal`, `in_place_unrecorded_restore` or `unknown`), `set_aside_by_op`, `set_aside_by_archive` and
-`set_aside_at`; and `kept_aside_lines`, one line each; the text output: one `kept:` line each),
-and so do `restore --status` and every later restore. `doctor` shows each as a `restore_kept`
-**warning** (not a failure) saying what it is, that nothing uses it, and the command that deletes
-it once you no longer want it:
-
-```sh
-docker compose run --rm --no-deps --entrypoint sh slipcase -c 'cd /data && rm -rf .restore-kept-<id>'
-```
-
-It never offers to put it back: it may be a newer version's catalog, which this version cannot
-open.
-
-An image older than this change, continuing a takeover begun by a newer one, does not know about
-kept folders: it follows its own rules (it may clear away a set-aside folder this version would
-keep, and the next restore no longer knows what a kept folder was). The installer's helper runs
-the installed image, except `slipcase rollback`, which runs the previous one: so this matters
-when a takeover is continued after rolling back to an image from before this change, or when you
-run an older image yourself.
-
-When the journal says `none` or `completed`, a `.restore-*` directory is only left over: by a
-version from before the journal, by a restore whose journal was removed, or when a completed
-restore could not clear something away (it says so in its warnings). A completed restore never
-leaves a `.restore-previous-*` of its own, so a restore that begins with one there and no
-unfinished restore recorded is a takeover: it keeps that folder, and the catalog in place, as
-`/data/.restore-kept-<id>/` and deletes neither. Then app start-up (a log
-warning) and `slipcase-admin doctor` (a `FAIL` line for a set-aside catalog, so the exit status
-is `1`) report each one, and print the exact commands for what it actually holds, one per line:
-
-- `/data/.restore-previous-<id>/` holds a catalog (or part of one) that a restore set aside. It
-  is **never deleted automatically**. The commands run the file moves *inside the container*, as
-  its user, in `/data` (`docker compose run --rm --no-deps --entrypoint sh`; the read-only root
-  file system and the compose `user:` apply as usual), so they work whoever owns `data/` on the
-  host. (The installer makes that you; on a hand-made install it may be another user with mode
-  `0700`, and then **you cannot `cd` into it or glob in it as yourself**.) When `/data/db` holds a
-  catalog, choose: **keep the catalog in place** (start the app, check it with `doctor` and by
-  signing in, then delete the set-aside one):
-
-  ```sh
-  PREV=".restore-previous-<id>"                      # the directory name doctor printed
-  (
-    cd ~/slipcase || exit 1                         # the compose directory
-    docker compose run --rm --no-deps --entrypoint sh slipcase -c 'set -e; cd /data || exit 1; rm -rf "$1"' sh "$PREV"
-  )
-  ```
-
-  or **put the set-aside one back** (the files in place are kept in `/data/.restore-undone`).
-  This is the case where `doctor` shows both `catalog.sqlite3` and `images` in the directory; any
-  failed step stops the block, and nothing runs outside `/data` or outside the compose directory.
-  When `/data/db` holds no catalog, `doctor` offers only putting it back (keeping "the catalog
-  in place" would leave none), with its own commands: this block expects a catalog in place:
-
-  ```sh
-  PREV=".restore-previous-<id>"                      # the directory name doctor printed
-  (
-    set -e
-    cd ~/slipcase || exit 1                         # the compose directory
-    docker compose stop slipcase
-    docker compose run --rm --no-deps --entrypoint sh slipcase -c '
-      set -e
-      cd /data || exit 1
-      mkdir -m 700 .restore-undone
-      mv db/catalog.sqlite3* images .restore-undone/   # the restored catalog, kept aside
-      mv "$1"/catalog.sqlite3* db/
-      mv "$1"/images images
-      rmdir "$1"
-    ' sh "$PREV"
-    docker compose up -d
-    docker compose exec slipcase slipcase-admin doctor
-  )
-  ```
-
-  `doctor` prints a shorter list when the directory does not hold both:
-
-  - **Only `images`** (a rollback that already put the original database back): the commands set
-    the restored `images` aside and move only the originals back; they never touch `db/`. Do not
-    use the block above for this: it would move the original database out of the way and fail.
-  - **Empty**: nothing is left to recover. `doctor` warns (not fails); remove it with
-    `docker compose run --rm --no-deps --entrypoint sh slipcase -c 'cd /data && rmdir "$1"' sh "$PREV"`.
-
-  `doctor`'s list is built from what the directory actually holds. (A rollback that failed,
-  exit `77`, leaves the journal `started`: its way out applies, above, not these commands.)
-  Delete `/data/.restore-undone` (the same way, `rm -rf`) when you are sure.
-- `/data/.restore-<id>/` and `/data/.restore-new-<id>/` (no `previous`) are scratch space, the
-  archive copy and extracted files (`new`: one a kill caught while it was being made). A
-  restore that is running holds a lock inside it and is never reported, at start-up or by
-  `doctor`; one whose lock nobody holds any more (the restore was killed) is reported at once,
-  and one without a lock file (a version before it, or one just being made) once it is an hour
-  old. `doctor` warns about each.
-- `/data/.restore-done-<id>/` holds what a completed restore replaced, left by a restore killed
-  while it deleted it: nothing in it is needed. `doctor` warns, with the `rm -rf` command; the
-  next restore that completes deletes it anyway. With no restore
-  running, delete it the same way (`... -c 'cd /data && rm -rf "$1"' sh .restore-<id>`). `doctor`
-  has no fix mode, so it never deletes anything.
-
-**Accounts, sessions and tokens after a restore** (api-contract §15 B9):
-
-- **Accounts** come back with the passwords they had when the backup was taken.
-- **Sessions** do not come back, so everyone signs in again.
-- **Agent tokens** come back with their names, scopes and grants, but **without a working
-  secret**. The restore report lists how many tokens need it. Rotate every one (or revoke it),
-  then put the new secret in the agent's configuration:
-
-  ```sh
-  docker compose exec slipcase slipcase-admin tokens list
-  docker compose exec -T slipcase slipcase-admin tokens rotate malcador --json \
-    | jq -r .token | install -m 0600 /dev/stdin ~/.config/slipcase/token
-  docker compose exec slipcase slipcase-admin tokens revoke <name-you-no-longer-use>
-  ```
-
-  The same works in Settings → Agents (or `POST /api/v1/agent-tokens/{id}/rotate`).
-- **Provider keys and the AI key** are environment settings, so they come from `.env`, not from
-  the archive.
-
-The older `slipcase-admin restore-snapshot FILE` still restores a bare database snapshot
-(`slipcase-admin snapshot --out FILE`, or a pre-migration snapshot), without photos. **A snapshot
-is not an archive for tokens:** it keeps the agent token secrets, so it brings every token back
-as it was when the snapshot was taken. A token you revoked since then works again, and one you
-rotated since then is back to its old secret. `restore-snapshot` prints the snapshot's time and
-this reminder: revoke or rotate those tokens again (`slipcase-admin tokens list`). It exits `75`
-next to a running app (like `restore`), `76` when it is refused with nothing changed (an existing
-database without `--force`, a snapshot that fails its checks), and `0` when done. It reads the
-restore journal (while it says `started` it refuses, `76` `restore_unfinished`, before and again
-after taking the catalog lock) but never writes it: replacing the database from a snapshot is not
-a restore that the journal records.
+`slipcase-admin restore --status --json` reads `locks/restore-record.json` and reports
+`none`, `completed` or `unreadable`. The completion record includes the archive SHA-256,
+generation, completion time and warnings. People sign in again after a restore. Rotate the
+restored agent tokens before reconnecting agents.
 
 ### Test a restore on a scratch instance
 
@@ -1626,16 +1309,11 @@ unset. See `.env.example` for comments.
 | `LOG_LEVEL` | `info` | Log verbosity |
 | `AUTO_MIGRATE` | `true` | Migrate (after a snapshot) at start |
 
-Data layout under `data/`: `db/catalog.sqlite3`, `images/originals/`, `images/variants/`,
-`cache/`, `jobs/`, `secrets/` (mode 0600, never exported or backed up), `tls/` (the automatic
-HTTPS certificate and its `0600` key, directory `0700`; never exported, backed up or restored),
-`locks/` (the backup
-maintenance gate, the instance lock, the catalog lock (section 8, "One server per catalog") and
-the restore journal `restore-journal.json` (section 6, "Restore"); never backed up, never replaced
-by a restore, and never deleted), `tmp/` (backup work files, removed afterwards; a crashed
-backup's are swept at the next start or backup),
-`instance-id` (this installation's id, made at the first backup; never backed up or restored, see
-section 6 "Schedule and retention").
+The active files are `current/db/catalog.sqlite3` and `current/images/{originals,variants}/`.
+`current` points to `catalogs/<generation>`. First open promotes the legacy top-level `db/`
+and `images/` into `catalogs/initial/`. If the old version recorded an unfinished restore,
+finish recovery with that version before upgrading. Locks, secrets, TLS files, backup work in `tmp/`,
+AI uploads in `ai-staging/`, and the installation's `instance-id` live outside the generation.
 
 ## 8. Troubleshooting
 
@@ -1647,8 +1325,6 @@ network/FUSE filesystems, backups sharing the data disk, the certificate, and a 
 |---|---|
 | Container exits and restarts; log says the data directory is not writable (path, UID:GID, `chown` command) | Host dir not owned by the `user:` UID. Run the `chown` the log prints (`sudo chown -R UID:GID data backups`); check `ls -ln`. `docker compose ps` shows it as restarting/starting (never healthy), so read the log. If storage breaks while running, `/readyz` returns 503 with a storage error code. |
 | Container exits (status `75`) and restarts every few seconds; it says "another Slipcase server or a restore is using the catalog in /data" | Two copies of Slipcase were pointed at the same catalog, or a restore or `migrate` is still running. See "One server per catalog" below. |
-| Container exits (status `77`) and restarts every few seconds; it says "a restore into /data did not finish" | A restore was interrupted after it began replacing the catalog. Stop the app, then run the same restore again or restore another backup (section 6, "If a restore is interrupted"; the helper: `slipcase status` prints the ways out, `slipcase rollback --finish`, `--undo` or `slipcase restore NAME`). `slipcase-admin restore --status` shows what was being restored. Do not delete `/data/.restore-previous-<id>/` by hand. |
-| Container exits (status `77`); it says "cannot read the restore journal …" | The journal cannot be read: usually a permission problem (`unreadable_kind: permission` in `slipcase-admin restore --status --json`), not a restore cut off. Do what the line says: the `chown` it prints, or, for a damaged journal with no `.restore-previous-*` folder, the command that removes it (section 6, "A journal that cannot be read"). |
 | `read-only file system` errors | Something writes outside `/data`, `/backups`, `/tmp`. Report it; do not drop `read_only`. |
 | Lost the setup link, or no setup code in the log | `~/slipcase/slipcase setup-link` prints the link and QR code again while setup is pending. By hand: the log rotated, so `docker compose restart slipcase` prints a new code while no user exists. If setup is already done, sign in instead. |
 | `400 HOST_NOT_ALLOWED`, or a page saying Slipcase does not answer to this address | The name in the address bar is not the base URL host, not a private IP address and not in the allowlist. Open Slipcase at its usual address (or by its LAN IP) and add the name under Settings → Other addresses, with `docker compose exec slipcase slipcase-admin hosts add NAME`, or in `ALLOWED_HOSTS`; make the proxy preserve `Host`. `doctor` warns about a certificate name the app would refuse. Recover with `slipcase-admin set-base-url URL`. |

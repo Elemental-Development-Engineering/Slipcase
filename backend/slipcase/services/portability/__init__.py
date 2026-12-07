@@ -1,6 +1,6 @@
 """Data portability (M8-01…M8-04; plan §13.4, ADR-0007 "Backups", api-contract §15).
 
-* :mod:`.gate` — the maintenance gate (cross-process file locks) and the instance lock;
+* :mod:`.gate` — the maintenance gate (cross-process file locks);
 * :mod:`.export` — the complete JSON / CSV export (``GET /api/v1/export``, ``slipcase-admin
   export``);
 * :mod:`.archive` — the full backup archive: write, verify, list, prune;

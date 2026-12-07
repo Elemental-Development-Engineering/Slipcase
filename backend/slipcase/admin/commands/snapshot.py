@@ -25,8 +25,9 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from slipcase.admin.cli import CliContext, CliError, refuse_if_unfinished
+from slipcase.admin.cli import CliContext, CliError
 from slipcase.admin.output import emit_json
+from slipcase.catalog_layout import bootstrap_catalog
 from slipcase.catalog_lock import CatalogLockError, hold_catalog
 from slipcase.db.engine import create_db_engine
 from slipcase.db.migrations import head_revision
@@ -46,7 +47,7 @@ def register(subparsers: Any) -> None:
     snap = subparsers.add_parser(
         "snapshot",
         help="write a consistent, verified copy of the catalog database",
-        description="Snapshot $DATA_DIR/db/catalog.sqlite3 with the SQLite online backup API. "
+        description="Snapshot $DATA_DIR/current/db/catalog.sqlite3 with the SQLite backup API. "
         "Safe while the app is running.",
     )
     snap.add_argument("--out", type=Path, required=True, help="snapshot file to create")
@@ -57,7 +58,7 @@ def register(subparsers: Any) -> None:
     restore = subparsers.add_parser(
         "restore-snapshot",
         help="restore a snapshot into a stopped or disposable instance",
-        description="Restore a snapshot made by `snapshot` to DIR/db/catalog.sqlite3. Stop the "
+        description="Restore a snapshot to DIR/current/db/catalog.sqlite3. Stop the "
         "app first (refused, exit 75, while a server or a restore uses the catalog). Refuses "
         "(exit 76, nothing changed) to replace an existing database unless --force.",
     )
@@ -105,8 +106,10 @@ def run_restore(args: argparse.Namespace, ctx: CliContext) -> int:
             stack.enter_context(hold_catalog(data_dir))
         except CatalogLockError as exc:
             raise CliError(str(exc), code=EXIT_RESTORE_REFUSED) from exc
-        refuse_if_unfinished(data_dir)  # its own data dir, now that no restore can start
-        result, reindexed = _restore_and_reindex(args, data_dir / "db" / "catalog.sqlite3")
+        bootstrap_catalog(data_dir)
+        result, reindexed = _restore_and_reindex(
+            args, data_dir / "current" / "db" / "catalog.sqlite3"
+        )
     taken_at = snapshot_time(args.path)
     reminder = (
         f"this snapshot was taken at {taken_at} and keeps the agent tokens as they were then "

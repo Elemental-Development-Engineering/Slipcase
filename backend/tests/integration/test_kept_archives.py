@@ -225,7 +225,7 @@ def test_cli_mark_and_list_need_no_database(
     version, before that version has migrated (or even opened) the catalog."""
     settings.backup_dir.mkdir(exist_ok=True)
     plain = _backup(settings, retention=100)
-    (settings.data_dir / "db" / "catalog.sqlite3").rename(settings.data_dir / "elsewhere.sqlite3")
+    (settings.database_path).rename(settings.data_dir / "elsewhere.sqlite3")
     code, out, err = _cli(
         monkeypatch, settings, capsys, "--mark-kept", plain.name, "--keep", "pre-update", "--json"
     )
@@ -244,7 +244,19 @@ def test_a_kept_archive_verifies_and_restores_like_any_other(
 ) -> None:
     kept = _backup(settings, keep="pre-update")
     monkeypatch.setenv("DATA_DIR", str(settings.data_dir))
-    assert admin_main(["restore", str(kept.path), "--verify-only", "--json"]) == 0
+    assert (
+        admin_main(
+            [
+                "restore",
+                str(kept.path),
+                "--verify-only",
+                "--data-dir",
+                str(settings.data_dir / "tmp/verify"),
+                "--json",
+            ]
+        )
+        == 0
+    )
     assert json.loads(capsys.readouterr().out)["verified"] is True
 
 
@@ -355,20 +367,102 @@ def test_restore_of_a_kept_archive_next_to_a_held_catalog_lock_exits_75(
     """The installer's guarded restore tells "catalog in use" apart by exit status 75: nothing on
     the kept-archive path may turn it into 1. Keeping and listing take no lock."""
     from slipcase.catalog_lock import EXIT_CATALOG_IN_USE, in_use_message
-    from tests.unit.test_catalog_lock import held_by_other_process
 
     settings.backup_dir.mkdir(exist_ok=True)
     plain = _backup(settings, retention=100)
-    with held_by_other_process(settings.data_dir):
-        code, _, err = _cli(
-            monkeypatch, settings, capsys, "--mark-kept", plain.name, "--keep", "pre-update"
-        )
-        assert code == 0, err
-        kept = settings.backup_destination() / (plain.name[: -len(".zip")] + "-kept-pre-update.zip")
-        monkeypatch.setenv("DATA_DIR", str(settings.data_dir))
-        monkeypatch.setenv("BACKUP_DIR", str(settings.backup_dir))
-        assert admin_main(["restore", str(kept), "--verify-only"]) == 0
-        capsys.readouterr()
-        assert admin_main(["restore", str(kept), "--force"]) == EXIT_CATALOG_IN_USE
-        assert capsys.readouterr().err == f"error: {in_use_message(settings.data_dir)}\n"
+    code, _, err = _cli(
+        monkeypatch, settings, capsys, "--mark-kept", plain.name, "--keep", "pre-update"
+    )
+    assert code == 0, err
+    kept = settings.backup_destination() / (plain.name[: -len(".zip")] + "-kept-pre-update.zip")
+    monkeypatch.setenv("DATA_DIR", str(settings.data_dir))
+    monkeypatch.setenv("BACKUP_DIR", str(settings.backup_dir))
+    assert admin_main(["restore", str(kept), "--verify-only"]) == EXIT_CATALOG_IN_USE
+    capsys.readouterr()
+    assert admin_main(["restore", str(kept), "--force"]) == EXIT_CATALOG_IN_USE
+    assert capsys.readouterr().err == f"error: {in_use_message(settings.data_dir)}\n"
     assert kept.is_file()
+
+
+def test_a_kept_backup_tied_to_an_op_is_made_once(
+    rich: RichCatalog, settings: Settings, monkeypatch: pytest.MonkeyPatch, capsys: Any
+) -> None:
+    settings.backup_dir.mkdir(exist_ok=True)
+    args = ("--keep", "pre-restore", "--op", "op-42", "--json")
+    code, out, err = _cli(monkeypatch, settings, capsys, *args)
+    assert code == 0, err
+    first = json.loads(out)
+    assert first["existing"] is False and first["op"] == "op-42" and first["kept"] == "pre-restore"
+    code, out, err = _cli(monkeypatch, settings, capsys, *args)
+    assert code == 0, err
+    again = json.loads(out)
+    assert again["existing"] is True and again["name"] == first["name"]
+    assert again["sha256"] == first["sha256"]
+    code, out, _ = _cli(
+        monkeypatch, settings, capsys, "--keep", "pre-restore", "--op", "op-43", "--json"
+    )
+    assert json.loads(out)["name"] != first["name"]
+    code, out, _ = _cli(monkeypatch, settings, capsys, "--list-kept", "--json")
+    ops = {k["name"]: k["op"] for k in json.loads(out)["kept"]}
+    assert ops[first["name"]] == "op-42" and sorted(ops.values()) == ["op-42", "op-43"]
+    # --op is only for a kept backup.
+    code, _, _ = _cli(monkeypatch, settings, capsys, "--op", "op-1")
+    assert code != 0
+
+
+def test_mark_kept_refuses_folders_junk_and_a_kind_mismatch(
+    rich: RichCatalog,
+    settings: Settings,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: Any,
+) -> None:
+    settings.backup_dir.mkdir(exist_ok=True)
+    plain = _backup(settings)
+    code, _, err = _cli(
+        monkeypatch, settings, capsys, "--mark-kept", f"dir/x/{plain.name}",
+        "--keep", "pre-update",
+    )  # fmt: skip
+    assert code != 0 and "dir/x" in err
+    assert (settings.backup_destination() / plain.name).is_file()  # not marked
+    junk = settings.backup_destination() / "slipcase-backup-20990101T000000Z-0badf00d-kept-a.zip"
+    junk.write_bytes(b"not an archive")
+    code, _, err = _cli(monkeypatch, settings, capsys, "--mark-kept", junk.name, "--keep", "a")
+    assert code != 0, err
+    code, out, err = _cli(
+        monkeypatch, settings, capsys, "--mark-kept", plain.name, "--keep", "a", "--json"
+    )
+    assert code == 0, err
+    kept_name = json.loads(out)["name"]
+    code, _, err = _cli(monkeypatch, settings, capsys, "--mark-kept", kept_name, "--keep", "b")
+    assert code != 0 and "b" in err
+    # JSON destination is the resolved directory.
+    link = tmp_path / "backups-link"
+    link.symlink_to(settings.backup_dir, target_is_directory=True)
+    monkeypatch.setenv("DATA_DIR", str(settings.data_dir))
+    monkeypatch.setenv("BACKUP_DIR", str(link))
+    capsys.readouterr()
+    assert admin_main(["backup", "--mark-kept", kept_name, "--keep", "a", "--json"]) == 0
+    assert json.loads(capsys.readouterr().out)["destination"] == str(settings.backup_dir.resolve())
+
+
+def test_mark_kept_refuses_a_symlink_with_an_archive_name(
+    rich: RichCatalog, settings: Settings, tmp_path: Path
+) -> None:
+    from slipcase.services.portability.archive import ArchiveError, mark_kept, read_instance_id
+
+    settings.backup_dir.mkdir(exist_ok=True)
+    real = _backup(settings).path
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    moved = elsewhere / real.name
+    real.rename(moved)
+    real.symlink_to(moved)
+    instance = read_instance_id(settings.data_dir)
+    with pytest.raises(ArchiveError):
+        mark_kept(real.parent, real.name, "pre-update", instance=instance)
+    kept = real.parent / (real.name[: -len(".zip")] + "-kept-pre-update.zip")
+    assert not kept.exists()
+    kept.symlink_to(moved)
+    with pytest.raises(ArchiveError):
+        mark_kept(real.parent, kept.name, "pre-update", instance=instance)

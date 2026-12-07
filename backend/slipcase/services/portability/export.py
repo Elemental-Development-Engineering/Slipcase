@@ -137,6 +137,7 @@ def open_export_connection(path: Path) -> sqlite3.Connection:
     """A query-only connection to the database file at ``path`` with a read transaction open,
     so everything read from it is one consistent snapshot. Close it when done."""
     conn = sqlite3.connect(path, timeout=5.0, isolation_level=None, check_same_thread=False)
+    conn.execute("PRAGMA trusted_schema = OFF")
     conn.execute("PRAGMA busy_timeout=5000")
     conn.execute("PRAGMA query_only=ON")
     conn.execute("BEGIN")

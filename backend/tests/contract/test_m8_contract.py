@@ -82,7 +82,7 @@ def test_decisions_are_numbered_and_cover_the_brief() -> None:
     assert len(numbers) >= 14
     for needle in (
         "maintenance.lock",
-        "instance.lock",
+        "catalog.lock",
         archive.REDACTED_SECRET,
         "BACKUP_SCHEDULE",
         "BACKUP_RETENTION",

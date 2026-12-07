@@ -196,7 +196,7 @@ def test_verify_rejects_tampered_archives(
     members = {n: good.read(n) for n in good.namelist()}
     changed = dict(members)
     changed["export/catalog.json"] = b"{}"
-    with pytest.raises(ArchiveError, match="checksum"):
+    with pytest.raises(ArchiveError, match="size mismatch"):
         verify_archive(rewrite("changed.zip", changed))
     extra = dict(members)
     extra["images/../../etc/passwd"] = b"x"
@@ -884,3 +884,40 @@ def test_the_https_certificate_and_private_key_are_never_archived(
     blob = b"".join(z.read(n) for n in z.namelist())
     assert b"PRIVATE KEY" not in blob and key_pem not in blob
     assert b"certificate-marker" not in blob
+
+
+@pytest.mark.parametrize("name", ["manifest.json", "db/catalog.sqlite3"])
+def test_stream_rejects_output_over_declared_size(
+    name: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A small ordinary compressed stream with a simulated understated ZIP directory entry."""
+    from copy import copy
+
+    from slipcase.services.portability import restore
+
+    data = b"abcd" * 16
+    path = tmp_path / "size.zip"
+    with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as out:
+        out.writestr(name, data)
+    actual = zipfile.ZipFile.getinfo
+
+    def understated(zf: zipfile.ZipFile, member: str) -> zipfile.ZipInfo:
+        info = copy(actual(zf, member))
+        info.file_size = 4
+        # Isolate length enforcement from the independent ZIP checksum check.
+        info.CRC = zipfile.crc32(data[:5])
+        return info
+
+    monkeypatch.setattr(zipfile.ZipFile, "getinfo", understated)
+    if name == "manifest.json":
+        with pytest.raises(ArchiveError, match="exceeds its declared size"):
+            read_manifest(path)
+    else:
+        with pytest.raises(ArchiveError, match="exceeds its declared size"):
+            restore._extract_members(path, {name: ("unused", 4)}, tmp_path / "staged")
+        assert (tmp_path / "staged" / name).stat().st_size == 0
+        with (
+            zipfile.ZipFile(path) as zf,
+            pytest.raises(ArchiveError, match="exceeds its declared size"),
+        ):
+            archive_mod._hash_member(zf, name, 4)

@@ -104,7 +104,7 @@ def changed(before: dict[str, int], after: dict[str, int]) -> dict[str, int]:
 
 
 def image_files(settings: Settings) -> list[Path]:
-    root = settings.data_dir / "images"
+    root = settings.images_dir
     return sorted(p for p in root.rglob("*") if p.is_file()) if root.exists() else []
 
 
@@ -669,7 +669,7 @@ def test_a_variants_job_killed_mid_run_is_reclaimed_after_restart_without_duplic
         assert record.state is JobState.SUCCEEDED and record.attempts == 2
         view = client.get(f"{IMAGES}/{image_id}").json()
     assert [v["size"] for v in view["variants"]] == [320, 1200]
-    keys = {str(p.relative_to(settings.data_dir / "images")) for p in image_files(settings)}
+    keys = {str(p.relative_to(settings.images_dir)) for p in image_files(settings)}
     with db.read() as s:
         row = s.execute(text("SELECT storage_key, variants FROM images")).one()
     expected = {row.storage_key, *(v["storage_key"] for v in json.loads(row.variants))}

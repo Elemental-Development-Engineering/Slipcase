@@ -8,19 +8,9 @@ identities that must be rotated before they authenticate.
 
 from __future__ import annotations
 
-import errno
-import fcntl
 import hashlib
 import json
-import logging
-import os
-import re
 import shutil
-import signal
-import subprocess
-import textwrap
-import threading
-import time
 import zipfile
 from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
@@ -35,13 +25,11 @@ from sqlalchemy import text
 from slipcase.admin.cli import main as admin_main
 from slipcase.catalog_lock import CatalogInUse
 from slipcase.config import Settings
-from slipcase.db.engine import create_db_engine, make_private_dirs
+from slipcase.db.engine import create_db_engine
 from slipcase.db.migrations import head_revision
 from slipcase.db.session import Database
 from slipcase.domain.clock import utc_now
 from slipcase.main import create_app
-from slipcase.services import search_index
-from slipcase.services.portability import journal
 from slipcase.services.portability import restore as restore_module
 from slipcase.services.portability.archive import (
     create_backup,
@@ -51,12 +39,10 @@ from slipcase.services.portability.archive import (
     verify_archive,
 )
 from slipcase.services.portability.export import EXPORT_TABLES
-from slipcase.services.portability.gate import InstanceLock, MaintenanceGate
-from slipcase.services.portability.journal import EXIT_RESTORE_REFUSED, journal_path
+from slipcase.services.portability.gate import MaintenanceGate
+from slipcase.services.portability.journal import EXIT_RESTORE_REFUSED
 from slipcase.services.portability.restore import (
     RestoreError,
-    check_archive,
-    find_restore_leftovers,
     restore_archive,
 )
 from tests.auth_helpers import LOGIN, bearer, csrf_headers
@@ -122,7 +108,7 @@ def test_clean_instance_restore_brings_everything_back(
     assert any("rotated" in n for n in report.notes)
     _compare_tables(settings.database_path, scratch.database_path)
     for key in ("originals", "variants"):
-        assert (scratch.data_dir / "images" / key).is_dir()
+        assert (scratch.images_dir / key).is_dir()
     # excluded things stay excluded
     assert not (scratch.data_dir / "secrets").exists()
     assert not (scratch.data_dir / "ai-staging").exists()
@@ -206,26 +192,24 @@ def test_refuses_an_existing_catalog_without_force(
     _compare_tables(settings.database_path, scratch.database_path)
 
 
-def test_force_restore_replaces_newer_data_and_staging(
+def test_force_restore_replaces_newer_data_and_preserves_ai_staging(
     archive: Path, rich: RichCatalog, settings: Settings, client: TestClient, db: Database
 ) -> None:
     assert client.post("/api/v1/catalog-entries", json=new_entry("After")).status_code == 201
     with db.read() as s:
         after = s.execute(text("SELECT count(*) FROM works")).scalar_one()
-    # Stop "the app" for the drill: a running app's instance lock would refuse the restore.
-    client.app.state.instance_lock.release()  # type: ignore[attr-defined]
+    # Release the embedded server before the offline restore.
+    client.app.state.catalog_lock.release()  # type: ignore[attr-defined]
     db.dispose()
     report = restore_archive(archive, settings.data_dir, force=True)
     assert report.counts["works"] == after - 1
-    assert not rich.staging_file.exists()  # the replaced catalog's staged AI photo
+    assert rich.staging_file.exists()
     assert rich.secret_file.read_text(encoding="utf-8") == "do-not-back-me-up"  # untouched
 
 
 def test_refuses_while_an_app_uses_the_data_dir(
     archive: Path, settings: Settings, client: TestClient
 ) -> None:
-    # An in-process app holds the instance lock (not the catalog lock, which only
-    # `python -m slipcase` takes); the refusal is the same either way (exit 75 from the CLI).
     with pytest.raises(CatalogInUse, match="another Slipcase server or a restore"):
         restore_archive(archive, settings.data_dir, force=True)
 
@@ -292,12 +276,8 @@ def test_cli_verify_only_says_when_the_schema_is_from_a_newer_version(
                 data = json.dumps(manifest).encode()
             dst.writestr(name, data)
     monkeypatch.setenv("DATA_DIR", str(scratch.data_dir))
-    assert admin_main(["restore", str(newer), "--verify-only"]) == 0
-    out = capsys.readouterr().out
-    assert "note: schema 9999_from_the_future is unknown to this version" in out
-    assert "written by a newer Slipcase" in out
-    assert admin_main(["restore", str(newer), "--verify-only", "--json"]) == 0
-    assert json.loads(capsys.readouterr().out)["schema_known"] is False
+    assert admin_main(["restore", str(newer), "--verify-only", "--json"]) == EXIT_RESTORE_REFUSED
+    assert json.loads(capsys.readouterr().out)["code"] == "schema_unknown"
     assert admin_main(["restore", str(archive), "--verify-only"]) == 0
     assert "unknown to this version" not in capsys.readouterr().out
     assert admin_main(["restore", str(archive), "--verify-only", "--json"]) == 0
@@ -338,7 +318,7 @@ def test_expect_sha256_refuses_a_mismatch_before_any_change_and_restores_a_match
         restore_archive(tampered, scratch.data_dir, expect_sha256=good)
     with pytest.raises(RestoreError, match="nothing was changed"):
         restore_archive(archive, scratch.data_dir, expect_sha256="0" * 64)
-    assert _written(scratch.data_dir) == []
+    assert not (scratch.data_dir / "current").exists()
 
     monkeypatch.setenv("DATA_DIR", str(scratch.data_dir))
     refused = EXIT_RESTORE_REFUSED  # nothing changed
@@ -514,124 +494,6 @@ def test_the_instance_id_survives_a_restore(
 # --------------------------------------------------------------------------- rollback (R1A-01)
 
 
-def _written(data_dir: Path) -> list[str]:
-    """Everything under ``data_dir`` but the lock files the instance lock makes."""
-    if not data_dir.exists():
-        return []
-    return sorted(
-        str(p.relative_to(data_dir)) for p in data_dir.rglob("*") if "locks" not in p.parts
-    )
-
-
-def _listing(data_dir: Path) -> list[tuple[str, str]]:
-    return sorted(
-        (str(p.relative_to(data_dir)), hashlib.sha256(p.read_bytes()).hexdigest())
-        for p in data_dir.rglob("*")
-        if p.is_file() and "locks" not in p.parts
-    )
-
-
-def _previous_catalog(archive: Path, scratch: Settings) -> list[tuple[str, str]]:
-    """A restored scratch catalog made distinguishable from the archive's content."""
-    restore_archive(archive, scratch.data_dir)
-    marker = scratch.data_dir / "images" / "originals" / "previous-only.bin"
-    marker.write_bytes(b"only in the previous catalog")
-    db = Database(create_db_engine(scratch.database_path))
-    try:
-        with db.write() as s:
-            s.execute(
-                text(
-                    "UPDATE works SET title = 'Previous catalog' WHERE id IN "
-                    "(SELECT id FROM works ORDER BY id LIMIT 1)"
-                )
-            )
-    finally:
-        db.dispose()
-    return _listing(scratch.data_dir)
-
-
-def _is_staged_db(src: Any) -> bool:
-    path = Path(src)
-    run_dir = path.parent.parent.name
-    return (
-        path.name == "catalog.sqlite3"
-        and run_dir.startswith(".restore-")
-        and not run_dir.startswith(".restore-previous-")
-    )
-
-
-def _fail_the_staged_db_rename(monkeypatch: pytest.MonkeyPatch, errno_: int = errno.EIO) -> None:
-    """The swap's last rename (the staged database into place) fails, after the originals were
-    moved aside and the restored images moved in: the one place a rollback is still needed now
-    that every check runs on the staged copy first."""
-    real_replace = os.replace
-
-    def failing_replace(src: Any, dst: Any, *args: Any, **kwargs: Any) -> None:
-        if _is_staged_db(src):
-            raise OSError(errno_, "injected: rename of the staged database failed")
-        real_replace(src, dst, *args, **kwargs)
-
-    monkeypatch.setattr(os, "replace", failing_replace)
-
-
-def test_a_failed_db_swap_puts_the_previous_images_and_db_back(
-    archive: Path, scratch: Settings, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    before = _previous_catalog(archive, scratch)
-    real_replace = os.replace
-
-    def failing_replace(src: Any, dst: Any, *args: Any, **kwargs: Any) -> None:
-        if _is_staged_db(src):  # after the images were swapped in
-            raise OSError(errno.EIO, "injected: rename of the staged database failed")
-        real_replace(src, dst, *args, **kwargs)
-
-    monkeypatch.setattr(os, "replace", failing_replace)
-    with pytest.raises(RestoreError, match="injected"):
-        restore_archive(archive, scratch.data_dir, force=True)
-    monkeypatch.setattr(os, "replace", real_replace)
-    assert _listing(scratch.data_dir) == before  # the previous images and database, untouched
-    assert not [p for p in scratch.data_dir.iterdir() if p.name.startswith(".restore")]
-
-
-def test_a_failed_check_of_the_staged_catalog_changes_nothing(
-    archive: Path, scratch: Settings, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """Every check runs on the staged copy before the swap: a failure is a refusal."""
-    before = _previous_catalog(archive, scratch)
-    monkeypatch.setattr(search_index, "find_drift", lambda _session: ["injected drift"])
-    with pytest.raises(RestoreError, match=r"drift.*nothing was changed") as err:
-        restore_archive(archive, scratch.data_dir, force=True)
-    assert err.value.code == "check_failed" and err.value.touched is False
-    assert _listing(scratch.data_dir) == before
-    assert not [p for p in scratch.data_dir.iterdir() if p.name.startswith(".restore")]
-
-
-def test_a_rollback_that_fails_says_where_the_previous_catalog_is(
-    archive: Path, scratch: Settings, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    _previous_catalog(archive, scratch)
-    _fail_the_staged_db_rename(monkeypatch)
-    staged_fail = os.replace
-
-    def no_way_back(src: Any, dst: Any, *args: Any, **kwargs: Any) -> None:
-        if Path(src).parent.name.startswith(".restore-previous-"):
-            raise OSError(errno.EIO, "injected: cannot move back")
-        staged_fail(src, dst, *args, **kwargs)
-
-    monkeypatch.setattr(os, "replace", no_way_back)
-    with pytest.raises(RestoreError, match=r"put back in part") as err:
-        restore_archive(archive, scratch.data_dir, force=True)
-    monkeypatch.undo()
-    assert err.value.code == "incomplete" and err.value.touched is True
-    (aside,) = [p for p in scratch.data_dir.iterdir() if p.name.startswith(".restore-previous-")]
-    assert str(aside) in str(err.value)
-    assert (aside / "images" / "originals" / "previous-only.bin").is_file()
-    assert (aside / "catalog.sqlite3").is_file()
-
-
-# R2-03: one private copy
-
-
 def _rewrite_in_place(path: Path) -> None:
     """What the reviewer's probe did: change the file under the restore, same name and size."""
     with path.open("r+b") as handle:
@@ -666,762 +528,8 @@ def test_restore_uses_the_bytes_it_hashed_not_a_file_rewritten_afterwards(
     _compare_tables(settings.database_path, scratch.database_path)
     assert hashlib.sha256(archive.read_bytes()).hexdigest() != good  # the probe did tamper
     (copy,) = seen
-    assert copy != archive and copy.parent.parent == scratch.data_dir
-    assert copy.parent.name.startswith(".restore-") and copy.name == "archive.zip"
-    assert not [p for p in scratch.data_dir.iterdir() if p.name.startswith(".restore")]
-
-
-def test_the_private_copy_is_0600_and_removed_after_a_failed_restore(
-    archive: Path, scratch: Settings, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    real_verify = restore_module.verify_archive
-    modes: list[int] = []
-
-    def wrapped(source: Any) -> dict[str, Any]:
-        modes.append(Path(str(source)).stat().st_mode & 0o777)
-        return real_verify(source)
-
-    monkeypatch.setattr(restore_module, "verify_archive", wrapped)
-    monkeypatch.setattr(search_index, "find_drift", lambda _session: ["injected drift"])
-    with pytest.raises(RestoreError, match="drift"):
-        restore_archive(archive, scratch.data_dir)
-    assert modes == [0o600]
-    assert not [p for p in scratch.data_dir.iterdir() if p.name.startswith(".restore")]
-
-
-def test_verify_only_checks_the_copy_it_hashed(
-    archive: Path,
-    scratch: Settings,
-    monkeypatch: pytest.MonkeyPatch,
-    capsys: Any,
-) -> None:
-    good = hashlib.sha256(archive.read_bytes()).hexdigest()
-    real_verify = restore_module.verify_archive
-
-    def wrapped(source: Any) -> dict[str, Any]:
-        _rewrite_in_place(archive)  # after the hash was taken
-        return real_verify(source)
-
-    monkeypatch.setattr(restore_module, "verify_archive", wrapped)
-    monkeypatch.setenv("DATA_DIR", str(scratch.data_dir))
-    assert admin_main(["restore", str(archive), "--verify-only", "--expect-sha256", good]) == 0
-    assert good in capsys.readouterr().out
-    assert not [p for p in scratch.data_dir.iterdir() if p.name.startswith(".restore")]
-
-
-def test_a_full_volume_is_a_disk_full_error_before_anything_is_copied(
-    archive: Path, scratch: Settings, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    usage = shutil._ntuple_diskusage(100, 100, 1024)  # type: ignore[attr-defined]
-    monkeypatch.setattr(restore_module.shutil, "disk_usage", lambda _path: usage)
-    with pytest.raises(RestoreError, match="disk_full") as err:
-        restore_archive(archive, scratch.data_dir)
-    assert "nothing was changed" in str(err.value)
-    assert not scratch.database_path.exists()
-    assert _written(scratch.data_dir) == []  # refused before anything was written (but locks)
-
-
-def _fake_usage(monkeypatch: pytest.MonkeyPatch, free: int, total: int = 1 << 40) -> None:
-    usage = shutil._ntuple_diskusage(total, total - free, free)  # type: ignore[attr-defined]
-    monkeypatch.setattr(restore_module.shutil, "disk_usage", lambda _path: usage)
-
-
-def test_a_restore_needs_room_for_the_copy_and_the_extraction(
-    archive: Path, scratch: Settings, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    size = archive.stat().st_size
-    extracted = restore_module._extraction_size(archive)
-    assert extracted is not None and extracted > 0
-    needed = size + extracted + restore_module.RESTORE_MARGIN
-    _fake_usage(monkeypatch, needed - 1)  # room for the copy and margin, not for the extraction
-    assert needed - 1 > size + restore_module.RESTORE_MARGIN
-    with pytest.raises(RestoreError, match="disk_full") as err:
-        restore_archive(archive, scratch.data_dir)
-    assert "nothing was changed" in str(err.value) and "extracted catalog" in str(err.value)
-    assert _written(scratch.data_dir) == []  # refused before any copy (only lock files exist)
-    _fake_usage(monkeypatch, needed)
-    restore_archive(archive, scratch.data_dir)
-    assert scratch.database_path.is_file()
-
-
-def test_verify_only_keeps_a_reserve_free_so_a_running_app_is_not_starved(
-    archive: Path, scratch: Settings, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    size = archive.stat().st_size
-    # After the copy at least 256 MiB + 5% of the space that was free must remain.
-    minimum = int((size + restore_module.VERIFY_ONLY_RESERVE) / 0.95)
-    _fake_usage(monkeypatch, minimum - 4096)
-    with pytest.raises(RestoreError, match="disk_full") as err:
-        check_archive(archive, scratch.data_dir)
-    assert "leaves at least" in str(err.value) and "Nothing was changed" in str(err.value)
-    assert not scratch.data_dir.exists()
-    _fake_usage(monkeypatch, minimum + 4096)
-    manifest, _ = check_archive(archive, scratch.data_dir)
-    assert manifest["files"]
-    assert not [p for p in scratch.data_dir.iterdir() if p.name.startswith(".restore")]
-
-
-def test_enospc_during_extraction_is_disk_full_and_the_previous_catalog_is_untouched(
-    archive: Path, scratch: Settings, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    previous = _previous_catalog(archive, scratch)
-
-    def full(*_args: Any, **_kwargs: Any) -> None:
-        raise OSError(errno.ENOSPC, "No space left on device")
-
-    monkeypatch.setattr(restore_module, "_extract_members", full)
-    with pytest.raises(RestoreError, match="disk_full") as err:
-        restore_archive(archive, scratch.data_dir, force=True)
-    assert "nothing was changed" in str(err.value) and err.value.code == "disk_full"
-    assert _listing(scratch.data_dir) == previous
-    assert not [p for p in scratch.data_dir.iterdir() if p.name.startswith(".restore")]
-
-
-def test_enospc_during_the_swap_is_disk_full_and_rolls_back(
-    archive: Path, scratch: Settings, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    previous = _previous_catalog(archive, scratch)
-    _fail_the_staged_db_rename(monkeypatch, errno.ENOSPC)
-    with pytest.raises(RestoreError, match="disk_full") as err:
-        restore_archive(archive, scratch.data_dir, force=True)
-    monkeypatch.undo()
-    assert "back in place" in str(err.value)
-    assert err.value.code == "rolled_back" and err.value.touched is False
-    assert _listing(scratch.data_dir) == previous
-
-
-def test_a_partial_rollback_lists_what_was_put_back_and_what_is_still_aside(
-    archive: Path, scratch: Settings, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    _previous_catalog(archive, scratch)
-    _fail_the_staged_db_rename(monkeypatch)
-    images = scratch.data_dir / "images"
-    real_rmtree = shutil.rmtree
-
-    def stuck_rmtree(path: Any, *args: Any, **kwargs: Any) -> None:
-        if Path(path) == images:  # the restored images cannot be removed
-            raise OSError(errno.EBUSY, "injected: images busy")
-        real_rmtree(path, *args, **kwargs)
-
-    monkeypatch.setattr(shutil, "rmtree", stuck_rmtree)
-    with pytest.raises(RestoreError, match="put back in part") as err:
-        restore_archive(archive, scratch.data_dir, force=True)
-    monkeypatch.undo()
-    (aside,) = [p for p in scratch.data_dir.iterdir() if p.name.startswith(".restore-previous-")]
-    message = str(err.value)
-    assert f"Already put back: {scratch.database_path}" in message
-    assert f"Still in {aside}: images" in message
-    assert "injected: images busy" in message
-    assert scratch.database_path.is_file()  # the previous database really is back
-    assert (aside / "images" / "originals" / "previous-only.bin").is_file()
-
-
-# R2-06: what a crashed restore leaves behind
-
-
-def _crash_after_the_swap(
-    archive: Path,
-    scratch: Settings,
-    monkeypatch: pytest.MonkeyPatch,
-    *,
-    journal_started: bool = False,
-) -> tuple[Path, list[tuple[str, str]]]:
-    """A restore that dies after the swap: nothing clears ``aside`` away (what a kill -9 or a
-    power cut leaves). Returns the ``.restore-previous-*`` directory and the previous catalog's
-    file listing.
-
-    The journal then says ``started``, and the only advice is the journal's way out. With
-    ``journal_started=False`` it is removed afterwards: what a version before the journal left
-    (or a journal that a later, completed restore replaced), for which the leftover's own
-    scripts are the advice."""
-    previous = _previous_catalog(archive, scratch)
-
-    def killed(name: str) -> None:
-        if name == "swapped":
-            raise RestoreError("injected: the process died here")
-
-    monkeypatch.setattr(restore_module, "_pause_point", killed)
-    with pytest.raises(RestoreError, match="process died"):
-        restore_archive(archive, scratch.data_dir, force=True)
-    monkeypatch.undo()
-    (aside,) = [p for p in scratch.data_dir.iterdir() if p.name.startswith(".restore-previous-")]
-    if not journal_started:
-        journal_path(scratch.data_dir).unlink()
-    return aside, previous
-
-
-def _doctor(
-    scratch: Settings, monkeypatch: pytest.MonkeyPatch, capsys: Any
-) -> tuple[int, list[dict[str, str]]]:
-    monkeypatch.setenv("DATA_DIR", str(scratch.data_dir))
-    monkeypatch.setenv("BACKUP_DIR", str(scratch.backup_dir))
-    code = admin_main(["doctor", "--json"])
-    return code, [c for c in json.loads(capsys.readouterr().out) if c["name"] == "restore_leftover"]
-
-
-REPO = Path(__file__).resolve().parents[3]
-_DOCKER_RUN = "docker compose run --rm --no-deps --entrypoint sh slipcase -c"
-
-
-def _container_script(message: str, *, which: int = -1) -> str:
-    """The inner ``sh -c '…'`` script of the ``which``-th printed container command."""
-    lines = message.splitlines()
-    starts = [i for i, line in enumerate(lines) if line.strip() == f"{_DOCKER_RUN} '"]
-    assert starts, message
-    begin = starts[which]
-    end = next(i for i in range(begin + 1, len(lines)) if lines[i].strip() == "'")
-    return textwrap.dedent("\n".join(lines[begin + 1 : end])) + "\n"
-
-
-def _run_in_data(script: str, data_dir: Path) -> subprocess.CompletedProcess[str]:
-    """What the container does: ``sh -c`` the script with ``/data`` being ``data_dir``."""
-    assert "cd /data || exit 1" in script
-    return subprocess.run(
-        ["sh", "-c", script.replace("cd /data ", f"cd {data_dir} ", 1)],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-
-
-def _without_undone(listing: list[tuple[str, str]]) -> list[tuple[str, str]]:
-    """Without the aside directory and the WAL index (``-shm``, which every open rewrites)."""
-    return [
-        (path, h)
-        for path, h in listing
-        if not path.startswith(".restore-undone") and not path.endswith("-shm")
-    ]
-
-
-def _doctor_message(
-    scratch: Settings, monkeypatch: pytest.MonkeyPatch, capsys: Any
-) -> tuple[int, dict[str, str]]:
-    code, (check,) = _doctor(scratch, monkeypatch, capsys)
-    return code, check
-
-
-def test_doctor_fails_on_a_leftover_previous_catalog_and_its_steps_undo_the_restore(
-    archive: Path,
-    scratch: Settings,
-    monkeypatch: pytest.MonkeyPatch,
-    capsys: Any,
-) -> None:
-    aside, previous = _crash_after_the_swap(archive, scratch, monkeypatch)
-    code, check = _doctor_message(scratch, monkeypatch, capsys)
-    message = check["message"]
-    assert code == 1 and check["status"] == "fail"
-    assert str(aside) in message and "docker compose stop slipcase" in message
-    assert aside.is_dir()  # doctor never deletes it
-    # One step per line, never joined; the moves run in the container, not on the host.
-    lines = message.splitlines()
-    assert "      docker compose stop slipcase" in lines  # an indented line of its own
-    assert all(line.startswith("  ") for line in lines[1:])  # the block is indented
-    assert not any("docker compose stop" in line and "&&" in line for line in lines)
-    assert "compose directory" in message and "compose.yaml" in message
-    assert not any("cd data" in line for line in lines)
-    assert not any(line.strip().startswith("mv ") and "docker" in line for line in lines)
-    script = _container_script(message)
-    assert script.startswith("set -e\ncd /data || exit 1\n")
-    # The printed script, run in `/data`, puts the previous catalog back.
-    done = _run_in_data(script, scratch.data_dir)
-    assert done.returncode == 0, done.stderr
-    assert _without_undone(_listing(scratch.data_dir)) == _without_undone(previous)
-    assert (scratch.data_dir / "images" / "originals" / "previous-only.bin").is_file()
-    assert not aside.exists()
-    code, checks = _doctor(scratch, monkeypatch, capsys)
-    assert code == 0 and [c for c in checks if c["status"] == "fail"] == []
-
-
-def test_the_keep_choice_deletes_only_the_originals(
-    archive: Path, scratch: Settings, monkeypatch: pytest.MonkeyPatch, capsys: Any
-) -> None:
-    aside, _ = _crash_after_the_swap(archive, scratch, monkeypatch)
-    _, check = _doctor_message(scratch, monkeypatch, capsys)
-    restored = _listing(scratch.data_dir)
-    keep = _container_script(check["message"], which=0)
-    assert _run_in_data(keep, scratch.data_dir).returncode == 0
-    assert not aside.exists()
-    assert _listing(scratch.data_dir) == [
-        (p, h) for p, h in restored if not p.startswith(aside.name)
-    ]
-
-
-def test_a_failed_step_stops_the_recovery_script(
-    archive: Path, scratch: Settings, monkeypatch: pytest.MonkeyPatch, capsys: Any
-) -> None:
-    aside, _ = _crash_after_the_swap(archive, scratch, monkeypatch)
-    _, check = _doctor_message(scratch, monkeypatch, capsys)
-    (scratch.data_dir / ".restore-undone").mkdir()  # the first step now fails
-    before = _listing(scratch.data_dir)
-    done = _run_in_data(_container_script(check["message"]), scratch.data_dir)
-    assert done.returncode != 0
-    assert _listing(scratch.data_dir) == before and aside.is_dir()  # nothing moved
-
-
-def test_a_partial_rollback_leftover_gets_steps_that_never_touch_the_original_database(
-    archive: Path,
-    scratch: Settings,
-    monkeypatch: pytest.MonkeyPatch,
-    capsys: Any,
-) -> None:
-    previous = _previous_catalog(archive, scratch)
-    _fail_the_staged_db_rename(monkeypatch)
-    images = scratch.data_dir / "images"
-    real_rmtree = shutil.rmtree
-
-    def stuck_rmtree(path: Any, *args: Any, **kwargs: Any) -> None:
-        if Path(path) == images:
-            raise OSError(errno.EBUSY, "injected: images busy")
-        real_rmtree(path, *args, **kwargs)
-
-    monkeypatch.setattr(shutil, "rmtree", stuck_rmtree)
-    with pytest.raises(RestoreError, match="put back in part"):
-        restore_archive(archive, scratch.data_dir, force=True)
-    monkeypatch.undo()
-    (aside,) = [p for p in scratch.data_dir.iterdir() if p.name.startswith(".restore-previous-")]
-    assert sorted(p.name for p in aside.iterdir()) == ["images"]  # the DB was put back
-    journal_path(scratch.data_dir).unlink()  # as a version before the journal left it
-    code, check = _doctor_message(scratch, monkeypatch, capsys)
-    message = check["message"]
-    assert code == 1 and check["status"] == "fail"
-    assert "only the images" in message and "never touch" in message
-    script = _container_script(message)
-    assert "catalog.sqlite3" not in script and "db/" not in script
-    assert "rm -rf" not in message  # "keep the restored catalog" is not offered
-    db_before = scratch.database_path.read_bytes()
-    done = _run_in_data(script, scratch.data_dir)
-    assert done.returncode == 0, done.stderr
-    assert scratch.database_path.read_bytes() == db_before
-    assert _without_undone(_listing(scratch.data_dir)) == _without_undone(previous)
-    assert not aside.exists()
-
-
-def test_an_empty_leftover_is_a_warning_with_only_a_rmdir(
-    scratch: Settings, monkeypatch: pytest.MonkeyPatch, capsys: Any
-) -> None:
-    make_private_dirs(scratch.data_dir)
-    keep = scratch.data_dir / "images"
-    keep.mkdir()
-    (keep / "a.bin").write_bytes(b"original")
-    empty = scratch.data_dir / ".restore-previous-0123456789ab"
-    empty.mkdir(mode=0o700)
-    _, check = _doctor_message(scratch, monkeypatch, capsys)
-    message = check["message"]
-    assert check["status"] == "warn"  # (doctor's exit status here is about the missing database)
-    assert "is empty" in message and "safe to remove" in message
-    assert "rmdir" in message and "mv " not in message and "mkdir" not in message
-    assert "go back" not in message.lower()
-    assert _run_in_data(_container_script(message), scratch.data_dir).returncode == 0
-    assert not empty.exists() and (keep / "a.bin").read_bytes() == b"original"
-
-
-def test_a_staging_leftover_is_removed_by_the_printed_script(
-    scratch: Settings, monkeypatch: pytest.MonkeyPatch, capsys: Any
-) -> None:
-    make_private_dirs(scratch.data_dir)
-    stale = scratch.data_dir / ".restore-ba9876543210"
-    stale.mkdir(mode=0o700)
-    (stale / "archive.zip").write_bytes(b"x")
-    old = time.time() - 48 * 3600
-    os.utime(stale, (old, old))
-    _, check = _doctor_message(scratch, monkeypatch, capsys)
-    assert _run_in_data(_container_script(check["message"]), scratch.data_dir).returncode == 0
-    assert not stale.exists()
-
-
-def _deployment_blocks() -> dict[str, str]:
-    text = (REPO / "docs" / "deployment.md").read_text()
-    section = text[text.index("**If a restore is interrupted**") :]
-    section = section[: section.index("**Accounts, sessions and tokens after a restore**")]
-    blocks = re.findall(r"```sh\n(.*?)```", section, flags=re.S)
-    # The two scripts for a leftover (the one-line copy-out and delete commands are not these).
-    blocks = [b for b in blocks if 'PREV=".restore-previous-<id>"' in b]
-    return {"keep": blocks[0], "undo": blocks[1]}
-
-
-@pytest.mark.parametrize("name", ["keep", "undo"])
-def test_the_deployment_recovery_blocks_are_valid_shell(name: str) -> None:
-    block = _deployment_blocks()[name]
-    for shell in ("bash", "sh"):
-        done = subprocess.run([shell, "-n"], input=block, capture_output=True, text=True)
-        assert done.returncode == 0, done.stderr
-
-
-_DOCKER_STUB = r"""
-docker() {
-  echo "docker $1 $2" >> "$CALLS"
-  if [ "$1 $2" = "compose run" ]; then
-    shift 2
-    while [ "$1" != "-c" ]; do shift; done
-    script="$2"; shift 2
-    sh -c "${script//cd \/data /cd $DATA }" "$@"
-  fi
-}
-"""
-
-
-def _run_block(
-    block: str, tmp_path: Path, data_dir: Path, compose_dir: Path, prev: str
-) -> tuple[subprocess.CompletedProcess[str], list[str]]:
-    assert "cd ~/slipcase || exit 1" in block  # the installer's directory; run here in compose_dir
-    body = block.replace("~/slipcase", str(compose_dir)).replace("<id>", prev.split("-")[-1])
-    calls = tmp_path / "calls"
-    env = {**os.environ, "CALLS": str(calls), "DATA": str(data_dir)}
-    done = subprocess.run(
-        ["bash", "-c", _DOCKER_STUB + body], capture_output=True, text=True, env=env
-    )
-    return done, calls.read_text().splitlines() if calls.exists() else []
-
-
-def test_the_deployment_undo_block_puts_the_previous_catalog_back(
-    archive: Path, scratch: Settings, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
-    aside, previous = _crash_after_the_swap(archive, scratch, monkeypatch)
-    compose = tmp_path / "compose"
-    compose.mkdir()
-    done, calls = _run_block(
-        _deployment_blocks()["undo"], tmp_path, scratch.data_dir, compose, aside.name
-    )
-    assert done.returncode == 0, done.stderr
-    assert _without_undone(_listing(scratch.data_dir)) == _without_undone(previous)
-    assert calls == [
-        "docker compose stop",
-        "docker compose run",
-        "docker compose up",
-        "docker compose exec",
-    ]
-
-
-def test_the_deployment_undo_block_stops_when_a_step_fails_or_the_directory_is_wrong(
-    archive: Path, scratch: Settings, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
-    aside, _ = _crash_after_the_swap(archive, scratch, monkeypatch)
-    block = _deployment_blocks()["undo"]
-    done, calls = _run_block(block, tmp_path, scratch.data_dir, tmp_path / "missing", aside.name)
-    assert done.returncode != 0 and calls == []  # nothing runs in the wrong directory
-    compose = tmp_path / "compose"
-    compose.mkdir()
-    (scratch.data_dir / ".restore-undone").mkdir()  # makes the container's first step fail
-    done, calls = _run_block(block, tmp_path, scratch.data_dir, compose, aside.name)
-    assert done.returncode != 0
-    assert "docker compose up" not in calls  # the app is not started on a failed step
-    assert aside.is_dir()
-
-
-def test_doctor_warns_about_stale_staging_dirs_only(
-    scratch: Settings, monkeypatch: pytest.MonkeyPatch, capsys: Any
-) -> None:
-    make_private_dirs(scratch.data_dir)
-    fresh = scratch.data_dir / ".restore-0123456789ab"  # may belong to a running restore
-    stale = scratch.data_dir / ".restore-ba9876543210"
-    for path in (fresh, stale):
-        path.mkdir(mode=0o700)
-        (path / "archive.zip").write_bytes(b"x")
-    old = time.time() - 48 * 3600
-    os.utime(stale, (old, old))
-    _, checks = _doctor(scratch, monkeypatch, capsys)
-    (check,) = checks
-    assert check["status"] == "warn" and str(stale) in check["message"]
-    assert f"rm -rf {stale.name}" in check["message"]
-    assert "docker compose run --rm --no-deps --entrypoint sh slipcase -c" in check["message"]
-    assert fresh.is_dir() and stale.is_dir()  # warn only: doctor has no fix mode
-
-
-def _doctor_checks(
-    scratch: Settings, monkeypatch: pytest.MonkeyPatch, capsys: Any
-) -> tuple[int, dict[str, list[dict[str, str]]]]:
-    monkeypatch.setenv("DATA_DIR", str(scratch.data_dir))
-    monkeypatch.setenv("BACKUP_DIR", str(scratch.backup_dir))
-    capsys.readouterr()
-    code = admin_main(["doctor", "--json"])
-    by_name: dict[str, list[dict[str, str]]] = {}
-    for check in json.loads(capsys.readouterr().out):
-        by_name.setdefault(check["name"], []).append(check)
-    return code, by_name
-
-
-#: What advice for a leftover must never contain while the journal says started: no script, no
-#: deletion, and none of the claims that are false for a part-restored catalog.
-_NOT_WHILE_STARTED = (
-    "rm -rf",
-    "mv ",
-    "Keep the restored",
-    "now sees",
-    "go back",
-    "migrate",
-)
-
-
-def _assert_only_the_journal_way_out(message: str, aside: Path) -> None:
-    for banned in _NOT_WHILE_STARTED:
-        assert banned not in message, (banned, message)
-    # The one command given is the copy out (into /backups), which changes nothing in /data.
-    commands = message.split("--entrypoint sh slipcase -c ")[1:]
-    commands = [c for c in commands if not c.startswith("'ls /backups'")]  # and the listing
-    copy = f"/backups/catalog-before-restore-{aside.name.rsplit('-', 1)[1]}"
-    assert commands and all(
-        c.startswith(f"'mkdir -m 700 {copy} && cp -a /data/{aside.name}/. {copy}/'")
-        for c in commands
-    )
-    assert aside.name in message
-    assert "did not finish" in message and "Do not delete" in message
-    # The journal's way out is said once, by the journal's own line, and pointed to here.
-    assert "restore --status" in message and "The way out is" not in message
-
-
-@pytest.mark.parametrize("point", ["swapped", "aside"])
-def test_with_the_journal_started_the_advice_is_only_the_journals_way_out(
-    archive: Path,
-    scratch: Settings,
-    monkeypatch: pytest.MonkeyPatch,
-    capsys: Any,
-    caplog: pytest.LogCaptureFixture,
-    point: str,
-) -> None:
-    """The review's case: a restore killed at "aside" (the originals moved aside, nothing placed)
-    or after the swap. Doctor and start-up must not say "keep the restored catalog" (it is not
-    there, and starting gives 77), offer to delete the originals, or "go back" by hand (the
-    journal would still say started), and doctor must not suggest `migrate` (an empty catalog
-    inside the part-restored one)."""
-    if point == "swapped":
-        aside, _ = _crash_after_the_swap(archive, scratch, monkeypatch, journal_started=True)
-    else:  # a kill at "aside": what the swap leaves, made by hand (a raise there rolls back)
-        _previous_catalog(archive, scratch)
-        aside = scratch.data_dir / ".restore-previous-0123456789ab"
-        aside.mkdir(mode=0o700)
-        for name in os.listdir(scratch.data_dir / "db"):
-            os.replace(scratch.data_dir / "db" / name, aside / name)
-        os.replace(scratch.data_dir / "images", aside / "images")
-        journal.mark_started(
-            scratch.data_dir, op="op-cut", archive=str(archive), archive_sha256=None,
-            aside=aside.name,
-        )  # fmt: skip
-    code, checks = _doctor_checks(scratch, monkeypatch, capsys)
-    assert code == 1
-    (leftover,) = checks["restore_leftover"]
-    assert leftover["status"] == "fail"
-    _assert_only_the_journal_way_out(leftover["message"], aside)
-    (journal_check,) = checks["restore_journal"]
-    assert journal_check["status"] == "fail" and "did not finish" in journal_check["message"]
-    assert all("migrate" not in c["message"] for cs in checks.values() for c in cs)
-    if point == "aside":
-        assert not scratch.database_path.exists()  # doctor made no empty catalog
-    # Start-up gives the same advice (the server itself refuses before it gets there).
-    caplog.set_level(logging.WARNING)
-    app = create_app(scratch, web_dir=scratch.data_dir / "no-web")
-    with TestClient(app, base_url="http://localhost:8080"):
-        pass
-    (warning,) = [
-        r.getMessage()
-        for r in caplog.records
-        if r.name == "slipcase.main" and aside.name in r.getMessage()
-    ]
-    _assert_only_the_journal_way_out(warning, aside)
-    assert aside.is_dir()
-
-
-def test_a_full_leftover_with_no_catalog_in_place_is_only_put_back(
-    archive: Path, scratch: Settings, monkeypatch: pytest.MonkeyPatch, capsys: Any
-) -> None:
-    """No journal (a version before it), the originals aside and no database in place: "keep the
-    catalog in place" would delete the only catalog there is; only putting it back is offered."""
-    aside, _ = _crash_after_the_swap(archive, scratch, monkeypatch)
-    for path in (scratch.data_dir / "db").iterdir():
-        path.unlink()
-    _, check = _doctor_message(scratch, monkeypatch, capsys)
-    message = check["message"]
-    assert "rm -rf" not in message and "now sees" not in message
-    assert "no catalog in db/" in message
-    done = _run_in_data(_container_script(message), scratch.data_dir)
-    assert done.returncode == 0, done.stderr
-    assert scratch.database_path.is_file() and not aside.exists()
-
-
-def test_a_full_leftover_without_a_journal_describes_what_is_there(
-    archive: Path, scratch: Settings, monkeypatch: pytest.MonkeyPatch, capsys: Any
-) -> None:
-    aside, _ = _crash_after_the_swap(archive, scratch, monkeypatch)
-    _, check = _doctor_message(scratch, monkeypatch, capsys)
-    message = check["message"]
-    assert "now sees" not in message and "did not finish" not in message
-    assert "no restore is recorded" in message
-    assert "Keep the catalog in place" in message and f"rm -rf {aside.name}" in message
-
-
-def test_a_signal_while_the_run_directory_is_made_leaves_nothing_behind(
-    archive: Path, scratch: Settings, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """Between making ``.restore-new-*`` and renaming it, a signal (or any error) removes it."""
-    real_flock = fcntl.flock
-
-    def interrupted(fd: int, op: int) -> None:
-        building = [p for p in scratch.data_dir.iterdir() if p.name.startswith(".restore-new-")]
-        if op == fcntl.LOCK_EX and building:  # the run directory's lock, before its rename
-            raise restore_module.RestoreCancelled(signal.SIGINT)
-        real_flock(fd, op)
-
-    monkeypatch.setattr(restore_module.fcntl, "flock", interrupted)
-    with pytest.raises(restore_module.RestoreCancelled):
-        restore_archive(archive, scratch.data_dir)
-    monkeypatch.undo()
-    assert [p.name for p in scratch.data_dir.iterdir() if p.name.startswith(".restore")] == []
-
-
-def test_a_stale_run_directory_still_being_made_is_reported_and_removed(
-    scratch: Settings, monkeypatch: pytest.MonkeyPatch, capsys: Any
-) -> None:
-    """What a SIGKILL between making it and renaming it leaves: reported like staging."""
-    make_private_dirs(scratch.data_dir)
-    stale = scratch.data_dir / ".restore-new-0123456789ab"
-    stale.mkdir(mode=0o700)
-    (stale / ".lock").write_bytes(b"")
-    old = time.time() - 48 * 3600
-    os.utime(stale, (old, old))
-    assert [p.path.name for p in find_restore_leftovers(scratch.data_dir)] == [stale.name]
-    _, check = _doctor_message(scratch, monkeypatch, capsys)
-    assert check["status"] == "warn"
-    assert _run_in_data(_container_script(check["message"]), scratch.data_dir).returncode == 0
-    assert not stale.exists()
-
-
-def test_startup_warns_about_every_restore_leftover(
-    archive: Path,
-    scratch: Settings,
-    monkeypatch: pytest.MonkeyPatch,
-    caplog: pytest.LogCaptureFixture,
-) -> None:
-    aside, _ = _crash_after_the_swap(archive, scratch, monkeypatch)
-    staging = scratch.data_dir / ".restore-0123456789ab"
-    staging.mkdir(mode=0o700)  # even a fresh one: nothing can be restoring while an app starts
-    caplog.set_level(logging.WARNING)
-    app = create_app(scratch, web_dir=scratch.data_dir / "no-web")
-    with TestClient(app, base_url="http://localhost:8080"):
-        pass
-    messages = [r.getMessage() for r in caplog.records if r.name == "slipcase.main"]
-    assert any(
-        str(aside) in m and "interrupted restore" in m and "Stop the app" in m for m in messages
-    )
-    assert any(str(staging) in m for m in messages)
-    assert aside.is_dir() and staging.is_dir()  # never deleted automatically
-
-
-# R3-05: a live copy is never reported as a leftover; cheap refusals come before any copy
-
-
-def _hold(run_dir: Path) -> int:
-    fd = os.open(run_dir / ".lock", os.O_RDWR | os.O_CREAT, 0o600)
-    fcntl.flock(fd, fcntl.LOCK_EX)
-    return fd
-
-
-def test_a_run_directory_whose_lock_is_held_is_not_reported(
-    scratch: Settings, monkeypatch: pytest.MonkeyPatch, capsys: Any
-) -> None:
-    make_private_dirs(scratch.data_dir)
-    live = scratch.data_dir / ".restore-0123456789ab"
-    dead = scratch.data_dir / ".restore-ba9876543210"
-    for path in (live, dead):
-        path.mkdir(mode=0o700)
-        (path / "archive.zip").write_bytes(b"x")
-    old = time.time() - 48 * 3600
-    for path in (live, dead):
-        os.utime(path, (old, old))
-    fd = _hold(live)
-    try:
-        names = [leftover.path.name for leftover in find_restore_leftovers(scratch.data_dir)]
-        assert names == [dead.name]  # start-up's view: grace 0, only the unheld one
-        _, checks = _doctor(scratch, monkeypatch, capsys)
-        assert [live.name in c["message"] for c in checks] == [False]
-        assert dead.name in checks[0]["message"]
-    finally:
-        os.close(fd)
-    names = [leftover.path.name for leftover in find_restore_leftovers(scratch.data_dir)]
-    assert names == [live.name, dead.name]  # released: now it is one
-
-
-def test_a_running_restore_is_not_reported_by_start_up_or_doctor_and_its_dir_is_removed(
-    archive: Path, scratch: Settings, monkeypatch: pytest.MonkeyPatch, capsys: Any
-) -> None:
-    inside = threading.Event()
-    release = threading.Event()
-    real_check = restore_module._check_copy
-
-    def slow_check(*args: Any, **kwargs: Any) -> Any:
-        inside.set()
-        assert release.wait(30)
-        return real_check(*args, **kwargs)
-
-    monkeypatch.setattr(restore_module, "_check_copy", slow_check)
-    outcome: list[BaseException] = []
-
-    def run() -> None:
-        try:
-            restore_archive(archive, scratch.data_dir)
-        except BaseException as exc:
-            outcome.append(exc)
-
-    thread = threading.Thread(target=run)
-    thread.start()
-    try:
-        assert inside.wait(30)
-        (run_dir,) = [p for p in scratch.data_dir.iterdir() if p.name.startswith(".restore-")]
-        assert (run_dir / "archive.zip").is_file()  # the copy exists: this is a live run
-        os.utime(run_dir, (time.time() - 99 * 3600,) * 2)  # even one that looks ancient
-        assert find_restore_leftovers(scratch.data_dir) == []
-        _, checks = _doctor(scratch, monkeypatch, capsys)
-        assert checks == []
-    finally:
-        release.set()
-        thread.join(60)
-    assert outcome == []
-    assert not [p for p in scratch.data_dir.iterdir() if p.name.startswith(".restore")]
-
-
-def test_a_non_force_restore_over_a_catalog_is_refused_before_any_copy(
-    archive: Path, scratch: Settings, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    _previous_catalog(archive, scratch)
-    before = _listing(scratch.data_dir)
-    names_before = sorted(p.name for p in scratch.data_dir.rglob("*"))
-
-    def never(*_args: Any, **_kwargs: Any) -> Any:
-        raise AssertionError("the archive must not be copied")
-
-    monkeypatch.setattr(restore_module, "_copy_archive", never)
-    monkeypatch.setattr(restore_module, "_run_dir", never)
-    with pytest.raises(RestoreError, match="already holds a catalog") as err:
-        restore_archive(archive, scratch.data_dir)
-    assert "Nothing was copied" in str(err.value)
-    assert _listing(scratch.data_dir) == before
-    assert sorted(p.name for p in scratch.data_dir.rglob("*")) == names_before
-
-
-def test_a_running_app_is_refused_before_any_copy(
-    archive: Path, scratch: Settings, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    app_lock = InstanceLock(scratch.data_dir)
-    app_lock.acquire_shared()
-
-    def never(*_args: Any, **_kwargs: Any) -> Any:
-        raise AssertionError("the archive must not be copied")
-
-    monkeypatch.setattr(restore_module, "_copy_archive", never)
-    try:
-        with pytest.raises(CatalogInUse, match="another Slipcase server or a restore"):
-            restore_archive(archive, scratch.data_dir)
-    finally:
-        app_lock.release()
-    assert _written(scratch.data_dir) == []
-
-
-def test_verify_only_takes_no_instance_lock(archive: Path, scratch: Settings) -> None:
-    app_lock = InstanceLock(scratch.data_dir)
-    app_lock.acquire_shared()  # an app is running
-    try:
-        manifest, _ = check_archive(archive, scratch.data_dir)
-    finally:
-        app_lock.release()
-    assert manifest["files"]
+    assert copy != archive and copy.parent.parent == scratch.data_dir / "catalogs"
+    assert copy.parent.name.startswith(".staging-") and copy.name == "archive.zip"
     assert not [p for p in scratch.data_dir.iterdir() if p.name.startswith(".restore")]
 
 
@@ -1433,7 +541,7 @@ def test_a_restore_keeps_this_machines_https_certificate(
     tls.mkdir()
     key = tls / "key.pem"
     key.write_bytes(b"existing-key")
-    client.app.state.instance_lock.release()  # type: ignore[attr-defined]
+    client.app.state.catalog_lock.release()  # type: ignore[attr-defined]
     db.dispose()
     restore_archive(archive, settings.data_dir, force=True)
     assert key.read_bytes() == b"existing-key"
@@ -1442,3 +550,22 @@ def test_a_restore_keeps_this_machines_https_certificate(
 def test_a_clean_restore_brings_no_certificate(archive: Path, scratch: Settings) -> None:
     restore_archive(archive, scratch.data_dir)
     assert not (scratch.data_dir / "tls").exists()
+
+
+def test_declared_missing_image_is_recorded_as_a_restore_warning(
+    rich: RichCatalog, settings: Settings, scratch: Settings
+) -> None:
+    from slipcase.services.portability.journal import read_record
+
+    next((settings.images_dir / "originals").rglob("*.*")).unlink()
+    made = create_backup(
+        settings,
+        gate=MaintenanceGate(settings.data_dir),
+        retention=7,
+        trigger="manual",
+        created_by="user:ada",
+    )
+    report = restore_archive(made.path, scratch.data_dir)
+    assert report.image_problems == made.problems
+    assert report.warnings and "missing" in report.warnings[0]
+    assert read_record(scratch.data_dir).metadata["warnings"] == list(report.warnings)

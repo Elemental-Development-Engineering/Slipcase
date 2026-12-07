@@ -29,6 +29,7 @@ WRITE_OPTIONS: dict[str, Any] = {BEGIN_OPTION: "IMMEDIATE"}
 BUSY_TIMEOUT_MS = 5000
 
 PRAGMAS = (
+    "PRAGMA trusted_schema = OFF",
     "PRAGMA foreign_keys=ON",
     "PRAGMA journal_mode=WAL",
     f"PRAGMA busy_timeout={BUSY_TIMEOUT_MS}",
@@ -61,7 +62,7 @@ def apply_pragmas(dbapi_connection: sqlite3.Connection) -> None:
 
 
 def create_db_engine(path: Path, *, create_dirs: bool = True) -> Engine:
-    """Create the engine for the catalog DB at ``path`` (``$DATA_DIR/db/catalog.sqlite3``)."""
+    """Open a catalog engine at ``path`` (``$DATA_DIR/current/db/catalog.sqlite3``)."""
     if create_dirs:
         make_private_dirs(path.parent)
     url = URL.create("sqlite+pysqlite", database=str(path))

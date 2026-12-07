@@ -172,7 +172,7 @@ def test_a_filesystem_that_cannot_lock_fails_open_with_one_warning(
         with hold_catalog(tmp_path):  # an admin command carries on too
             pass
     warnings = [r for r in caplog.records if r.name == "slipcase.catalog_lock"]
-    assert len(warnings) == 2  # one per attempt, never a stream
+    assert len(warnings) == 1  # once per filesystem location
     assert all(r.levelno == logging.WARNING for r in warnings)
     assert str(tmp_path) in warnings[0].getMessage()
     assert "cannot lock" in warnings[0].getMessage()
@@ -271,7 +271,7 @@ def test_the_server_starts_on_a_filesystem_that_cannot_lock(
     monkeypatch.setattr(cl.fcntl, "flock", _flock_failing(errno.ENOLCK))
     served: list[Any] = []
     monkeypatch.setattr(entry.uvicorn, "run", lambda app, **_k: served.append(app))
-    # The M8-03 instance lock is flock too; on such a filesystem it is its concern, not ours.
+    # A shared warning covers catalog ownership and maintenance gate acquisition.
     monkeypatch.setattr(entry, "_serve", lambda settings: served.append(settings) or 0)
     assert entry.main() == 0
     assert served
@@ -324,6 +324,9 @@ def test_commands_meant_for_a_live_server_take_no_lock(
     data_dir = _server_env(monkeypatch, tmp_path)
     (data_dir / "db").mkdir(parents=True)
     (data_dir / "db" / "catalog.sqlite3").write_bytes(migrated_template.read_bytes())
+    from slipcase.catalog_layout import ensure_catalog_layout
+
+    ensure_catalog_layout(data_dir)
     with held_by_other_process(data_dir):
         assert cli.main(argv) == 0
 

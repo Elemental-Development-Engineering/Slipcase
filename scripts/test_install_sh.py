@@ -1695,7 +1695,7 @@ class InstallerCases:
         calls = self.sb.calls()
         old = "slipcase-backup-20260101T000000Z-0000abc1-kept-pre-update.zip"
         safety = "slipcase-backup-20260102T000000Z-0000abc2-kept-pre-rollback.zip"
-        verify = calls.index(f"docker compose exec -T slipcase slipcase-admin restore /backups/{old} --verify-only --json")
+        verify = calls.index(f"docker compose exec -T slipcase slipcase-admin restore /backups/{old} --verify-only --json --data-dir /data/tmp/verify")
         backup = [i for i, c in enumerate(calls) if c.startswith("docker compose run --rm --no-deps slipcase slipcase-admin backup --keep pre-rollback --op ")][0]
         stop = [i for i, c in enumerate(calls) if c.startswith("docker stop cid")][0]
         t.assertLess(verify, stop)
@@ -2552,7 +2552,7 @@ class InstallerCases:
         self.rolled_forward()
         out = self.ok(self.sb.helper("rollback", tty="rollback\n"))
         calls = self.sb.calls()
-        verify = calls.index(f"docker compose exec -T slipcase slipcase-admin restore /backups/{self.PRE1} --verify-only --json")
+        verify = calls.index(f"docker compose exec -T slipcase slipcase-admin restore /backups/{self.PRE1} --verify-only --json --data-dir /data/tmp/verify")
         stop = [i for i, c in enumerate(calls) if c.startswith("docker stop cid")][0]
         safety = [i for i, c in enumerate(calls) if c.startswith("docker compose run --rm --no-deps slipcase slipcase-admin backup --keep pre-rollback --op ")][0]
         restore = self.restore_runs()[0]

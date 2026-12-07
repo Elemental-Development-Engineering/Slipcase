@@ -104,7 +104,7 @@ def _count(db: Database, table: str, where: str = "1=1", **params: Any) -> int:
 
 
 def _files(settings: Settings) -> list[Path]:
-    root = settings.data_dir / "images"
+    root = settings.images_dir
     return sorted(p for p in root.rglob("*") if p.is_file()) if root.exists() else []
 
 
@@ -161,7 +161,7 @@ def test_upload_strips_exif_gps_and_applies_orientation(
     row = _row(db, body["id"])
     assert row["storage_key"].startswith(f"originals/{body['id'][:2]}/{body['id']}-")
     (stored,) = _files(settings)
-    assert stored == (settings.data_dir / "images" / row["storage_key"]).resolve()
+    assert stored.resolve() == (settings.images_dir / row["storage_key"]).resolve()
     data = stored.read_bytes()
     assert hashlib.sha256(data).hexdigest() == body["sha256"] == row["sha256"]
     assert len(data) == body["byte_size"]
@@ -629,7 +629,7 @@ def test_variants_job_for_a_deleted_image_or_bad_master(
     first = _ok(_upload(client, fx.jpeg_with_gps(), work_id=entry["work"]["id"]))
     second = _ok(_upload(client, fx.png(), work_id=entry["work"]["id"]))
     # Tamper with the second master on disk: its checksum no longer matches.
-    master = settings.data_dir / "images" / _row(db, second["id"])["storage_key"]
+    master = settings.images_dir / _row(db, second["id"])["storage_key"]
     master.write_bytes(master.read_bytes() + b"x")
     with db.write() as session:  # the first image vanishes behind the job's back
         session.execute(text("DELETE FROM images WHERE id = :id"), {"id": first["id"]})
@@ -982,3 +982,24 @@ def test_oversized_icc_profile_is_dropped_before_colour_management(
     result = codec.sanitize(image, "PNG")
     with Image.open(io.BytesIO(result.data)) as master:
         assert "icc_profile" not in master.info
+
+
+def test_variant_job_retries_while_backup_holds_gate(
+    app: FastAPI,
+    client: TestClient,
+    db: Database,
+    settings: Settings,
+    entry: dict[str, Any],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from slipcase.domain.clock import parse_timestamp
+
+    image = _ok(_upload(client, fx.png(), work_id=entry["work"]["id"]))
+    with app.state.maintenance_gate.hold():
+        pending = app.state.jobs.run_once()
+        assert pending.state is JobState.PENDING
+        assert json.loads(_row(db, image["id"])["variants"]) == []
+        assert not (settings.images_dir / "variants").exists()
+    monkeypatch.setattr(app.state.jobs, "clock", lambda: parse_timestamp(pending.run_after))
+    done = app.state.jobs.run_once()
+    assert done.state is JobState.SUCCEEDED and done.result["variants"] == [320, 1200]

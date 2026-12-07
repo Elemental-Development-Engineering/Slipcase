@@ -1,12 +1,6 @@
-"""The maintenance gate and the instance lock (ADR-0007 "Archive procedure" step 1; plan §13.4).
+"""Advisory cross-process locks for catalog mutations and backups.
 
-Both are advisory ``flock`` locks on files under ``$DATA_DIR/locks/``, so they work across
-processes as well as threads: the server, a ``docker compose run … slipcase-admin`` container
-and the job worker thread all see the same locks (one host kernel, one ``/data`` volume). A lock
-is released when its file descriptor is closed, which the kernel also does when a process dies,
-so a crash never leaves a stale lock behind.
-
-**Maintenance gate.** Every real (non-dry-run) mutation holds the gate *shared* for its whole
+Every real (non-dry-run) mutation holds the gate *shared* for its whole
 pipeline run, file writes and after-commit retirements included (:meth:`MaintenanceGate.mutation`).
 A backup holds it *exclusive* (:meth:`MaintenanceGate.hold`) while it snapshots the database and
 copies the image files that snapshot references, so no image the snapshot names can be retired
@@ -14,13 +8,6 @@ under it and no half-finished upload can be referenced. Writer preference comes 
 "intent" lock: the backup takes the intent lock first, after which new mutations are refused at
 once with ``503 MAINTENANCE_IN_PROGRESS`` (``Retry-After``) while the ones already running drain.
 Reads never touch the gate.
-
-**Instance lock.** The server holds ``instance.lock`` shared for its lifetime; ``slipcase-admin
-restore`` takes it exclusive and so refuses to run while an app process uses the same data
-directory (and a server cannot start while a restore runs). Taken in the app's lifespan, it covers
-in-process apps too; ``python -m slipcase`` also holds the exclusive catalog lock
-(:mod:`slipcase.catalog_lock`), which keeps a second server off the catalog. Both refuse with
-the same message (:func:`slipcase.catalog_lock.in_use_message`).
 """
 
 from __future__ import annotations
@@ -29,19 +16,17 @@ import fcntl
 import os
 import time
 from collections.abc import Iterator
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 from pathlib import Path
 from typing import Final
 
-from slipcase.catalog_lock import in_use_message
+from slipcase.catalog_lock import lock_unsupported
 from slipcase.db.engine import make_private_dirs
 from slipcase.errors import AppError, ErrorCode
 
 __all__ = [
     "DEFAULT_RETRY_AFTER_SECONDS",
     "GateTimeout",
-    "InstanceBusy",
-    "InstanceLock",
     "MaintenanceGate",
     "lock_dir",
     "maintenance_in_progress",
@@ -60,10 +45,6 @@ class GateTimeout(RuntimeError):
     """The gate could not be taken in time (mutations kept running, or another backup holds it)."""
 
 
-class InstanceBusy(RuntimeError):
-    """The data directory is in use by another process (a running app, or a restore)."""
-
-
 def maintenance_in_progress(retry_after: int = DEFAULT_RETRY_AFTER_SECONDS) -> AppError:
     return AppError(
         503,
@@ -80,11 +61,14 @@ def _open(path: Path) -> int:
     return os.open(path, os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW | os.O_CLOEXEC, 0o600)
 
 
-def _try(fd: int, mode: int) -> bool:
+def _try(fd: int, mode: int, data_dir: Path) -> bool:
     try:
         fcntl.flock(fd, mode | fcntl.LOCK_NB)
     except BlockingIOError:
         return False
+    except OSError as exc:
+        if not lock_unsupported(exc, data_dir):
+            raise
     return True
 
 
@@ -93,6 +77,7 @@ class MaintenanceGate:
     between calls (every call opens its own descriptors)."""
 
     def __init__(self, data_dir: Path, *, retry_after: int = DEFAULT_RETRY_AFTER_SECONDS) -> None:
+        self.data_dir = data_dir
         self.gate_path = lock_dir(data_dir) / "maintenance.lock"
         self.intent_path = lock_dir(data_dir) / "maintenance-intent.lock"
         self.retry_after = retry_after
@@ -101,19 +86,18 @@ class MaintenanceGate:
     def mutation(self) -> Iterator[None]:
         """Hold the gate shared for one mutation; ``503 MAINTENANCE_IN_PROGRESS`` when a backup
         holds it or is waiting for it."""
-        intent = _open(self.intent_path)
-        try:
-            if not _try(intent, fcntl.LOCK_SH):
-                raise maintenance_in_progress(self.retry_after)
-        finally:
-            os.close(intent)
-        gate = _open(self.gate_path)
-        try:
-            if not _try(gate, fcntl.LOCK_SH):
-                raise maintenance_in_progress(self.retry_after)
+        with ExitStack() as stack:
+            intent = _open(self.intent_path)
+            try:
+                if not _try(intent, fcntl.LOCK_SH, self.data_dir):
+                    raise maintenance_in_progress(self.retry_after)
+                gate = _open(self.gate_path)
+                stack.callback(os.close, gate)
+                if not _try(gate, fcntl.LOCK_SH, self.data_dir):
+                    raise maintenance_in_progress(self.retry_after)
+            finally:
+                os.close(intent)
             yield
-        finally:
-            os.close(gate)
 
     @contextmanager
     def hold(self, *, timeout: float = 60.0) -> Iterator[None]:
@@ -121,12 +105,12 @@ class MaintenanceGate:
         running ones to finish, then yield. :class:`GateTimeout` if that does not happen."""
         intent = _open(self.intent_path)
         try:
-            if not _try(intent, fcntl.LOCK_EX):
+            if not _try(intent, fcntl.LOCK_EX, self.data_dir):
                 raise GateTimeout("another maintenance task holds the gate")
             gate = _open(self.gate_path)
             try:
                 deadline = time.monotonic() + timeout
-                while not _try(gate, fcntl.LOCK_EX):
+                while not _try(gate, fcntl.LOCK_EX, self.data_dir):
                     if time.monotonic() >= deadline:
                         raise GateTimeout(
                             f"running changes did not finish within {timeout:g} seconds"
@@ -142,40 +126,6 @@ class MaintenanceGate:
         """True while a backup holds (or waits for) the gate."""
         intent = _open(self.intent_path)
         try:
-            return not _try(intent, fcntl.LOCK_SH)
+            return not _try(intent, fcntl.LOCK_SH, self.data_dir)
         finally:
             os.close(intent)
-
-
-class InstanceLock:
-    """``$DATA_DIR/locks/instance.lock``: shared for a running app, exclusive for a restore."""
-
-    def __init__(self, data_dir: Path) -> None:
-        self.path = lock_dir(data_dir) / "instance.lock"
-        self._fd: int | None = None
-
-    def acquire_shared(self) -> None:
-        """Called by the server at start-up; :class:`InstanceBusy` while a restore runs."""
-        if self._fd is not None:
-            return
-        fd = _open(self.path)
-        if not _try(fd, fcntl.LOCK_SH):
-            os.close(fd)
-            raise InstanceBusy(in_use_message(self.path.parent.parent))
-        self._fd = fd
-
-    def release(self) -> None:
-        if self._fd is not None:
-            os.close(self._fd)
-            self._fd = None
-
-    @contextmanager
-    def exclusive(self) -> Iterator[None]:
-        """Held by ``slipcase-admin restore``; :class:`InstanceBusy` while an app runs."""
-        fd = _open(self.path)
-        try:
-            if not _try(fd, fcntl.LOCK_EX):
-                raise InstanceBusy(in_use_message(self.path.parent.parent))
-            yield
-        finally:
-            os.close(fd)

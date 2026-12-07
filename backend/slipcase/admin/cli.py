@@ -14,24 +14,6 @@ change canonical data must go through the mutation pipeline as ``ctx.actor``
 (``system:admin-cli``); only schema migrations bypass it. The CLI talks to the database
 directly because it runs as the host operator inside the container (never as an agent).
 
-Exit status: 0 success, 1 failure, 2 usage or configuration error, 75 when a command that
-replaces or migrates the catalog (``restore``, ``restore-snapshot``, ``migrate``) finds another
-Slipcase server or restore using it (:mod:`slipcase.catalog_lock`). ``restore``,
-``restore-snapshot`` and ``backup`` also use 76 (refused, nothing changed) and ``restore`` 77
-(started and did not finish): :mod:`slipcase.services.portability.journal`.
-
-**While a restore is unfinished** (the journal says ``started``) every command that opens the
-catalog refuses with 76 before its handler runs (one line naming the way out; with ``--json``,
-:func:`slipcase.admin.output.refusal_view` with ``code: restore_unfinished``). Only the commands
-that set ``unfinished_restore_ok`` run: ``restore`` (the way out), ``doctor`` (it says what to
-do) and ``backup`` (it refuses by itself, with the same code, except ``--list-kept``); and those
-that need no settings at all (``qr``, ``clients``).
-
-**Signals.** :mod:`slipcase.admin.entry` handles SIGINT, SIGTERM and SIGHUP before the imports.
-Here ``restore`` runs inside :func:`~slipcase.services.portability.restore.signal_guard` (76
-``cancelled`` until its journal says ``started``, then deferred); any other command stops with
-one line and exit ``128 + signal``, never a traceback. A reader of stdout that has gone (EPIPE)
-does not change the exit status: the output is dropped quietly.
 """
 
 from __future__ import annotations
@@ -63,11 +45,6 @@ from slipcase.db.session import Database
 from slipcase.security.actor import Actor
 from slipcase.services.pipeline import Pipeline
 from slipcase.services.portability.gate import MaintenanceGate
-from slipcase.services.portability.journal import (
-    EXIT_RESTORE_REFUSED,
-    read_journal,
-    unfinished_message,
-)
 from slipcase.storage import chown_hint
 
 __all__ = ["COMMAND_MODULES", "CliContext", "CliError", "build_parser", "main", "register_module"]
@@ -101,18 +78,6 @@ class CliError(Exception):
         self.refusal = refusal
 
 
-def refuse_if_unfinished(data_dir: Any) -> None:
-    """:class:`CliError` (76, ``restore_unfinished``) while ``data_dir``'s restore journal says
-    ``started``: the catalog there may be half restored."""
-    state = read_journal(data_dir)
-    if state.state == "started":
-        raise CliError(
-            "refused, nothing was changed: " + unfinished_message(data_dir, state),
-            code=EXIT_RESTORE_REFUSED,
-            refusal="restore_unfinished",
-        )
-
-
 class Interrupted(BaseException):
     """SIGINT, SIGTERM or SIGHUP during a command other than ``restore``."""
 
@@ -124,10 +89,6 @@ class Interrupted(BaseException):
 
 def _interrupt(signum: int, frame: FrameType | None) -> None:
     raise Interrupted(signum)
-
-
-def _ignore(signum: int, frame: FrameType | None) -> None:
-    """After a restore's own handling has ended: the command is done, the process exits."""
 
 
 class _QuietPipe:
@@ -257,8 +218,6 @@ def main(argv: Sequence[str] | None = None) -> int:
     stdout, stderr = sys.stdout, sys.stderr
     sys.stdout, sys.stderr = _QuietPipe(stdout), _QuietPipe(stderr)
     try:
-        if getattr(args, "cancellable", False):
-            return _run_restore(args, handler)
         for sig in entry.HANDLED:
             signal.signal(sig, _interrupt)
         try:
@@ -275,26 +234,6 @@ def main(argv: Sequence[str] | None = None) -> int:
         sys.stdout, sys.stderr = stdout, stderr
         for sig, handler_was in previous.items():
             signal.signal(sig, handler_was)
-
-
-def _run_restore(args: argparse.Namespace, handler: Any) -> int:
-    """``restore`` inside the restore's signal handling, from before its settings are read: a
-    signal is a refusal (76 ``cancelled``) until its journal says ``started``, then deferred."""
-    from slipcase.services.portability.restore import (
-        RestoreCancelled,
-        defer_signals,
-        signal_guard,
-    )
-
-    # The guard replaces the entry point's early handlers directly (a signal before it is the
-    # early handler's 76, one in it the guard's), and installs _ignore when it ends. A signal
-    # while it installs them is raised as it is entered: caught here, around the ``with``.
-    try:
-        with signal_guard(then=_ignore):
-            return _run(args, handler)
-    except RestoreCancelled as exc:
-        defer_signals()
-        return _refused(args, CliError(str(exc), code=EXIT_RESTORE_REFUSED, refusal="cancelled"))
 
 
 def _refused(args: argparse.Namespace, exc: CliError) -> int:
@@ -334,8 +273,6 @@ def _run(args: argparse.Namespace, handler: Any) -> int:
     logging.basicConfig(level=logging.WARNING, handlers=[stderr_log])
     ctx = CliContext(settings)
     try:
-        if not getattr(args, "unfinished_restore_ok", False):
-            refuse_if_unfinished(settings.data_dir)
         return int(handler(args, ctx))
     except CliError as exc:
         return _refused(args, exc)
@@ -347,6 +284,9 @@ def _run(args: argparse.Namespace, handler: Any) -> int:
         return EXIT_CATALOG_IN_USE
     except (PermissionError, sqlite3.Error, SQLAlchemyError) as exc:
         print(f"error: {one_line(cannot_use(settings, exc))}", file=sys.stderr)
+        return 1
+    except OSError as exc:
+        print(f"error: {one_line(exc)}", file=sys.stderr)
         return 1
     finally:
         ctx.close()

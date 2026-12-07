@@ -74,7 +74,7 @@ def test_preflight_fails_on_read_only_data_dir(tmp_path: Path) -> None:
 @not_root
 def test_preflight_fails_on_unwritable_database_file(tmp_path: Path) -> None:
     settings = make_settings(tmp_path)
-    settings.database_path.parent.mkdir(parents=True)
+    settings.database_path.parent.mkdir(parents=True, exist_ok=True)
     settings.database_path.write_bytes(b"")
     settings.database_path.chmod(0o400)
     try:

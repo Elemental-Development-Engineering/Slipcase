@@ -116,7 +116,16 @@ conservative choice, and api-contract §15 holds the details.
    manifest's `problems`, and the backup still completes.
 
 The gate is a cross-process `flock` that every pipeline mutation holds shared (B2). Restore
-also takes an instance lock, so it cannot run beside a server (B12).
+also takes the catalog ownership lock, so it cannot run beside a server (B12).
+
+### Pre-1.0 amendment — atomic catalog publication
+
+The server, migration and offline restore share one ownership lock at `locks/catalog.lock`.
+Restore verifies the database and images together in a private generation under `catalogs/`.
+After syncing that generation, a single rename publishes its relative symlink as `current`.
+A process interruption leaves a complete generation selected. Locks, secrets, temporary work
+and AI staging live outside generations. The completion record identifies the restored archive
+by SHA-256.
 
 ## Alternatives considered
 

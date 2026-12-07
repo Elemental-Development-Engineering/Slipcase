@@ -23,7 +23,7 @@ from slipcase.admin.cli import main as admin_main
 from slipcase.admin.output import OneLineFormatter, json_text, one_line
 from slipcase.config import Settings
 from tests.factory import make_settings
-from tests.integration.test_restore_contract import archive, rich  # noqa: F401 - fixtures
+from tests.integration.test_restore import archive, rich  # noqa: F401 - fixtures
 
 REPO = Path(__file__).resolve().parents[3]
 
@@ -260,38 +260,9 @@ def test_restore_answers_keep_their_layout_and_the_helper_reads_them_right(
     view, out = run("--status", "--json")
     assert _read("json_str", "state", out) == "completed"
     assert _read("json_str", "op", out) == "op-layout"
-    assert _read("json_list", "kept_aside_lines", out) == ""
-    # A takeover over a damaged journal keeps the catalog in place: kept_aside (objects, their
-    # keys at six spaces) and kept_aside_lines (one string each, what json_list prints).
-    (target / "locks" / "restore-journal.json").write_bytes(b"damaged")
+    (target / "locks" / "restore-record.json").write_bytes(b"damaged")
     view, out = run("--status", "--json")
-    assert _read("json_val", "readable", out) == "false"
-    assert _read("json_str", "unreadable_kind", out) == "damaged"
-    assert _read("json_str", "state", out) == "started"
-    view, out = run(str(tricky), "--force", "--json")
-    (kept,) = view["kept_aside"]
-    assert sorted(kept) == [
-        "holds",
-        "origin",
-        "path",
-        "schema_known",
-        "schema_revision",
-        "set_aside_at",
-        "set_aside_by_archive",
-        "set_aside_by_op",
-    ]
-    assert kept["path"].startswith(str(target / ".restore-kept-"))
-    assert kept["origin"] == "in_place_unreadable_journal"
-    assert kept["set_aside_by_archive"] == str(tricky) and kept["set_aside_by_op"] is None
-    (line,) = view["kept_aside_lines"]
-    assert _read("json_list", "kept_aside_lines", out) == _escaped(line).replace('\\"', '"')
-    assert _read("json_list", "kept_aside", out) == ""  # objects: never read as strings
-    for nested in ("path", "origin", "set_aside_at", "set_aside_by_archive"):
-        assert _read("json_str", nested, out) == "", nested  # never read as a top-level key
-    view, out = run("--status", "--json")
-    assert _read("json_list", "kept_aside_lines", out) == _escaped(line).replace('\\"', '"')
-    view, out = run(str(tricky), "--force", "--op", "op-layout-2", "--json")
-    assert view["kept_aside"] == [kept]  # still there, still reported
+    assert _read("json_str", "state", out) == "unreadable"
     view, out = run(str(tricky), "--json", code=76)  # a catalog is there and no --force
     assert _read("json_str", "code", out) == "catalog_exists"
     assert _read("json_str", "state", out) == ""

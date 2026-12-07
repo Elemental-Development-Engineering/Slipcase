@@ -9,9 +9,9 @@ from __future__ import annotations
 import argparse
 from typing import Any
 
-from slipcase.admin.cli import CliContext, CliError, refuse_if_unfinished
+from slipcase.admin.cli import CliContext, CliError
+from slipcase.catalog_layout import bootstrap_catalog
 from slipcase.catalog_lock import hold_catalog
-from slipcase.db.engine import make_private_dirs
 from slipcase.db.migrations import upgrade_to_head
 from slipcase.db.snapshot import SnapshotError
 
@@ -20,7 +20,7 @@ def register(subparsers: Any) -> None:
     parser = subparsers.add_parser(
         "migrate",
         help="apply database migrations (takes a pre-migration snapshot first)",
-        description="Upgrade $DATA_DIR/db/catalog.sqlite3 to the current schema. When the "
+        description="Upgrade $DATA_DIR/current/db/catalog.sqlite3 to the current schema. When the "
         "database already has data and is behind, a verified snapshot is written to "
         "$BACKUP_DIR (or $DATA_DIR/backups) first. Stop the app first: refused (exit 75) while "
         "a server or a restore uses the catalog.",
@@ -30,10 +30,9 @@ def register(subparsers: Any) -> None:
 
 def run(args: argparse.Namespace, ctx: CliContext) -> int:
     settings = ctx.settings
-    make_private_dirs(settings.database_path.parent)
     try:
         with hold_catalog(settings.data_dir):
-            refuse_if_unfinished(settings.data_dir)  # again, now that no restore can start
+            bootstrap_catalog(settings.data_dir)
             result = upgrade_to_head(
                 ctx.database.engine,
                 db_path=settings.database_path,

@@ -1339,7 +1339,7 @@ init_volume() {
     _iv="$(catalog_volume)"
     [ -n "$_iv" ] && vol_q "$_iv" && [ "$VOL_PROJECT" = "$PROJECT" ] || return 0
     docker run --rm --user 0 --entrypoint sh -v "$_iv:/data" "$NEW_IMAGE" \
-        -c "[ -d /data/db ] || { mkdir -p /data/db && chown -R $PUID:$PGID /data && chmod 700 /data; }" \
+        -c "[ -d /data/current ] || [ -d /data/db ] || { mkdir -p /data/db && chown -R $PUID:$PGID /data && chmod 700 /data; }" \
         >/dev/null 2>&1 </dev/null \
         || die "could not prepare the Docker volume $_iv." "docker volume inspect $_iv"
 }
@@ -2333,7 +2333,7 @@ VERIFY_OUT=""
 VERIFY_ERR=""
 verify_run() {
     _vrc=0
-    app_run "${2:-}" restore "$1" --verify-only --json || _vrc=$?
+    app_run "${2:-}" restore "$1" --verify-only --json --data-dir /data/tmp/verify || _vrc=$?
     VERIFY_OUT="$AR_OUT"
     VERIFY_ERR="$AR_ERR"
     [ "$_vrc" != 125 ] || VERIFY_ERR="$AR_WHY"

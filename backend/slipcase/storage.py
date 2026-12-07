@@ -1,6 +1,6 @@
 """The data directory: start-up preflight (R1-11) and filesystem classification (I-02).
 
-* :func:`preflight_data_dir` runs before the server starts. If ``$DATA_DIR`` or ``$DATA_DIR/db``
+* :func:`preflight_data_dir` runs at startup. If ``$DATA_DIR`` or ``$DATA_DIR/current/db``
   cannot be created or written (or an existing database file is not writable), it raises
   :class:`DataDirError` whose message names the path, the process's effective UID/GID and the
   fix. ``python -m slipcase`` logs that one message and exits non-zero, so a mis-owned bind
@@ -153,14 +153,17 @@ def _reason(exc: OSError) -> str:
 
 
 def preflight_data_dir(settings: Settings) -> None:
-    """Create ``$DATA_DIR/db`` (mode 0700) and prove both directories are writable.
+    """Create ``$DATA_DIR/current/db`` (mode 0700) and prove both directories are writable.
 
     Raises :class:`DataDirError`. An existing database file (and its ``-wal``/``-shm``) must
     also be readable and writable, or SQLite would fail on the first write.
     """
     data_dir = settings.data_dir
-    db_dir = settings.database_path.parent
+    db_dir = data_dir / "current" / "db"
     try:
+        if data_dir.is_dir() and not os.access(data_dir, os.W_OK):
+            raise DataDirError(data_dir, data_dir, "cannot create files")
+        db_dir = settings.database_path.parent
         make_private_dirs(db_dir)
     except OSError as exc:
         failed = Path(exc.filename) if exc.filename else db_dir

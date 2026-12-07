@@ -22,7 +22,9 @@ import io
 import json
 import logging
 from collections.abc import Callable, Iterable, Mapping
+from contextlib import nullcontext
 from dataclasses import dataclass, replace
+from functools import partial
 from typing import IO, Any, ClassVar, Final, Literal
 
 from sqlalchemy import func, select, text, update
@@ -61,7 +63,14 @@ from slipcase.schemas.images import (
 from slipcase.security.actor import Actor, Scope
 from slipcase.services.audit import AuditEntry
 from slipcase.services.catalog.commands import not_found
-from slipcase.services.pipeline import Command, CommandContext, CommandResult
+from slipcase.services.pipeline import (
+    Command,
+    CommandContext,
+    CommandResult,
+    MutationOptions,
+    Pipeline,
+)
+from slipcase.services.portability.gate import MaintenanceGate
 
 __all__ = [
     "DeleteImage",
@@ -555,6 +564,54 @@ class DeleteImage(Command):
 # --------------------------------------------------------------------------- variants job
 
 
+@dataclass
+class StoreImageVariants(Command):
+    name = "StoreImageVariants"
+    store: ImageStore
+    image_id: str
+    master_key: str
+    variants: list[tuple[int, EncodedImage]]
+
+    def execute(self, ctx: CommandContext, pre_state: Any) -> CommandResult:
+        row = ctx.session.get(Image, self.image_id)
+        if row is None or row.storage_key != self.master_key:
+            return CommandResult(
+                {"image_id": self.image_id, "variants": [], "skipped": "image_deleted"},
+                mutated=False,
+            )
+        done = stored_variants(row)
+        if done:
+            return CommandResult(
+                {"image_id": self.image_id, "variants": sorted(int(v["size"]) for v in done)},
+                mutated=False,
+            )
+        made = []
+        for size, variant in self.variants:
+            key = self.store.variant_key(self.image_id, size, variant.sha256)
+            ctx.stage_file(
+                partial(self.store.write, key, variant.data),
+                partial(retire_files, self.store, [key]),
+            )
+            made.append(
+                {
+                    "size": size,
+                    "width": variant.width,
+                    "height": variant.height,
+                    "mime_type": variant.mime_type,
+                    "byte_size": variant.byte_size,
+                    "sha256": variant.sha256,
+                    "storage_key": key,
+                }
+            )
+        row.variants = json.dumps(made, sort_keys=True)
+        ctx.audit(
+            AuditEntry("image.variants_created", "image", self.image_id, "Created image variants")
+        )
+        return CommandResult(
+            {"image_id": self.image_id, "variants": [size for size, _ in self.variants]}
+        )
+
+
 class ImageVariantsHandler:
     """``IMAGE_VARIANTS``: 320 px and 1200 px WebP variants of one image's master.
 
@@ -593,7 +650,7 @@ class ImageVariantsHandler:
             raise RetryableJobError(f"cannot read the master of image {image_id}") from exc
         if hashlib.sha256(data).hexdigest() != sha:
             raise PermanentJobError(f"the master of image {image_id} fails its checksum")
-        made: list[dict[str, Any]] = []
+        variants = []
         with DECODE_SLOTS.slot():  # the decoded master is the big allocation: bounded
             try:
                 master = codec.load_master(data, mime, fit=max(VARIANT_SIZES))
@@ -603,32 +660,27 @@ class ImageVariantsHandler:
                 ) from exc
             for size in VARIANT_SIZES:
                 variant = codec.make_variant(master, size)
-                vkey = store.variant_key(image_id, size, variant.sha256)
-                store.write(vkey, variant.data)
-                made.append(
-                    {
-                        "size": size,
-                        "width": variant.width,
-                        "height": variant.height,
-                        "mime_type": variant.mime_type,
-                        "byte_size": variant.byte_size,
-                        "sha256": variant.sha256,
-                        "storage_key": vkey,
-                    }
-                )
+                variants.append((size, variant))
                 ctx.heartbeat(self.lease_seconds)
             del master
-        stale = False
-        with db.write() as session:
-            row = session.get(Image, image_id)
-            if row is None or row.storage_key != key:
-                stale = True
-            else:
-                row.variants = json.dumps(made, sort_keys=True)
-        if stale:
-            retire_files(store, [m["storage_key"] for m in made])
-            return {"image_id": image_id, "variants": [], "skipped": "image_deleted"}
-        return {"image_id": image_id, "variants": [m["size"] for m in made]}
+        pipeline = ctx.services.pipeline or Pipeline(db)
+        gate = (
+            MaintenanceGate(ctx.services.settings.data_dir).mutation()
+            if pipeline.gate is None
+            else nullcontext()
+        )
+        try:
+            with gate:
+                outcome = pipeline.run(
+                    StoreImageVariants(store, image_id, key, variants),
+                    Actor.system(self.job_type),
+                    MutationOptions(operation="IMAGE_VARIANTS"),
+                )
+        except AppError as exc:
+            if exc.code == ErrorCode.MAINTENANCE_IN_PROGRESS:
+                raise RetryableJobError(exc.message) from exc
+            raise
+        return {k: v for k, v in outcome.body.items() if k != "warnings"}
 
 
 def read_variant(

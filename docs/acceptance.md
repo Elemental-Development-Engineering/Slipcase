@@ -393,6 +393,9 @@ V-01, V-03 and V-09, and is open until they are recorded.
   - a restarted app over the same data directory serves every exported table row unchanged, the
     photo's variant bytes and its master checksum;
   - that instance's backup then restores the same rows and photo bytes into a clean directory.
+- `integration/test_restore_atomic_swap.py::test_verify_and_publish` checks the active generation
+  and completion record. `::test_killed_restore_preserves_generation` kills a restore during
+  staging and after verification, then starts the app and checks its catalog.
 - The M8-03 restore drill:
   - `integration/test_restore.py::test_clean_instance_restore_brings_everything_back`;
   - `::test_restored_instance_serves_search_images_and_logins`;

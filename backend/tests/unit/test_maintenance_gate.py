@@ -10,11 +10,10 @@ from pathlib import Path
 
 import pytest
 
+from slipcase.catalog_lock import CatalogInUse, CatalogLock
 from slipcase.errors import AppError
 from slipcase.services.portability.gate import (
     GateTimeout,
-    InstanceBusy,
-    InstanceLock,
     MaintenanceGate,
 )
 
@@ -110,19 +109,35 @@ def test_the_gate_works_across_processes(tmp_path: Path) -> None:
         pass
 
 
-def test_instance_lock(tmp_path: Path) -> None:
-    server = InstanceLock(tmp_path)
-    server.acquire_shared()
-    other = InstanceLock(tmp_path)
-    other.acquire_shared()  # two app processes may share a data dir's lock (tests do)
+def test_shared_catalog_lock(tmp_path: Path) -> None:
+    server = CatalogLock(tmp_path, shared=True)
+    server.acquire()
+    other = CatalogLock(tmp_path, shared=True)
+    other.acquire()  # two app processes may share a data dir's lock (tests do)
     # The same words as the catalog lock's (slipcase.catalog_lock.in_use_message).
     in_use = "another Slipcase server or a restore is using"
-    with pytest.raises(InstanceBusy, match=in_use), InstanceLock(tmp_path).exclusive():
+    with pytest.raises(CatalogInUse, match=in_use), CatalogLock(tmp_path):
         pass
     server.release()
     other.release()
     with (
-        InstanceLock(tmp_path).exclusive(),
-        pytest.raises(InstanceBusy, match="Stop the other one first"),
+        CatalogLock(tmp_path),
+        pytest.raises(CatalogInUse, match="Stop the other one first"),
     ):
-        InstanceLock(tmp_path).acquire_shared()
+        CatalogLock(tmp_path, shared=True).acquire()
+
+
+def test_unsupported_locks_warn_once_across_gate_and_catalog(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    import errno
+    import fcntl
+
+    def unsupported(fd: int, mode: int) -> None:
+        raise OSError(errno.EOPNOTSUPP, "locking unsupported")
+
+    monkeypatch.setattr(fcntl, "flock", unsupported)
+    gate = MaintenanceGate(tmp_path)
+    with CatalogLock(tmp_path), gate.hold(), gate.mutation():
+        assert not gate.is_held()
+    assert sum("cannot lock" in record.getMessage() for record in caplog.records) == 1

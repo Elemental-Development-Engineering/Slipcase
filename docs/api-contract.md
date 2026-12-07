@@ -4198,7 +4198,7 @@ block of this section against its model. The archive procedure itself is ADR-000
 | B9 | **Accounts, sessions and tokens after a restore.** Users, roles, grants and **password hashes** come back, so people sign in with the passwords they had when the backup was taken. **No session** comes back, so everyone signs in again. **Agent tokens** come back as identities (name, sponsor, scopes, grants, expiry, history) with the secret hash redacted, so no old token authenticates. **Every agent token must be rotated** (`POST /agent-tokens/{id}/rotate`) or revoked, and restore reports `agent_tokens_to_rotate`. Provider keys (from the environment or `$DATA_DIR/secrets/`, §8.24) and the AI key come from the host, not from the archive: a TMDB key saved in Settings must be entered again on a new host. **Exception: snapshots.** A pre-migration snapshot and an `slipcase-admin snapshot` file are bare database copies that **keep** the token secret hashes, so rolling back to one is seamless (agents keep working). Restoring a snapshot (`restore-snapshot`, not an archive) therefore brings the tokens back exactly as they were when it was taken: a token revoked since then works again, and a token rotated since then is back to its old secret. `restore-snapshot` prints the snapshot's time and that reminder; revoke or rotate those tokens again. Snapshots are as sensitive as the data directory. | A stolen archive must not hold a working bearer credential. Token identities, grants and audit history stay intact, and rotation is one click per agent. Password hashes are Argon2id; without them a restore would lock out every person (the archive says so in `contains_sensitive`). |
 | B10 | **The export** is streamed synchronously from one read transaction (`GET /export`, `slipcase-admin export`), in JSON or a zip of CSVs. It never includes secrets (`excluded`), and users appear by name and role only. `EXPORT_CREATE` stays unused. | The export is a few MB for a household. A job, a download store and expiry are not worth it in the MVP. |
 | B11 | **Import is test-only.** The export carries every canonical row, its columns, the JSON-typed columns and the foreign keys (`relationships`). That is enough to rebuild the catalog, and `tests/portability_support.import_export` does so in the round-trip test. There is no import route or command. | Bulk import is P1 (spec §3); M8-01 asks that the export is sufficient, not that it is importable. |
-| B12 | **Restore refuses to run beside an app.** The server holds `$DATA_DIR/locks/instance.lock` shared for its lifetime, and restore takes it exclusive ("stop the app first"). A server cannot start during a restore. Restore refuses to replace an existing database or a non-empty `images/` without `--force`. | Plan M8-03 "restore into a stopped instance". |
+| B12 | **Restore refuses to run beside an app.** The server holds `$DATA_DIR/locks/catalog.lock` exclusively for its lifetime, and restore takes it exclusive ("stop the app first"). A server cannot start during a restore. Restore refuses to replace an existing database or a non-empty `images/` without `--force`. | Plan M8-03 "restore into a stopped instance". |
 | B13 | **A pre-migration snapshot never collides.** A restart in the same second as a failed upgrade gets `pre-migration-<rev>-<stamp>-2.sqlite3` instead of refusing to start. | Found by the M8-04 rehearsal (§15.5). |
 | B14 | **Not in M8:** `GET /api/v1/admin/diagnostics` (§7 row), an `slipcasectl` export command, a household-editable schedule (B7), and downloading an archive through the API. | Scope. An archive holds password hashes, so it stays on the host (B9). |
 
@@ -4392,277 +4392,25 @@ slipcase-admin restore ARCHIVE [--data-dir DIR] [--force] [--no-migrate] [--veri
 slipcase-admin restore --status [--data-dir DIR] [--json]
 ```
 
-Run it with the app **stopped** (B12). In order, stopping at the first failure:
+Restore takes exclusive ownership of the target. It verifies a private copy of the archive,
+including the digest supplied with `--expect-sha256`. ZIP member names, decompressed lengths
+and hashes must match the manifest. The database and images are extracted under
+`catalogs/.staging-<id>/`. SQLite checks run with trusted schema disabled. Migration and search
+reindexing run there unless `--no-migrate` was given. Undeclared image problems fail verification.
+`--verify-only` removes the staged catalog after these checks.
 
-0. **Cheap checks, before any copy** (nothing is written but lock files): the catalog lock and
-   the instance lock must be free (a running app, or another restore, refuses it: exit `75`);
-   then an existing database or non-empty `images/` is refused without `--force`; and there must
-   be room (below), or the error is `disk_full`.
-1. **Copy the archive once**, privately, while hashing it: into `$DATA_DIR/.restore-<hex>/archive.zip`
-   (`0600`, never over a file). The run directory holds an exclusive lock for as long as the
-   command runs, so start-up and `doctor` never report a live run as a leftover. Hashing,
-   verification and extraction read only that copy, never the original again (a file rewritten in
-   place after it was hashed cannot be what is restored). With `--expect-sha256`, the **whole
-   file's SHA-256** must equal `HEX` (64 hex digits, case ignored), or the restore is refused with
-   nothing changed (§15.3: this is what detects a tampered archive). The report always carries
-   `archive_sha256` (and `sha256_expected: true` when it was checked); `--verify-only` prints it
-   too. **Verify** the copy completely (§15.3) and check that its `schema_revision` is one this
-   version knows (an archive from a newer version is refused). `--verify-only` stops here: it
-   writes only the temporary copy under `$DATA_DIR` and removes it, and it does not take the
-   instance lock, so it may run while the app is up.
-2. **Free space.** A restore needs about the copy plus the extraction: it is refused unless
-   `$DATA_DIR`'s volume has at least `archive size + extracted size + 64 MiB` free, where the
-   extracted size is the sum of the database's and images' member sizes in the zip's central
-   directory (read before copying). `--verify-only` needs only the copy, but must not starve a
-   running app: it is refused unless, after the copy, at least `256 MiB + 5% of the space free
-   before it` would remain. Either refusal is `disk_full` ("nothing was changed"). A volume that
-   fills up anyway, while copying, extracting or checking, is reported as `disk_full` too.
-3. **Extract** into the same `$DATA_DIR/.restore-<hex>/`, re-checking checksums while writing. Run
-   `integrity_check` and `foreign_key_check` on the staged database, and require its row counts
-   to equal the manifest's.
-4. **Migrate** the staged database to this version's schema (no pre-migration snapshot: the
-   archive is the snapshot). `--no-migrate` keeps the archive's schema, for rolling back to the
-   app version that wrote it. **Rebuild the search index** and check it for drift; check foreign
-   keys again.
-5. **Check every staged image** the rows reference: it must exist and match its SHA-256. A
-   problem the archive's manifest already lists (B5) is a **warning** (`warnings`,
-   `image_problems`): the restore is complete. Any other problem is a refusal. Up to here nothing
-   in the catalog has changed.
-6. **Swap in** the database and `images/` by renames. The restore journal (below) says `started`
-   just before the first rename and `completed` once the renames are durable (directories
-   fsynced). The previous files are moved aside to `$DATA_DIR/.restore-previous-<hex>/` first. If
-   a rename fails, the restored files are removed, the previous ones and the journal put back,
-   and the error says "back in place" (exit `76`, `code: rolled_back`). If that rollback itself
-   fails, the error names the `.restore-previous-<hex>/` directory that holds the previous
-   database and images and says not to delete it (exit `77`; the journal's way out applies). Before `completed` is
-   written, the previous files (with `--force`, also the replaced catalog's `ai-staging/` files,
-   and the directories of earlier runs that did not finish) are renamed into
-   `.restore-done-<hex>/`, deleted afterwards (with any `.restore-done-*` a restore killed while
-   deleting left: only now, after every refusal). **A takeover never deletes a set-aside
-   catalog** (below): those are renamed `.restore-kept-<hex>/` instead. `$DATA_DIR/secrets/` and `$DATA_DIR/locks/`
-   are never touched. Files are made `0600`. If `started` was renamed into place but could not
-   be made durable (the `fsync` of `locks/` failed), the previous journal is put back and the
-   answer is `76 cannot_prepare`; if even that fails, the journal says `started` and so does the
-   answer (`77 incomplete`): the answer and the journal always agree. Something other than a file
-   where the journal belongs (a directory) makes every restore `76 cannot_prepare`, and the
-   reason (and the server's and `backup`'s message) says what to remove.
+A successful restore syncs the new generation and atomically replaces `current` with a relative
+symlink to it. Replacing a populated catalog requires `--force`. Cleanup removes the prior
+generation. The completion record in `locks/restore-record.json` includes the generation,
+archive digest, operation token, warnings and the previous generation removed.
+`--status` reads that record without opening SQLite. Its states are `none`, `completed` and
+`unreadable`. Repeating `--op TOKEN` for the same active generation and archive returns
+`already_completed: true`.
 
-**Signals.** SIGINT (Ctrl-C; a foreground `docker compose run` passes it into the container),
-SIGTERM (`docker stop`) and SIGHUP: before the journal says `started` (steps 1–5, also
-`--verify-only`) the restore stops, removes `.restore-<hex>/`, and is refused (exit `76`,
-`code: cancelled`, `touched: false`, the reason naming the signal). From just before `started`
-is written until the command has written its answer, they are **deferred**: the swap is never cut
-in two by them; the restore completes (exit `0`) and `interrupted` names the signal (`null`
-otherwise). So a signal gives `76` or `0`, never `77`; only SIGKILL or a power cut can leave a
-restore `started`. A second signal while the staging directory is being removed is only noted.
-The handling starts before anything else: `slipcase-admin`'s entry point
-(`slipcase.admin.entry`) handles the three signals before its imports (which take a second or
-two), so a signal while the command is still loading also gives `76` at once, one line on stderr
-and, with `--json`, the short refusal object `{result: refused, code: cancelled, reason,
-touched: false, archive, op, already_completed: false, warnings: []}` (plus `verified: false` for
-`--verify-only`). This also makes `docker stop` work when the command is the container's first
-process (PID 1 ignores a SIGTERM it does not handle). Any other `slipcase-admin` command stops
-on these signals with one line and exit `128 + n` (`130` SIGINT, `143` SIGTERM, `129` SIGHUP),
-never a traceback. A reader of stdout that has gone away (EPIPE, as `| head` does) drops the rest
-of the output quietly and **does not change the exit status**: a completed restore still exits
-`0`; the journal is the record of what happened.
-
-**Exit status:** `0` completed (warnings included); `75` the catalog is in use (nothing
-changed; with `--json`, the refusal object with `code: catalog_in_use`); `76` refused, nothing changed (`code`: `bad_argument`, `archive_invalid`,
-`schema_unknown`, `catalog_exists`, `restore_unfinished`, `op_mismatch`, `disk_full`,
-`cannot_prepare`, `migration_failed`, `check_failed`, `rolled_back`, `cancelled`); `77` the
-restore started replacing the catalog and did not finish (`code: incomplete`): killed or a power
-cut, a failed rename whose rollback failed too, `completed` that could not be written, or
-`started` that could not be made durable nor put back. Any other status means "unknown": ask
-`restore --status`. `--verify-only`: `0` when the archive verifies (`schema_known` says whether
-this version can restore it), `76` when it does not or an argument is bad.
-
-**`--json`** prints exactly one object on stdout (UTF-8, not escaped); human text goes to stderr.
-Always: `result` (`completed`, `refused` or `incomplete`), `touched`, `already_completed`,
-`archive`, `op`, `code` and `reason` (`null` on success), `warnings` (plain strings), `data_dir`,
-`journal`, `app_version`, `head_revision`; for a refusal also the archive's
-`archive_schema_revision`, `archive_app_version`, `archive_created_at`, `archive_id` and
-`schema_known` when its manifest can be read (each `null` when it cannot: always present); on
-success also `started_at`,
-`finished_at`, `kept_aside` and `kept_aside_lines` (below) and the report (abridged; the layout
-is pinned, below):
-
-```text
-{ "result": "completed", "touched": true, "already_completed": false, "op": "upd-7f3a",
-  "code": null, "reason": null, "warnings": [],
-  "archive": "/backups/slipcase-backup-20261108T210000Z-6c1f2a9e.zip",
-  "archive_id": "6c1f2a9e-0000-4000-8000-000000000001",
-  "archive_sha256": "b72f6bcdd56093619ad4e60bd3da12d642f6d5069ea6ad8a135c975290dbf530", "sha256_expected": true,
-  "archive_created_at": "2026-11-08T21:00:00.061Z",
-  "archive_app_version": "0.8.0", "archive_schema_revision": "db006_proposals",
-  "schema_revision": "db006_proposals", "head_revision": "db006_proposals", "migrated": false,
-  "integrity_check": "ok", "foreign_key_check": "ok",
-  "counts": { "works": 412, … }, "counts_match_manifest": true,
-  "image_files_checked": 812, "image_problems": [], "archive_problems": [],
-  "search_index_rebuilt": 412, "agent_tokens_to_rotate": 2, "sessions_restored": 0,
-  "replaced_existing": false,
-  "started_at": "2026-11-09T08:00:01.120Z", "finished_at": "2026-11-09T08:00:01.124Z",
-  "interrupted": null, "kept_aside": [], "kept_aside_lines": [],
-  "notes": [ "… agent token(s) must be rotated …", "no session is restored: everyone signs in again" ] }
-```
-
-**The restore journal** is `$DATA_DIR/locks/restore-journal.json` (`0600`; never in an archive,
-never replaced by a restore, ignored by "is this catalog fresh"). `restore --status --json` prints
-`{state, op, archive, archive_sha256, started_at, finished_at, warnings, unreadable, readable,
-unreadable_kind, journal, kept_aside, kept_aside_lines}` with `state` `none`, `started` or
-`completed`; it takes no lock and needs no database.
-
-**A journal that cannot be read** is `state: started` (so the server and `backup` keep refusing:
-they cannot tell), never `none`, but it is **not** reported as an unfinished restore:
-`readable` is `false` (`true` otherwise, also for `none`), `unreadable` says why, and
-`unreadable_kind` (`null` when readable) is one of:
-
-* `permission`: the file or `$DATA_DIR/locks/` cannot be opened or examined (`EACCES`/`EPERM`);
-* `damaged`: it opens but does not parse or has the wrong shape (an empty file: `unreadable: "it
-  is empty"`), or another read error;
-* `obstructed`: a directory or another non-file is where it belongs (or a symlink).
-
-In the pinned layout these are `  "readable": false,` (a `json_val` reads it) and
-`  "unreadable_kind": "permission",` (a `json_str`). Every message for it (the server's `77`
-line, `backup`'s and the other commands' `76`, `doctor`'s `restore_journal` FAIL, `restore
---status`, and a restore without `--force`) begins `cannot read the restore journal PATH:
-REASON.` and never says the catalog is part-restored: for `permission` it says it is a
-permission problem and gives the `chown` that fixes it, then to check again with `docker
-compose run --rm --no-deps slipcase slipcase-admin restore --status` (every admin command a
-message gives is in this host form, runnable as printed from the compose directory; the helper
-rewrites it to its pinned form) (with no `.restore-previous-*` in `$DATA_DIR` it adds "not a sign that a restore was
-cut off"; with one, it says that the journal, once readable, says whether one was, and to leave
-the journal and those folders); for `damaged` and `obstructed`, when `$DATA_DIR` holds no
-`.restore-previous-*`, that a restore was probably not in progress and the command that removes
-what is in the way (`rm`, or `rm -r` for a directory; `rm $DATA_DIR/locks` when `locks` itself
-is a file or a link that leads to no directory), and when it holds one, that a restore may have
-been cut off, to leave both, keep a copy of each, (`obstructed`) remove what is in the
-journal's way (the same `rm`), then restore a backup with the command (`docker compose run --rm
-slipcase slipcase-admin restore /backups/NAME --force`, NAME one of the archives `docker
-compose run --rm --no-deps --entrypoint sh slipcase -c 'ls /backups'` lists; every message that
-names `/backups/NAME` names that listing too), which keeps them as `.restore-kept-<id>` and the
-catalog in place too. `doctor` prints that line once (its `restore_journal` check); for each
-`.restore-previous-*` it gives, in order: (permission only) to fix the ownership with the
-`chown` in the journal's line (the `chown` itself is said there only) and `restore --status`
-again; the copy-out command; (`obstructed` only) the `rm` of what is in the journal's way; the
-forced restore, naming the `.restore-kept-<hex>` it will become. Followed literally, in that
-order or by the restore's own refusals, those steps lose no original file. A restore without `--force` adds that with `--force` the
-catalog in place and any set-aside one are kept (it is a takeover, below). A restore that cannot
-take the lock or write the journal because of permissions says so (`76 cannot_prepare`, with
-the `chown`); one that cannot because `locks` or the journal's path is in the way (a file, a
-directory, a link) names the `rm` that removes it. No admin command prints a traceback on a database or permission error under
-`$DATA_DIR`: one `error:` line, exit `1` (`75`, `76` and `77` keep their meaning and come
-first). The `chown` is given only for a permission error (`EACCES`/`EPERM`) or a database
-SQLite may not open or write (`unable to open`, read-only); a damaged database (`database disk
-image is malformed`, `file is not a database`) says it is damaged, that the `chown` does not
-help, and to restore a backup (deployment.md §6); any other database error is printed as it is
-(`database error (TYPE): …`). `doctor` reports each as one FAIL line of the check that met it.
-While it says `started`, the server refuses to start (one line on stderr, exit `77`, after the
-same 5-second pause as a catalog in use; the lock is checked first), and every `slipcase-admin`
-command that would open the catalog refuses before it runs (exit `76`, one line; with `--json`,
-`{result: refused, code: restore_unfinished, reason, touched: false}`): `backup` (all forms but
-`--list-kept`; **a `76` from `backup` with `--json` always carries this object**, so a caller
-tells "a restore did not finish" from every other refusal by `code`, not by text), `migrate`,
-`restore-snapshot` (checked again under the catalog lock, for its `--data-dir`), `snapshot`,
-`export`, `reindex`, `create-admin`, `reset-password`, `set-base-url`, `hosts`, `tokens`, `mcp`.
-Only `restore` (the way out; also `--status`, `--verify-only`), `doctor` and the commands that
-need no settings (`qr`, `clients`) run; the allow-list is pinned by
-`backend/tests/integration/test_unfinished_restore_guard.py`, so a new command refuses by
-default. `doctor` then prints a `restore_journal` FAIL line with the way out and does not check
-or open the catalog; it and the server's start-up warning give, for each `.restore-*` leftover,
-the journal's way out once (`doctor`: its `restore_journal` line; each leftover points to it
-rather than repeat it), the warning not to delete `.restore-previous-*` and what each restore
-does with it (the unfinished restore's own aside: the same `--op` again removes it, any other
-restore keeps it; when that restore had no `--op`, every restore keeps it; one a takeover keeps:
-no restore deletes it; said once: when the journal's line says it, the leftover's line points
-there) and the one command that copies it into `/backups` (`docker compose run
---rm --no-deps --entrypoint sh slipcase -c 'mkdir -m 700 /backups/catalog-before-restore-<hex>
-&& cp -a /data/.restore-previous-<hex>/. /backups/catalog-before-restore-<hex>/'`, inside the
-container as its user, so it works for a bind mount and a named volume alike; it changes nothing
-in `/data`, and run again it refuses rather than nest a second copy in the first); never a
-command to move or delete files. Those commands (`doctor`'s "keep" and "put back" scripts) are given only when
-the journal says `none` or `completed`. The message names what is on disk: when the restore was
-killed after it moved what it replaced into `.restore-done-<hex>/` (and before `completed`), it
-names that directory instead of the `.restore-previous-*` that is gone, and `doctor` reports
-every `.restore-done-*` (WARN; with the journal `completed`, with the `rm -rf` command).
-
-`--op TOKEN` (`[A-Za-z0-9][A-Za-z0-9._:-]{0,127}`) is recorded in it: the same TOKEN and ARCHIVE
-after it completed is a no-op (exit `0`, `already_completed: true`, `touched: false`), the
-ARCHIVE compared by its SHA-256 with the journal's (by path only when the file cannot be read):
-the same archive at another path is the same restore, other content at the same path is not; the
-same TOKEN with another archive is refused (`76 op_mismatch`, nothing changed), after it
-completed and while it is unfinished alike (checked again under the catalog lock); after the same
-TOKEN with the same archive was cut off, the restore runs again as if `--force` was given. A restore with another TOKEN (or none) over one
-that did not finish, or over a journal that cannot be read, is refused without `--force`
-(`restore_unfinished`, naming the unfinished one and `--force`, and saying that the catalog from
-before the interrupted restore will be left in a `.restore-kept-<id>` folder, not deleted); with
-`--force` it replaces it: a **takeover**. A restore that begins with no record of how they got
-there but with `.restore-previous-*` folders in `$DATA_DIR` (the journal absent, or `none` or
-`completed`, which an ordinary restore never leaves beside one: it clears its own aside when it
-completes) is a takeover too: they and its own aside may be the only copy of the catalog, so it
-keeps them all (for example after the journal was removed by hand while a cut-off restore's
-aside was there).
-
-**A takeover never deletes a set-aside catalog**, neither the earlier restore's
-`.restore-previous-<hex>/` (which may be the only copy of the catalog as it was) nor the one its
-own swap sets aside (which, over a journal that cannot be read, is the catalog that was in
-place). Once a run is a takeover, so is every continuation of it (the same TOKEN again): each
-of them keeps its own aside too, so a takeover cut off between two of its renames (the database
-moved aside, the images not yet), or whose rollback put back only part, loses nothing when it is
-continued. The journal records them (`kept`) and carries forward the asides and staging
-directories of every earlier unfinished run (`earlier_asides`, `earlier_staging`), so a chain of
-restores cut off one after another loses nothing and leaves no scratch behind. It also records,
-per set-aside folder (`origins`, by `<hex>`), the run that set it aside (`op`, `archive`, `at`:
-when it began) and what was in place then (`replaced`: `settled`, `unfinished`, `unreadable`
-or `unrecorded`: a takeover begun with set-aside folders and no record of them), carried from
-run to run for every such folder still there. An image older than this change, continuing a
-takeover begun by a newer one, does not know about kept folders: it keeps its own rules, does
-not know `kept` or `origins`, may clear away a set-aside folder this version would keep, and
-forgets the origins. The helper runs the installed image, except `rollback`, which runs the
-previous one; so it matters when a takeover is continued after a rollback to an image older than
-this change, or when an older image is run by hand. When it
-completes, the kept ones are renamed `.restore-kept-<hex>/` (the same `<hex>`; an empty one is
-removed), the journal's `completed` record lists them in `kept`, and the staging directories
-are deleted (they are never the only copy of anything). Continuing the same TOKEN, and an
-ordinary restore over a whole catalog, clear what they replaced as before. Every
-`.restore-kept-*` in `$DATA_DIR` is then reported, by the restore that completes (and an
-`already_completed` one), by `restore --status` and by `doctor`:
-
-* `kept_aside`: a list of objects, one per folder, by name: `{holds, origin, path, schema_known,
-  schema_revision, set_aside_at, set_aside_by_archive, set_aside_by_op}`, where `path` is the
-  folder in the data directory as the app sees it (`/data/.restore-kept-<hex>`), `holds` is
-  `full` (database and images), `db_only`, `images_only`, `empty` or `unknown`,
-  `schema_revision` is its database's `alembic_version` read read-only (`null` when there is
-  none or it cannot be read; the app version is not recorded in a catalog), and `schema_known`
-  whether this version knows it (`null` with no revision). `origin` is what it was when it was
-  set aside: `catalog_before_restore` (the catalog in place before that run: nothing was
-  unfinished), `left_by_unfinished_restore` (what a restore that did not finish had left in
-  place: part of its result, part of the catalog before it, or both),
-  `in_place_unreadable_journal` (what was in place while the journal could not be read: either),
-  `in_place_unrecorded_restore` (what was in place while a set-aside catalog was there and the
-  journal recorded no unfinished restore: either) or `unknown` (the journal does not record it: kept by an older version, or while the journal
-  could not be read). `set_aside_by_op` (the run's `--op`, `null` for one run by hand),
-  `set_aside_by_archive` (its archive, as given) and `set_aside_at` (when that run began) name
-  the run that set it aside; all three `null` with `origin: unknown`. In the pinned layout the
-  objects' keys are at six spaces (never read as top-level keys).
-* `kept_aside_lines`: a list of strings, one per folder in the same order, each one line: what it
-  is (from `origin`: "the catalog as it was before the restore of ARCHIVE (--op TOKEN | a restore
-  run by hand) set it aside at TIME", "what a restore that did not finish had left in place …",
-  "what was in place while the restore journal could not be read …", "what was in place while a
-  catalog set aside by a restore was there and the restore journal recorded no unfinished
-  restore …", or that the journal does
-  not record which restore set it aside), what it holds, that nothing uses it and no restore
-  deletes it, and the command that deletes it
-  (`docker compose run --rm --no-deps --entrypoint sh slipcase -c 'cd /data && rm -rf
-  .restore-kept-<hex>'`, run from the compose directory). The text output prints each as
-  `kept: <line>`. A line reader takes these with the helper's `json_list kept_aside_lines`.
-* `doctor`: one `restore_kept` check per folder, status **`warn`** (never `fail`), its message
-  the same line. No "put it back" is ever offered for these: it may be a newer version's
-  catalog.
-
-`backup --keep KIND --op TOKEN` returns the kept archive already made for KIND and TOKEN only if
-this instance wrote it (its manifest's `instance_id`); with an unreadable `$DATA_DIR/instance-id`
-it refuses (exit `1`, naming the file) rather than guess.
+Exit 0 means success, 75 means the target is in use, and 76 means refusal before publication.
+Exit 77 means the new catalog is in place and finalization failed. After an interrupted run the
+`current` pointer selects a complete database and image tree. The completion record can predate
+publication if the process died before recording it.
 
 **The `--json` layout** (a contract: the installer's helper reads this layout with `sed` and
 `awk`; changing it is a breaking change). Every `--json` answer of `restore` (also `--status` and
@@ -4700,8 +4448,7 @@ name, say). Add this host's names with `slipcase-admin hosts add NAME`; until th
 
 After a restore, start the app, sign in, and rotate or revoke each agent token (B9). The older
 `slipcase-admin restore-snapshot FILE` (a bare `.sqlite3` snapshot, without images) still works
-(exit `75` in use, `76` refused, `0` done). It reads the journal (refusing while it says
-`started`, before and again under the catalog lock) but never writes it.
+(exit `75` in use, `76` refused, `0` done). It takes the same exclusive catalog lock.
 
 ### 15.5 Upgrade rehearsal
 

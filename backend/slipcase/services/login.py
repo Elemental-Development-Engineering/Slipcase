@@ -33,6 +33,7 @@ from slipcase.security.passwords import dummy_verify, hash_password, verify_pass
 from slipcase.services.accounts import Account, find_account, get_account
 from slipcase.services.audit import write_audit_events
 from slipcase.services.base_url_derivation import derived_audit_entry, store_derived_base_url
+from slipcase.services.portability.gate import MaintenanceGate
 from slipcase.services.sessions import (
     IssuedSession,
     create_session,
@@ -97,7 +98,7 @@ def complete_login(
     """Create the session (see module docstring). ``None`` if the account went inactive."""
     now = utc_now()
     stamp = format_timestamp(now)
-    with db.write() as session:
+    with MaintenanceGate(settings.data_dir).mutation(), db.write() as session:
         account = get_account(session, authenticated.account.id)
         if account is None or not account.is_active:
             return None

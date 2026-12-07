@@ -15,10 +15,8 @@ removed key applies from the next lookup without a restart. Nothing here logs a 
 
 from __future__ import annotations
 
-import contextlib
 import os
 import re
-import secrets
 from pathlib import Path
 from typing import Final, Literal
 
@@ -26,6 +24,7 @@ from pydantic import SecretStr
 
 from slipcase.config import Settings
 from slipcase.db.engine import make_private_dirs
+from slipcase.fs import atomic_write_bytes, fsync_dir
 
 __all__ = [
     "SECRETS_DIRNAME",
@@ -68,7 +67,7 @@ def stored_credential(settings: Settings, name: str) -> str | None:
     """The credential saved in Settings, or ``None`` (absent, empty, unreadable, oversized)."""
     path = secret_path(settings, name)
     try:
-        fd = os.open(path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0))
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC)
     except OSError:
         return None
     try:
@@ -109,37 +108,17 @@ def credential_shape_ok(name: str, value: str) -> bool:
     return bool(_GENERIC.match(value))
 
 
-def _fsync_dir(directory: Path) -> None:
-    with contextlib.suppress(OSError):
-        fd = os.open(directory, os.O_RDONLY)
-        try:
-            os.fsync(fd)
-        finally:
-            os.close(fd)
-
-
 def write_credential(settings: Settings, name: str, value: str) -> None:
     """Atomically replace the stored credential (0600 file in a 0700 ``secrets/``)."""
     path = secret_path(settings, name)
     make_private_dirs(path.parent)
-    tmp = path.with_name(f".{name}.partial-{secrets.token_hex(4)}")
-    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-    try:
-        try:
-            os.write(fd, value.encode("ascii"))
-            os.fsync(fd)
-        finally:
-            os.close(fd)
-        os.replace(tmp, path)
-    except BaseException:
-        with contextlib.suppress(OSError):
-            tmp.unlink()
-        raise
-    _fsync_dir(path.parent)
+    atomic_write_bytes(path, value.encode("ascii"))
 
 
 def remove_credential(settings: Settings, name: str) -> None:
     path = secret_path(settings, name)
-    with contextlib.suppress(FileNotFoundError):
+    try:
         path.unlink()
-    _fsync_dir(path.parent)
+    except FileNotFoundError:
+        return
+    fsync_dir(path.parent)

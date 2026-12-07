@@ -10,10 +10,8 @@ ends it at once, with one line on stderr and nothing changed:
   (``code: cancelled``, ``touched: false``, with ``archive`` and ``op`` as given);
 * any other command: exit ``128 + the signal's number`` (130, 143, 129).
 
-Once :func:`slipcase.admin.cli.main` runs it installs the command's own handling (for
-``restore``, :func:`slipcase.services.portability.restore.signal_guard`), and when it is done
-it calls :func:`finished`: from then on a signal is ignored, so a command that completed is never
-reported as cancelled while the process exits.
+After imports the CLI handles interruptions until the command returns. A completed command
+ignores signals while its output is flushed and the process exits.
 
 Only light modules are imported here (``slipcase.admin.output`` uses the standard library only).
 """

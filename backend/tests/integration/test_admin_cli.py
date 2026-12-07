@@ -361,7 +361,7 @@ def test_snapshot_while_writing_then_restore_into_fresh_dir(
     assert code == 0, err
     assert "search index rebuilt" in out
 
-    restored = target_dir / "db" / "catalog.sqlite3"
+    restored = target_dir / "current" / "db" / "catalog.sqlite3"
     with sqlite3.connect(restored) as conn:
         for table, expected in summary["counts"].items():
             assert conn.execute(f"SELECT count(*) FROM {table}").fetchone()[0] == expected, table
