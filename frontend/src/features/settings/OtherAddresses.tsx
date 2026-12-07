@@ -1,3 +1,5 @@
+import { useFormRequest } from "@/lib/form-request";
+import { queryKeys } from "@/lib/api/query-keys";
 import { useRef, useState, type FormEvent } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { api, ApiError, NETWORK_ERROR_MESSAGE, SubmissionKey, ok, type Schemas } from "@/lib/api/client";
@@ -97,14 +99,14 @@ function hostIssue(e: ApiError): string | undefined {
  * read-only. Every change sends the whole stored list and applies from the next request.
  */
 export function OtherAddresses({ item, baseUrl = null }: { item: HostListSetting; baseUrl?: string | null }) {
+  const request = useFormRequest<string, string>();
+  const { busy, error } = request;
+  const fieldErr = request.fields.host;
+  const notice = request.state.status === "saved" ? request.state.result : null;
+  const confirming = request.state.status === "confirm" ? request.state.value : null;
   const qc = useQueryClient();
   const [draft, setDraft] = useState("");
-  const [fieldErr, setFieldErr] = useState<string | undefined>();
-  const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
   // The entry this page is using, waiting for "Remove it anyway".
-  const [confirming, setConfirming] = useState<string | null>(null);
   const keys = useRef(new SubmissionKey());
   const here = window.location.hostname.toLowerCase();
   const baseHost = baseUrl ? safeHost(baseUrl) : null;
@@ -112,29 +114,24 @@ export function OtherAddresses({ item, baseUrl = null }: { item: HostListSetting
   const fromEnv = item.env_value.filter((h) => !stored.includes(h));
 
   async function save(next: string[], done: string): Promise<boolean> {
-    setBusy(true);
-    setError(null);
-    setFieldErr(undefined);
-    setNotice(null);
+    request.begin();
     const body = { allowed_hosts: next, confirm_origin_change: false };
     try {
       await ok(api.PATCH("/api/v1/settings", { headers: keys.current.for(body), body }));
       keys.current.reset();
-      setNotice(done);
-      await qc.invalidateQueries({ queryKey: ["settings"] });
+      request.succeed(done);
+      await qc.invalidateQueries({ queryKey: queryKeys.settings });
       return true;
     } catch (e) {
       if (!(e instanceof ApiError)) {
-        setError(NETWORK_ERROR_MESSAGE);
+        request.fail(NETWORK_ERROR_MESSAGE);
       } else if (e.code === "VALIDATION_FAILED" && hostIssue(e)) {
         keys.current.reset();
-        setFieldErr(hostIssue(e));
+        request.fail(null, { host: hostIssue(e)! });
       } else {
-        setError(e.message);
+        request.fail(e.message);
       }
       return false;
-    } finally {
-      setBusy(false);
     }
   }
 
@@ -142,18 +139,18 @@ export function OtherAddresses({ item, baseUrl = null }: { item: HostListSetting
     e.preventDefault();
     const host = hostFromInput(draft);
     if (host === "") {
-      setFieldErr("Enter an address.");
+      request.fail(null, { host: "Enter an address." });
       return;
     }
     if ([...stored, ...item.env_value].includes(host.toLowerCase())) {
-      setFieldErr("This address is already in the list.");
+      request.fail(null, { host: "This address is already in the list." });
       return;
     }
     if (await save([...stored, host], `${host} added. It works from the next page load.`)) setDraft("");
   };
 
   const remove = (host: string) => {
-    setConfirming(null);
+    request.reset();
     void save(
       stored.filter((h) => h !== host),
       `${host} removed.`,
@@ -161,7 +158,7 @@ export function OtherAddresses({ item, baseUrl = null }: { item: HostListSetting
   };
   // Removing the address in the address bar locks this page out, unless the server accepts it anyway.
   const hostContext = { baseHost, envHosts: item.env_value };
-  const onRemove = (host: string) => (removalLocksOut(host, here, hostContext) ? setConfirming(host) : remove(host));
+  const onRemove = (host: string) => (removalLocksOut(host, here, hostContext) ? request.confirm(host) : remove(host));
 
   return (
     <div className="flex max-w-xl flex-col gap-3">
@@ -189,7 +186,7 @@ export function OtherAddresses({ item, baseUrl = null }: { item: HostListSetting
             <Button variant="danger" size="sm" disabled={busy} onClick={() => remove(confirming)}>
               Remove it anyway
             </Button>
-            <Button variant="outline" size="sm" onClick={() => setConfirming(null)}>
+            <Button variant="outline" size="sm" onClick={() => request.reset()}>
               Keep it
             </Button>
           </div>
@@ -223,7 +220,7 @@ export function OtherAddresses({ item, baseUrl = null }: { item: HostListSetting
               value={draft}
               onChange={(e) => {
                 setDraft(e.target.value);
-                setFieldErr(undefined);
+                request.reset();
               }}
               autoCapitalize="none"
               autoCorrect="off"

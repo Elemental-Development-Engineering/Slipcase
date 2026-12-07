@@ -1,4 +1,5 @@
-import { useState, type FormEvent } from "react";
+import { queryKeys } from "@/lib/api/query-keys";
+import { useReducer, useState, type FormEvent } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -28,10 +29,10 @@ export interface SearchOutcome {
 export function MetadataSearchForm({ seed, onResults }: { seed: SearchSeed; onResults: (o: SearchOutcome) => void }) {
   const qc = useQueryClient();
   const [f, setF] = useState(seed);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<ProviderNotice | null>(null);
-  const [fieldError, setFieldError] = useState<Record<string, string>>({});
+  type Search = { status: "idle" | "searching" } | { status: "invalid"; fields: Record<string, string> } | { status: "error"; message: string; notice?: ProviderNotice | null };
+  const [state, dispatch] = useReducer((_: Search, next: Search) => next, { status: "idle" });
+  const busy = state.status === "searching";
+  const fieldError = state.status === "invalid" ? state.fields : {};
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -39,8 +40,8 @@ export function MetadataSearchForm({ seed, onResults }: { seed: SearchSeed; onRe
     if (f.query.trim() === "") errs["query"] = "Enter a title to search for.";
     const year = f.year.trim() === "" ? null : Number(f.year.trim());
     if (year !== null && !(Number.isInteger(year) && year >= 1000 && year <= 2999)) errs["year"] = "Enter a four-digit year, or leave it empty.";
-    setFieldError(errs);
-    if (Object.keys(errs).length) return;
+    if (busy) return;
+    if (Object.keys(errs).length) return dispatch({ status: "invalid", fields: errs });
     const body: MetadataSearchRequest = {
       query: f.query.trim(),
       limit: 10,
@@ -48,29 +49,26 @@ export function MetadataSearchForm({ seed, onResults }: { seed: SearchSeed; onRe
       ...(f.creator.trim() && { creator: f.creator.trim() }),
       ...(year !== null && { year }),
     };
-    setBusy(true);
-    setError(null);
-    setNotice(null);
+    dispatch({ status: "searching" });
     try {
       const res = await metadata.search(body);
+      dispatch({ status: "idle" });
       onResults({ candidates: res.candidates, warnings: res.warnings, providers: res.providers });
-      void qc.invalidateQueries({ queryKey: ["candidates"] });
+      void qc.invalidateQueries({ queryKey: queryKeys.candidates.all });
     } catch (err) {
-      if (!(err instanceof ApiError)) setError(NETWORK_ERROR_MESSAGE);
+      if (!(err instanceof ApiError)) dispatch({ status: "error", message: NETWORK_ERROR_MESSAGE });
       else if (err.status === 503 || err.status === 429) {
-        setError(providerUnavailableMessage(err));
-        setNotice(err.status === 503 ? providerNotice(err.details) : null);
+        dispatch({ status: "error", message: providerUnavailableMessage(err), notice: err.status === 503 ? providerNotice(err.details) : null });
       }
-      else if (err.fieldIssues.length) setFieldError({ ...errs, ...Object.fromEntries(err.fieldIssues.map((i) => [i.field, i.message])) });
-      else setError(err.message);
-    } finally {
-      setBusy(false);
+      else if (err.fieldIssues.length) dispatch({ status: "invalid", fields: Object.fromEntries(err.fieldIssues.map((i) => [i.field, i.message])) });
+      else dispatch({ status: "error", message: err.message });
+
     }
   }
 
   return (
     <form onSubmit={(e) => void submit(e)} noValidate aria-label="Search metadata providers" className="flex flex-col gap-3 rounded-md border bg-card p-4">
-      {error && <Alert variant="warning">{notice ? <ProviderNoticeView notice={notice} /> : error}</Alert>}
+      {state.status === "error" && <Alert variant="warning">{state.notice ? <ProviderNoticeView notice={state.notice} /> : state.message}</Alert>}
       <div className="grid gap-3 sm:grid-cols-2">
         <Field label="Title" error={fieldError["query"]}>
           {(p) => <Input {...p} value={f.query} onChange={(e) => setF({ ...f, query: e.target.value })} autoComplete="off" />}

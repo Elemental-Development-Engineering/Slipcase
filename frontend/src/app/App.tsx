@@ -1,4 +1,4 @@
-import { lazy, Suspense } from "react";
+import { ErrorBoundary, LazyRoute } from "@/components/ErrorBoundary";
 import { Navigate, Route, Routes } from "react-router";
 import { AuthProvider, useSessionExpiry } from "@/features/auth/auth";
 import { LoginPage } from "@/features/auth/LoginPage";
@@ -20,10 +20,11 @@ import { SessionPage } from "@/features/activity/SessionPage";
 import { AccountPage } from "@/features/account/AccountPage";
 import { ReviewListPage } from "@/features/review/ReviewListPage";
 import { ReviewPage } from "@/features/review/ReviewPage";
-// Lazy: keeps the scanner (and its wasm decoder) out of the main chunk.
-const ScanPage = lazy(() => import("@/features/scan/ScanPage").then((m) => ({ default: m.ScanPage })));
 import { RequireAdmin, RequireAuth, RequireCatalogWrite, RequireReview } from "./AppShell";
 import { HostNotAllowedNotice } from "./HostNotAllowed";
+
+// Lazy: keeps the scanner (and its wasm decoder) out of the main chunk.
+const loadScanPage = () => import("@/features/scan/ScanPage").then((m) => ({ default: m.ScanPage }));
 
 function NotFound() {
   return (
@@ -36,6 +37,10 @@ function NotFound() {
 
 /** Routes only. The caller provides the Router and QueryClientProvider. */
 export function App() {
+  return <ErrorBoundary><AppRoutes /></ErrorBoundary>;
+}
+
+function AppRoutes() {
   useSessionExpiry();
   return (
     <AuthProvider>
@@ -57,14 +62,7 @@ export function App() {
           <Route path="/help/https" element={<HttpsHelpPage />} />
           <Route path="/about/data-sources" element={<DataSourcesPage />} />
           <Route element={<RequireCatalogWrite />}>
-            <Route
-              path="/scan"
-              element={
-                <Suspense fallback={<p className="text-sm text-muted-foreground">Loading…</p>}>
-                  <ScanPage />
-                </Suspense>
-              }
-            />
+            <Route path="/scan" element={<LazyRoute load={loadScanPage} />} />
             <Route path="/add" element={<AddPage />} />
             <Route path="/places" element={<PlacesPage />} />
           </Route>

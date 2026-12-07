@@ -1,3 +1,4 @@
+import { queryKeys } from "@/lib/api/query-keys";
 import { tapLink } from "@/lib/utils";
 import { useState, type FormEvent } from "react";
 import { Link, useParams } from "react-router";
@@ -25,7 +26,7 @@ function HoldingEditForm({ holding, onClose, onReload }: { holding: HoldingView;
   const [releaseId, setReleaseId] = useState(holding.release.id);
   const { busy, failure, save } = useSave(onClose);
   const workId = holding.works[0]?.id ?? "";
-  const siblings = useQuery({ queryKey: ["work", workId], queryFn: () => m2.getWork(workId), enabled: workId !== "", retry: false });
+  const siblings = useQuery({ queryKey: queryKeys.work.detail(workId), queryFn: () => m2.getWork(workId), enabled: workId !== "", retry: false });
   const releases = siblings.data?.releases ?? [];
 
   function onSubmit(e: FormEvent) {
@@ -37,10 +38,10 @@ function HoldingEditForm({ holding, onClose, onReload }: { holding: HoldingView;
     if (Object.keys(patch).length === 0) return onClose();
     void save({ rev: holding.revision, patch }, async (idem) => {
       await m2.patchHolding(holding.id, holding.revision, patch, idem);
-      await qc.invalidateQueries({ queryKey: ["holding", holding.id] });
-      void qc.invalidateQueries({ queryKey: ["release"] });
-      void qc.invalidateQueries({ queryKey: ["work"] });
-      void qc.invalidateQueries({ queryKey: ["library"] });
+      await qc.invalidateQueries({ queryKey: queryKeys.holding.detail(holding.id) });
+      void qc.invalidateQueries({ queryKey: queryKeys.release.all });
+      void qc.invalidateQueries({ queryKey: queryKeys.work.all });
+      void qc.invalidateQueries({ queryKey: queryKeys.library.all });
     });
   }
 
@@ -77,7 +78,7 @@ function Row({ label, children }: { label: string; children: React.ReactNode }) 
 
 export function HoldingPage() {
   const { id = "" } = useParams();
-  const q = useQuery({ queryKey: ["holding", id], queryFn: () => m2.getHolding(id), retry: false });
+  const q = useQuery({ queryKey: queryKeys.holding.detail(id), queryFn: () => m2.getHolding(id), retry: false });
   const [editing, setEditing] = useState(false);
   const { canWriteCatalog } = useAuth();
 

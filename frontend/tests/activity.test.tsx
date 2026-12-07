@@ -21,7 +21,7 @@ describe("profile switch and the Activity page", () => {
   const sessions = {
     p1: { person: ADA, items: [session({ id: "a1", work: { id: "w1", type: "BOOK", title: "Ada's Book" } })] },
     p2: { person: BEN, items: [session({ id: "b1", person: BEN, work: { id: "w2", type: "BOOK", title: "Ben's Book" } })] },
-    p3: { person: CLEO, permission: "view", items: [session({ id: "c1", person: CLEO, can_edit: false, work: { id: "w3", type: "BOOK", title: "Cleo's Book" } })] },
+    p3: { person: CLEO, permission: "view" as const, items: [session({ id: "c1", person: CLEO, can_edit: false, work: { id: "w3", type: "BOOK", title: "Cleo's Book" } })] },
   };
 
   it("defaults to the linked person, switches, keeps histories separate and remembers the choice", async () => {
@@ -78,7 +78,7 @@ describe("profile switch and the Activity page", () => {
   it("offers inactive people the user is granted, labelled and read-only, and never ungranted ones (A18)", async () => {
     const DORA = { id: "p4", display_name: "Dora" };
     const person = (id: string, display_name: string, is_active: boolean, permission: string | null) => ({ id, display_name, notes: null, is_active, linked_user: null, permission, can_act_for: permission === "edit" });
-    const withDora = { ...sessions, p4: { person: DORA, permission: "edit", items: [session({ id: "d1", person: DORA, state: "READING", can_edit: true, allowed_transitions: ["PAUSED", "COMPLETED", "DID_NOT_FINISH"], work: { id: "w4", type: "BOOK", title: "Dora's Book" } })] } };
+    const withDora = { ...sessions, p4: { person: DORA, permission: "edit" as const, items: [session({ id: "d1", person: DORA, state: "READING", can_edit: true, allowed_transitions: ["PAUSED", "COMPLETED", "DID_NOT_FINISH"], work: { id: "w4", type: "BOOK", title: "Dora's Book" } })] } };
     const api = mockApi({
       ...loggedIn,
       "GET /api/v1/auth/me": { body: activityMe() },

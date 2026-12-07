@@ -1,11 +1,11 @@
 /** M2-shaped response builders (api-contract 8.12-8.21). Override any field per test. */
 
-type Obj = Record<string, unknown>;
+import type { Schemas } from "@/lib/api/client";
 
 /** An owner with no photos (`ImagesSummary`, contract 11.6). */
-export const noImages = (items: Obj[] = [], cover_id: string | null = null) => ({ total: items.length, cover_id, items });
+export const noImages = (items: Schemas["ImageView"][] = [], cover_id: string | null = null): Schemas["ImagesSummary"] => ({ total: items.length, cover_id, items });
 
-export const referenceData = (over: Obj = {}) => ({
+export const referenceData = (over: Partial<Schemas["ReferenceData"]> = {}): Schemas["ReferenceData"] => ({
   generated_at: "2026-11-07T14:03:22.120Z",
   actor: { kind: "user", id: "u1", label: "user:ada" },
   work_types: [],
@@ -22,11 +22,15 @@ export const referenceData = (over: Obj = {}) => ({
   digital_providers: [{ id: "P1", label: "Home NAS", kind: "LOCAL_STORAGE" }],
   people: [{ id: "p1", display_name: "Ada", permission: "edit", can_act_for: true }],
   defaults: { person_id: "p1" },
-  enums: {},
+  enums: {
+    conditions: [], content_roles: [], coverage_statuses: [], creator_roles: [], cuts: [], format_kinds: [], holding_statuses: [],
+    identifier_input_schemes: [], identifier_schemes: [], identifier_sources: [], metadata_states: [], ownership_kinds: [],
+    provider_kinds: [], series_kinds: [], symbologies: [],
+  },
   ...over,
 });
 
-export const workSummary = (over: Obj = {}) => ({
+export const workSummary = (over: Partial<Schemas["WorkSummary"]> = {}): Schemas["WorkSummary"] => ({
   id: "w1",
   type: "BOOK",
   title: "The Lantern Keeper",
@@ -43,9 +47,9 @@ export const workSummary = (over: Obj = {}) => ({
   ...over,
 });
 
-export const page = (items: unknown[]) => ({ items, total: items.length, limit: 50, offset: 0 });
+export const page = <T>(items: T[]) => ({ items, total: items.length, limit: 50, offset: 0 });
 
-export const holdingBrief = (over: Obj = {}) => ({
+export const holdingBrief = (over: Partial<Schemas["HoldingBrief"]> = {}): Schemas["HoldingBrief"] => ({
   id: "h1",
   ownership_kind: "PHYSICAL",
   status: "OWNED",
@@ -58,7 +62,7 @@ export const holdingBrief = (over: Obj = {}) => ({
   ...over,
 });
 
-export const releaseSummary = (over: Obj = {}) => ({
+export const releaseSummary = (over: Partial<Schemas["ReleaseSummary"]> = {}): Schemas["ReleaseSummary"] => ({
   id: "r1",
   label: "Paperback",
   display_name: null,
@@ -74,7 +78,7 @@ export const releaseSummary = (over: Obj = {}) => ({
   ...over,
 });
 
-export const workDetail = (over: Obj = {}) => ({
+export const workDetail = (over: Partial<Schemas["WorkDetail"]> = {}): Schemas["WorkDetail"] => ({
   id: "w1",
   type: "BOOK",
   title: "The Lantern Keeper",
@@ -96,17 +100,20 @@ export const workDetail = (over: Obj = {}) => ({
   owned_holding_count: 1,
   owned_formats: ["PAPERBACK"],
   season_summary: null,
+  activity: null,
+  field_provenance: {},
   images: noImages(),
   ui_url: "/works/w1",
   ...over,
 });
 
-export const releaseDetail = (over: Obj = {}) => ({
+export const releaseDetail = (over: Partial<Schemas["ReleaseDetail"]> = {}): Schemas["ReleaseDetail"] => ({
   id: "r1",
   label: "Paperback",
   display_name: null,
   edition_name: null,
   publisher_or_studio: null,
+  field_provenance: {},
   release_year: 1994,
   release_date: null,
   region_code: null,
@@ -132,7 +139,7 @@ export const releaseDetail = (over: Obj = {}) => ({
   ...over,
 });
 
-export const holdingView = (over: Obj = {}) => ({
+export const holdingView = (over: Partial<Schemas["HoldingView"]> = {}): Schemas["HoldingView"] => ({
   id: "h1",
   release: { id: "r1", label: "Paperback" },
   works: [{ id: "w1", type: "BOOK", title: "The Lantern Keeper" }],
@@ -156,7 +163,7 @@ export const holdingView = (over: Obj = {}) => ({
   ...over,
 });
 
-export const identifierView = (over: Obj = {}) => ({
+export const identifierView = (over: Partial<Schemas["IdentifierView"]> = {}): Schemas["IdentifierView"] => ({
   id: "i1",
   scheme: "ISBN_13",
   input_scheme: "EAN_13",

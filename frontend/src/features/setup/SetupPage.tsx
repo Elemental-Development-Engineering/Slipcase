@@ -1,4 +1,6 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { queryKeys } from "@/lib/api/query-keys";
+import { ServerUnavailable } from "@/components/ServerUnavailable";
+import { useEffect, useReducer, useRef, useState, type FormEvent } from "react";
 import { Link, Navigate, useLocation, useNavigate } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, ApiError, NETWORK_ERROR_MESSAGE, ok, type Schemas } from "@/lib/api/client";
@@ -9,13 +11,16 @@ import { Input } from "@/components/ui/input";
 import { Field, issuesToMap } from "@/components/field";
 import { useEstablishSession } from "@/features/auth/auth";
 
-export const setupStatusKey = ["setup-status"] as const;
+export const setupStatusKey = queryKeys.setup;
 
-export function useSetupStatus() {
+export function useSetupStatus(enabled = true) {
   return useQuery({
     queryKey: setupStatusKey,
     queryFn: () => ok(api.GET("/api/v1/setup")),
     staleTime: 30_000,
+    networkMode: "always",
+    enabled,
+    retry: false,
   });
 }
 
@@ -82,7 +87,21 @@ const CODE_HINT = (
   </>
 );
 
-type Step = "form" | "confirm-origin" | "done";
+type Step =
+  | { kind: "form" | "confirm-origin" | "already_done" }
+  | { kind: "submitting"; from: "form" | "confirm-origin" }
+  | { kind: "invalid"; fields: Record<string, string>; message?: string }
+  | { kind: "establishing" | "session_error"; response: Schemas["SetupResponse"]; baseUrl: string | null }
+  | { kind: "done"; baseUrl: string | null; lookups?: BookLookups };
+
+function advance(current: Step, next: Step): Step {
+  if (current.kind === "done" || current.kind === "already_done") return current;
+  if (current.kind === "establishing") return next.kind === "session_error" || next.kind === "done" ? next : current;
+  if (current.kind === "session_error") return next.kind === "establishing" ? next : current;
+  if (next.kind === "submitting") return current.kind === "submitting" ? current : next;
+  if (next.kind === "form") return current.kind === "confirm-origin" ? next : current;
+  return current.kind === "submitting" ? next : current;
+}
 type BookLookups = Schemas["SetupBookLookups"];
 
 function LookupsOutcome({ lookups }: { lookups: BookLookups | undefined }) {
@@ -138,20 +157,15 @@ export function SetupPage() {
   });
   const [lookups, setLookups] = useState(true);
   const [advancedOpen, setAdvancedOpen] = useState(false);
-  const [step, setStep] = useState<Step>("form");
-  const [errors, setErrors] = useState<Record<string, string>>({});
-  const [formError, setFormError] = useState<string | null>(null);
-  const [alreadyDone, setAlreadyDone] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [savedBaseUrl, setSavedBaseUrl] = useState<string | null>(null);
-  const [outcome, setOutcome] = useState<BookLookups | undefined>(undefined);
+  const [step, dispatch] = useReducer(advance, { kind: "form" });
+  const busy = step.kind === "submitting";
+  const screen = step.kind === "submitting" ? step.from : step.kind === "invalid" || step.kind === "already_done" ? "form" : step.kind;
+  const errors = step.kind === "invalid" ? step.fields : {};
+  const formError = step.kind === "already_done" ? "Setup has already been completed." : step.kind === "invalid" ? step.message : null;
   const doneHeading = useRef<HTMLHeadingElement>(null);
   const formRef = useRef<HTMLFormElement>(null);
   const formAlert = useRef<HTMLDivElement>(null);
-  // Bumped after a failed submit: focus then goes to the first invalid field, else to the alert.
-  const [failed, setFailed] = useState(0);
   const [zones] = useState(knownTimeZones);
-  // Offered on the done screen when this page is plain HTTP and the server also answers securely.
 
   // Take the code out of the address bar so it is not left in history, bookmarks or screenshots.
   useEffect(() => {
@@ -161,26 +175,39 @@ export function SetupPage() {
   }, [location.hash, location.pathname, location.search, location.state, navigate]);
 
   useEffect(() => {
-    if (step === "done") doneHeading.current?.focus();
+    if (step.kind === "done") doneHeading.current?.focus();
   }, [step]);
 
   useEffect(() => {
-    if (failed === 0 || step !== "form") return;
+    if (step.kind !== "invalid" && step.kind !== "already_done") return;
     const invalid = formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]');
     (invalid ?? formAlert.current)?.focus();
-  }, [failed, step]);
+  }, [step]);
 
-  if (status.data && !status.data.setup_required && step !== "done" && !alreadyDone) {
+  if (status.isError && step.kind === "form") return <ServerUnavailable retry={() => void status.refetch()} />;
+  if (step.kind === "form" && status.data?.setup_required === false) {
     return <Navigate to="/login" replace />;
   }
+
+  async function finishSetup(response: Schemas["SetupResponse"], baseUrl: string | null) {
+    dispatch({ kind: "establishing", response, baseUrl });
+    try {
+      await establish(response);
+      dispatch({ kind: "done", baseUrl, lookups: response.book_lookups });
+    } catch {
+      dispatch({ kind: "session_error", response, baseUrl });
+    }
+  }
+
+  if (step.kind === "session_error") return <ServerUnavailable retry={() => void finishSetup(step.response, step.baseUrl)} />;
+  if (step.kind === "establishing") return <p role="status">Signing in to your new account…</p>;
 
   const set = (k: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement>) =>
     setForm((f) => ({ ...f, [k]: e.target.value }));
 
   async function submit(confirmOrigin: boolean) {
-    setBusy(true);
-    setErrors({});
-    setFormError(null);
+    if (busy || step.kind === "already_done") return;
+    dispatch({ kind: "submitting", from: confirmOrigin ? "confirm-origin" : "form" });
     try {
       const base = form.base_url.trim();
       const tz = form.timezone.trim();
@@ -198,46 +225,23 @@ export function SetupPage() {
           },
         }),
       );
-      await establish(res);
-      setSavedBaseUrl(res.notice?.base_url ?? (base === "" ? null : base));
-      setOutcome(res.book_lookups);
-      setStep("done");
       qc.setQueryData(setupStatusKey, { setup_required: false });
+      await finishSetup(res, res.notice?.base_url ?? (base || null));
     } catch (e) {
       if (!(e instanceof ApiError)) {
-        setStep("form");
-        setFormError(NETWORK_ERROR_MESSAGE);
-        setFailed((n) => n + 1);
-        return;
-      }
-      if (!(e.code === "VALIDATION_FAILED" && e.details["reason"] === "base_url_origin_mismatch")) setFailed((n) => n + 1);
-      if (e.code === "VALIDATION_FAILED" && e.details["reason"] === "base_url_origin_mismatch") {
-        setStep("confirm-origin");
+        dispatch({ kind: "invalid", fields: {}, message: NETWORK_ERROR_MESSAGE });
+      } else if (e.code === "VALIDATION_FAILED" && e.details["reason"] === "base_url_origin_mismatch") {
+        dispatch({ kind: "confirm-origin" });
       } else if (e.status === 401 && e.details["reason"] === "invalid_setup_code") {
-        setStep("form");
-        setErrors({
-          setup_code:
-            "That setup code is not right. A new code is made at every restart, so use the newest one from the installer, ./slipcase setup-link or the container log.",
-        });
+        dispatch({ kind: "invalid", fields: { setup_code: "That setup code is not right. A new code is made at every restart, so use the newest one from the installer, ./slipcase setup-link or the container log." } });
       } else if (e.code === "SETUP_ALREADY_COMPLETE") {
-        setAlreadyDone(true);
-        setStep("form");
-        setFormError("Setup has already been completed.");
-      } else if (e.code === "VALIDATION_FAILED") {
-        setStep("form");
-        const map = issuesToMap(e.fieldIssues);
-        setErrors(map);
-        if (map["base_url"] || map["timezone"]) setAdvancedOpen(true);
-        setFormError(e.fieldIssues.length ? null : e.message);
-      } else if (e.code === "RATE_LIMITED") {
-        setStep("form");
-        setFormError("Too many attempts. Wait a few minutes and try again.");
+        dispatch({ kind: "already_done" });
       } else {
-        setStep("form");
-        setFormError(e.message);
+        const fields = issuesToMap(e.fieldIssues);
+        if (fields["base_url"] || fields["timezone"]) setAdvancedOpen(true);
+        const message = e.code === "RATE_LIMITED" ? "Too many attempts. Wait a few minutes and try again." : e.message;
+        dispatch({ kind: "invalid", fields, message: e.fieldIssues.length ? undefined : message });
       }
-    } finally {
-      setBusy(false);
     }
   }
 
@@ -281,19 +285,19 @@ export function SetupPage() {
 
   return (
     <main className="mx-auto flex min-h-dvh max-w-md flex-col justify-center gap-6 px-4 py-8">
-      {step !== "done" && (
+      {step.kind !== "done" && (
         <header>
           <h1 className="font-serif text-3xl">Welcome to Slipcase</h1>
           <p className="mt-1 text-sm text-muted-foreground">Create the first account. It becomes the administrator.</p>
         </header>
       )}
 
-      {step === "form" && (
+      {screen === "form" && (
         <form ref={formRef} onSubmit={onSubmit} className="flex flex-col gap-4" noValidate>
           {formError && (
             <Alert variant="danger" ref={formAlert} tabIndex={-1} className="outline-none">
               {formError}{" "}
-              {alreadyDone && (
+              {step.kind === "already_done" && (
                 <Link className={tapLink} to="/login">
                   Go to sign in
                 </Link>
@@ -371,13 +375,13 @@ export function SetupPage() {
               )}
             </div>
           </details>
-          <Button type="submit" disabled={busy}>
+          <Button type="submit" disabled={busy || step.kind === "already_done"}>
             {busy ? "Creating account…" : "Create account"}
           </Button>
         </form>
       )}
 
-      {step === "confirm-origin" && (
+      {screen === "confirm-origin" && (
         <div className="flex flex-col gap-4">
           <Alert variant="warning">
             <p className="font-medium">The base URL does not match this page.</p>
@@ -394,20 +398,20 @@ export function SetupPage() {
           <Button onClick={() => void submit(true)} disabled={busy}>
             {busy ? "Creating account…" : "Use it anyway"}
           </Button>
-          <Button variant="outline" onClick={() => setStep("form")} disabled={busy}>
+          <Button variant="outline" onClick={() => dispatch({ kind: "form" })} disabled={busy}>
             Go back and edit
           </Button>
         </div>
       )}
 
-      {step === "done" && (
+      {step.kind === "done" && (
         <div className="flex flex-col gap-4">
           <h2 ref={doneHeading} tabIndex={-1} className="font-serif text-2xl outline-none">
             You are set up
           </h2>
           <Alert>
             <p className="font-medium">You are signed in as the administrator.</p>
-            <LookupsOutcome lookups={outcome} />
+            <LookupsOutcome lookups={step.lookups} />
           </Alert>
           {!window.isSecureContext && <Link to="/help/https">Set up HTTPS for live scanning</Link>}
           <Button asChild>
@@ -421,9 +425,9 @@ export function SetupPage() {
             </Link>
           </Button>
           <p className="text-xs text-muted-foreground" data-testid="done-base-url">
-            {savedBaseUrl ? (
+            {step.baseUrl ? (
               <>
-                Base URL: <code className="break-all">{savedBaseUrl}</code>.
+                Base URL: <code className="break-all">{step.baseUrl}</code>.
               </>
             ) : (
               // The claim ends the first-run any-address exemption (security.md §5): only these work until a name is added.

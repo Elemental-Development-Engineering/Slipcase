@@ -6,22 +6,12 @@
 import { useSyncExternalStore } from "react";
 import type { IntakeCommitRequest } from "@/lib/api/intake";
 
-export type Outcome = "added" | "copy" | "skipped" | "pending" | "failed";
-
-export interface RecentItem {
-  id: string;
-  at: number;
-  code: string;
-  title: string | null;
-  outcome: Outcome;
-  detail?: string;
-  /** In-app path of the saved Release, when there is one. */
-  link?: string;
-  /** In-app path of the title (Work) of a saved disc: its "Find metadata" is there. */
-  titleLink?: string;
-  /** What to resend for `pending`/`failed` items; the key is reused so a retry never duplicates. */
-  retry?: { body: IntakeCommitRequest; key: string };
-}
+export type ScanOutcome = { title: string | null; detail?: string } & (
+  | { outcome: "added" | "copy"; link?: string; titleLink?: string }
+  | { outcome: "skipped" }
+  | { outcome: "pending" | "failed"; retry: { body: IntakeCommitRequest; key: string } }
+);
+export type RecentItem = ScanOutcome & { id: string; at: number; code: string };
 
 export interface Defaults {
   ownership_kind: "PHYSICAL" | "OWNED_FILE" | "STOREFRONT_ENTITLEMENT";
@@ -128,14 +118,14 @@ export function useScanSession(): SessionState & { addedCount: number } {
 export const countAdded = (items: RecentItem[]): number => items.filter((i) => i.outcome === "added" || i.outcome === "copy").length;
 
 let seq = 0;
-export function recordItem(item: Omit<RecentItem, "id" | "at">): string {
+export function recordItem(item: ScanOutcome & { code: string }): string {
   const id = `${Date.now().toString(36)}-${seq++}`;
   set({ ...state, items: [{ ...item, id, at: Date.now() }, ...state.items].slice(0, MAX_ITEMS) });
   return id;
 }
 
-export function updateItem(id: string, patch: Partial<RecentItem>): void {
-  set({ ...state, items: state.items.map((i) => (i.id === id ? { ...i, ...patch } : i)) });
+export function updateItem(id: string, outcome: ScanOutcome): void {
+  set({ ...state, items: state.items.map((i) => (i.id === id ? { id: i.id, at: i.at, code: i.code, ...outcome } : i)) });
 }
 
 export function setDefaults(patch: Partial<Defaults>): void {

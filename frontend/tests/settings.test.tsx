@@ -145,7 +145,7 @@ describe("settings", () => {
     const server = settingsServer();
     mockApi({ ...loggedIn, ...server.routes });
     const user = userEvent.setup();
-    renderApp("/settings");
+    const { qc } = renderApp("/settings");
     const field = await screen.findByLabelText("Time zone");
     await user.clear(field);
     await user.type(field, "Europe/Berlin");
@@ -154,7 +154,7 @@ describe("settings", () => {
     const status = await screen.findByText("Time zone saved.");
     // Let the refetch land; the confirmation must survive it.
     await waitFor(() => expect(screen.getByLabelText("Time zone")).toHaveValue("Europe/Berlin"));
-    await new Promise((r) => setTimeout(r, 50));
+    await waitFor(() => expect(qc.isFetching()).toBe(0));
     expect(screen.getByText("Time zone saved.")).toBeInTheDocument();
     expect(status.closest("[role=status]")).not.toBeNull();
   });
@@ -163,14 +163,14 @@ describe("settings", () => {
     const server = settingsServer();
     mockApi({ ...loggedIn, ...server.routes });
     const user = userEvent.setup();
-    renderApp("/settings");
+    const { qc } = renderApp("/settings");
     const field = await screen.findByLabelText("Base URL");
     await user.clear(field);
     await user.type(field, "https://catalog.example.lan:8443");
     await user.click(screen.getByRole("button", { name: "Save base URL" }));
     await waitFor(() => expect(server.state.base_url.value).toBe("https://catalog.example.lan:8443"));
     await screen.findByText("Base URL saved.");
-    await new Promise((r) => setTimeout(r, 50));
+    await waitFor(() => expect(qc.isFetching()).toBe(0));
     expect(screen.getByText("Base URL saved.")).toBeInTheDocument();
     expect(screen.getByLabelText("Base URL")).toHaveValue("https://catalog.example.lan:8443");
   });
@@ -250,6 +250,16 @@ describe("metadata sources", () => {
     const sw = await screen.findByRole("switch", { name: /Use Open Library/ });
     expect(sw).toBeDisabled();
     expect(screen.getAllByText("Set by the PROVIDERS_ENABLED environment variable")).toHaveLength(2);
+  });
+
+  it("renders provider terms as text when the URL has an unsupported scheme", async () => {
+    mockApi({
+      ...loggedIn,
+      "GET /api/v1/settings": { body: withProviders((providers) => providers.map((p) => ({ ...p, terms_url: "data:text/plain,terms" }))) },
+    });
+    renderApp("/settings");
+    await screen.findByText(/TMDB\) terms/);
+    expect(screen.queryByRole("link", { name: /TMDB\) terms/ })).not.toBeInTheDocument();
   });
 
   it("shows Ready, the missing-key message and a key field only for TMDB", async () => {

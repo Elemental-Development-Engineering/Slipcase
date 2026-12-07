@@ -24,6 +24,7 @@ export const ALLOWLIST = [
   // Outbound attribution links on the About page (user-clicked anchors, never loaded by the page).
   /^https:\/\/www\.themoviedb\.org\/$/i,
   /^https:\/\/openlibrary\.org\/$/i,
+  /^https:\/\/www\.themoviedb\.org\/settings\/api$/i, // user-clicked key registration link
   // Provider terms pages (same: user-clicked anchors on the About page).
   /^https:\/\/www\.themoviedb\.org\/api-terms-of-use$/i,
   /^https:\/\/openlibrary\.org\/developers\/api$/i,

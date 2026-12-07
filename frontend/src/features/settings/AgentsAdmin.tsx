@@ -1,4 +1,8 @@
-import { useId, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useFormRequest } from "@/lib/form-request";
+import { useDecisionDialog } from "@/components/use-decision-dialog";
+import { queryKeys } from "@/lib/api/query-keys";
+import { useIdempotentMutation } from "@/lib/api/use-idempotent-mutation";
+import { useId, useReducer, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { Link, useParams } from "react-router";
 import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { ApiError, NETWORK_ERROR_MESSAGE, SubmissionKey } from "@/lib/api/client";
@@ -17,9 +21,9 @@ import { tapLink } from "@/lib/utils";
  * the admin presses "Done" or leaves the page. Snippets come from the server and never contain it.
  */
 
-const TOKENS_KEY = ["agent-tokens"] as const;
-const PEOPLE_KEY = ["people", "admin"] as const;
-const USERS_KEY = ["users"] as const;
+const TOKENS_KEY = queryKeys.tokens;
+const PEOPLE_KEY = queryKeys.people.admin;
+const USERS_KEY = queryKeys.users;
 
 type Scope = "catalog:read" | "activity:read" | "catalog:write" | "activity:write" | "images:write" | "proposals:write";
 
@@ -68,7 +72,7 @@ function StatusBadge({ status }: { status: AgentTokenStatus }) {
 }
 
 async function refreshTokens(qc: QueryClient, id?: string) {
-  await Promise.all([qc.invalidateQueries({ queryKey: TOKENS_KEY }), id ? qc.invalidateQueries({ queryKey: ["agent-token", id] }) : null]);
+  await Promise.all([qc.invalidateQueries({ queryKey: TOKENS_KEY }), id ? qc.invalidateQueries({ queryKey: queryKeys.token.detail(id) }) : null]);
 }
 
 interface Failure {
@@ -98,23 +102,7 @@ function FailureAlert({ failure }: { failure: Failure | null }) {
   );
 }
 
-function useSave() {
-  const [busy, setBusy] = useState(false);
-  const [failure, setFailure] = useState<Failure | null>(null);
-  async function run<T>(fn: () => Promise<T>): Promise<T | null> {
-    setBusy(true);
-    setFailure(null);
-    try {
-      return await fn();
-    } catch (e) {
-      setFailure(toFailure(e));
-      return null;
-    } finally {
-      setBusy(false);
-    }
-  }
-  return { busy, failure, run };
-}
+
 
 /* ------------------------------------- copy ------------------------------------- */
 
@@ -146,7 +134,7 @@ async function copyText(text: string): Promise<boolean> {
 }
 
 export function CopyButton({ text, label, children = "Copy" }: { text: string; label: string; children?: ReactNode }) {
-  const [state, setState] = useState<"idle" | "copied" | "failed">("idle");
+  const copy = useFormRequest();
   return (
     <div className="flex flex-wrap items-center gap-2">
       <Button
@@ -154,12 +142,17 @@ export function CopyButton({ text, label, children = "Copy" }: { text: string; l
         size="sm"
         variant="outline"
         aria-label={label}
-        onClick={() => void copyText(text).then((ok) => setState(ok ? "copied" : "failed"))}
+        disabled={copy.busy}
+        onClick={async () => {
+          copy.begin();
+          if (await copyText(text)) copy.succeed();
+          else copy.fail("Could not copy: select the text and copy it yourself.");
+        }}
       >
         {children}
       </Button>
       <span role="status" className="text-xs text-muted-foreground">
-        {state === "copied" ? "Copied." : state === "failed" ? "Could not copy: select the text and copy it yourself." : ""}
+        {copy.state.status === "saved" ? "Copied." : copy.error}
       </span>
     </div>
   );
@@ -195,7 +188,7 @@ function SecretOnce({ token, name, onDone }: { token: string; name: string; onDo
 /* ------------------------------------- snippets ------------------------------------- */
 
 export function SnippetsPanel({ id }: { id: string }) {
-  const q = useQuery({ queryKey: ["agent-token", id, "snippets"], queryFn: () => agentsApi.snippets(id), retry: false });
+  const q = useQuery({ queryKey: queryKeys.token.snippets(id), queryFn: () => agentsApi.snippets(id), retry: false });
   const [kind, setKind] = useState<string>("hermes_http");
   if (q.isPending) return <p className="text-sm text-muted-foreground">Loading connection settings…</p>;
   if (q.isError) return <Alert variant="danger">Could not load the connection settings.</Alert>;
@@ -361,16 +354,29 @@ function expiresAt(choice: Expiry): string | null {
   return new Date(Date.now() + Number(choice) * 86_400_000).toISOString();
 }
 
+type Wizard = { step: "step1" | "step2" | "submitting" | "issued" } | { step: "step3"; failure?: Failure };
+function advanceWizard(state: Wizard, next: Wizard): Wizard {
+  switch (state.step) {
+    case "step1": return next.step === "step2" ? next : state;
+    case "step2": return next.step === "step1" || next.step === "step3" ? next : state;
+    case "step3": return next.step === "step2" || next.step === "submitting" ? next : state;
+    case "submitting": return next.step === "step3" || next.step === "issued" ? next : state;
+    case "issued": return state;
+  }
+}
+
 function IssueWizard({ users, people, onIssued, onCancel }: { users: UserView[]; people: PersonView[]; onIssued: (token: string, view: AgentToken) => void; onCancel: () => void }) {
   const sponsors = users.filter((u) => u.is_active);
-  const [step, setStep] = useState(1);
+  const [wizard, dispatch] = useReducer(advanceWizard, { step: "step1" });
+  const step = wizard.step === "step1" ? 1 : wizard.step === "step2" ? 2 : 3;
+  const failure = wizard.step === "step3" ? wizard.failure ?? null : null;
+  const busy = wizard.step === "submitting" || wizard.step === "issued";
   const [f, setF] = useState({ name: "", description: "", sponsor: "", expiry: "365" as Expiry, scopes: ["catalog:read"] as string[], grants: {} as Record<string, Choice>, defaultPerson: "" });
-  const s = useSave();
   const sponsor = sponsors.find((u) => u.id === f.sponsor);
   const caps = sponsorCaps(sponsor?.role);
   const limit = sponsorAccess(sponsor, people);
   const sponsorName = sponsor ? `${sponsor.display_name} (${sponsor.role})` : "The sponsor";
-  const err = s.failure?.fields ?? {};
+  const err = failure?.fields ?? {};
 
   function chooseSponsor(id: string) {
     const next = sponsors.find((u) => u.id === id);
@@ -384,6 +390,16 @@ function IssueWizard({ users, people, onIssued, onCancel }: { users: UserView[];
 
   async function issue(e: FormEvent) {
     e.preventDefault();
+    if (wizard.step === "step1") {
+      if (f.name.trim() && f.sponsor) dispatch({ step: "step2" });
+      return;
+    }
+    if (wizard.step === "step2") {
+      if (f.scopes.length) dispatch({ step: "step3" });
+      return;
+    }
+    if (wizard.step !== "step3") return;
+    dispatch({ step: "submitting" });
     const body: AgentTokenCreate = {
       name: f.name.trim(),
       description: f.description.trim() || null,
@@ -393,8 +409,14 @@ function IssueWizard({ users, people, onIssued, onCancel }: { users: UserView[];
       default_person_id: f.defaultPerson || null,
       expires_at: expiresAt(f.expiry),
     };
-    const res = await s.run(() => agentsApi.create(body));
-    if (res?.token) onIssued(res.token, res.agent_token);
+    try {
+      const res = await agentsApi.create(body);
+      if (!res.token) return dispatch({ step: "step3", failure: { message: "The server did not return the token secret. Check the agent list before issuing another token.", fields: {} } });
+      dispatch({ step: "issued" });
+      onIssued(res.token, res.agent_token);
+    } catch (e) {
+      dispatch({ step: "step3", failure: toFailure(e) });
+    }
   }
 
   const steps = ["Name and sponsor", "What it may do", "Whose activity"];
@@ -406,7 +428,7 @@ function IssueWizard({ users, people, onIssued, onCancel }: { users: UserView[];
           Step {step} of 3: {steps[step - 1]}
         </p>
       </div>
-      <FailureAlert failure={s.failure} />
+      <FailureAlert failure={failure} />
       {step === 1 && (
         <>
           <Field label="Agent name" error={err["name"]} hint="Lowercase letters, digits, - or _ (up to 40). Shown in the audit log as agent:name.">
@@ -457,21 +479,21 @@ function IssueWizard({ users, people, onIssued, onCancel }: { users: UserView[];
       )}
       <div className="flex flex-wrap gap-2">
         {step > 1 && (
-          <Button type="button" variant="outline" onClick={() => setStep(step - 1)}>
+          <Button type="button" variant="outline" disabled={busy} onClick={() => dispatch({ step: step === 3 ? "step2" : "step1" })}>
             Back
           </Button>
         )}
         {step < 3 && (
-          <Button type="button" disabled={step === 1 ? !f.name.trim() || !f.sponsor : f.scopes.length === 0} onClick={() => setStep(step + 1)}>
+          <Button type="submit" disabled={step === 1 ? !f.name.trim() || !f.sponsor : f.scopes.length === 0}>
             Next
           </Button>
         )}
         {step === 3 && (
-          <Button type="submit" disabled={s.busy}>
-            {s.busy ? "Issuing…" : "Issue token"}
+          <Button type="submit" disabled={busy}>
+            {busy ? "Issuing…" : "Issue token"}
           </Button>
         )}
-        <Button type="button" variant="ghost" onClick={onCancel}>
+        <Button type="button" variant="ghost" disabled={busy} onClick={onCancel}>
           Cancel
         </Button>
       </div>
@@ -509,8 +531,9 @@ export function AgentsAdminPage() {
   const users = useQuery({ queryKey: USERS_KEY, queryFn: () => activityApi.listUsers(), retry: false });
   const people = useQuery({ queryKey: PEOPLE_KEY, queryFn: () => activityApi.listPeople(true), retry: false });
   const qc = useQueryClient();
-  const [issuing, setIssuing] = useState(false);
-  const [issued, setIssued] = useState<{ token: string; view: AgentToken } | null>(null);
+  type Issuance = { phase: "closed" | "wizard" } | { phase: "issued"; token: string; view: AgentToken };
+  const [issuance, setIssuance] = useReducer((_: Issuance, next: Issuance) => next, { phase: "closed" });
+  const issued = issuance.phase === "issued" ? issuance : null;
   const [showRevoked, setShowRevoked] = useState(false);
   const revokedId = useId();
 
@@ -529,7 +552,7 @@ export function AgentsAdminPage() {
       {issued && (
         <section className="flex flex-col gap-4" aria-label="Agent issued">
           <h2 className="text-lg font-medium">{issued.view.name} is ready</h2>
-          <SecretOnce token={issued.token} name={issued.view.name} onDone={() => setIssued(null)} />
+          <SecretOnce token={issued.token} name={issued.view.name} onDone={() => setIssuance({ phase: "closed" })} />
           <h3 className="font-medium">Connect it</h3>
           <SnippetsPanel id={issued.view.id} />
           <Link className={`${tapLink} self-start text-sm`} to={`/settings/agents/${issued.view.id}`}>
@@ -555,15 +578,14 @@ export function AgentsAdminPage() {
             Show revoked tokens
           </label>
         )}
-        {issuing ? (
+        {issuance.phase === "wizard" ? (
           users.data && people.data ? (
             <IssueWizard
               users={users.data.items}
               people={people.data.items}
-              onCancel={() => setIssuing(false)}
+              onCancel={() => setIssuance({ phase: "closed" })}
               onIssued={(token, view) => {
-                setIssuing(false);
-                setIssued({ token, view });
+                setIssuance({ phase: "issued", token, view });
                 void refreshTokens(qc);
               }}
             />
@@ -575,10 +597,7 @@ export function AgentsAdminPage() {
         ) : (
           <Button
             className="self-start"
-            onClick={() => {
-              setIssued(null);
-              setIssuing(true);
-            }}
+            onClick={() => setIssuance({ phase: "wizard" })}
           >
             Issue a token
           </Button>
@@ -596,9 +615,7 @@ function TokenEditForm({ token, sponsor, people }: { token: AgentToken; sponsor:
   for (const g of token.person_grants) initialGrants[g.person_id] = g.permission;
   const initial = { name: token.name, description: token.description ?? "", scopes: SCOPE_ORDER.filter((s) => token.scopes.includes(s)) as string[], grants: initialGrants, defaultPerson: token.default_person_id ?? "" };
   const [f, setF] = useState(initial);
-  const [saved, setSaved] = useState(false);
-  const s = useSave();
-  const keys = useRef(new SubmissionKey());
+  const s = useIdempotentMutation(toFailure);
   const limit = sponsorAccess(sponsor, people);
   // Grants the token already holds stay selectable even if the sponsor has since lost them.
   const shown = people.filter((p) => p.is_active || initialGrants[p.id]);
@@ -606,7 +623,7 @@ function TokenEditForm({ token, sponsor, people }: { token: AgentToken; sponsor:
 
   async function submit(e: FormEvent) {
     e.preventDefault();
-    setSaved(false);
+    s.clear();
     const body: AgentTokenPatch = {};
     if (f.name.trim() !== initial.name) body.name = f.name.trim();
     if ((f.description.trim() || null) !== token.description) body.description = f.description.trim() || null;
@@ -615,17 +632,15 @@ function TokenEditForm({ token, sponsor, people }: { token: AgentToken; sponsor:
     if (JSON.stringify(grants) !== JSON.stringify(grantList(initial.grants))) body.person_grants = grants;
     if (f.defaultPerson !== initial.defaultPerson) body.default_person_id = f.defaultPerson || null;
     if (Object.keys(body).length === 0) return;
-    const res = await s.run(() => agentsApi.patch(token.id, body, keys.current.for({ id: token.id, body })));
+    const res = await s.save({ id: token.id, body }, (headers) => agentsApi.patch(token.id, body, headers));
     if (res) {
-      keys.current.reset();
-      setSaved(true);
       await refreshTokens(qc, token.id);
     }
   }
   return (
     <form onSubmit={(e) => void submit(e)} className="flex max-w-xl flex-col gap-4" noValidate aria-label="Edit agent">
       <FailureAlert failure={s.failure} />
-      {saved && <Alert>Saved. The agent gets the new permissions on its next request.</Alert>}
+      {s.status === "success" && <Alert>Saved. The agent gets the new permissions on its next request.</Alert>}
       <Field label="Agent name" error={err["name"]}>
         {(p) => <Input {...p} autoComplete="off" autoCapitalize="none" spellCheck={false} value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} maxLength={40} />}
       </Field>
@@ -653,7 +668,7 @@ function TokenEditForm({ token, sponsor, people }: { token: AgentToken; sponsor:
 function AuditList({ id }: { id: string }) {
   const LIMIT = 20;
   const [offset, setOffset] = useState(0);
-  const q = useQuery({ queryKey: ["agent-token", id, "audit", offset], queryFn: () => agentsApi.audit(id, LIMIT, offset), retry: false });
+  const q = useQuery({ queryKey: queryKeys.token.audit(id, offset), queryFn: () => agentsApi.audit(id, LIMIT, offset), retry: false });
   if (q.isPending) return <p className="text-sm text-muted-foreground">Loading…</p>;
   if (q.isError) return <Alert variant="danger">Could not load the activity log.</Alert>;
   const page = q.data;
@@ -689,62 +704,64 @@ function AuditList({ id }: { id: string }) {
 
 function RotateRevoke({ token, onRotated }: { token: AgentToken; onRotated: (secret: string) => void }) {
   const qc = useQueryClient();
-  const [open, setOpen] = useState<"rotate" | "revoke" | null>(null);
-  const [reason, setReason] = useState("");
-  const s = useSave();
+  const { state: modal, dispatch } = useDecisionDialog<"rotate" | "revoke", Failure>();
   const keys = useRef(new SubmissionKey());
+  const busy = modal.kind !== "closed" && modal.request.status === "submitting";
+  const failure = modal.kind !== "closed" && modal.request.status === "error" ? modal.request.failure : null;
 
-  async function rotate() {
-    const res = await s.run(() => agentsApi.rotate(token.id));
-    if (res?.token) {
-      setOpen(null);
-      onRotated(res.token);
+  async function confirm() {
+    if (modal.kind === "closed" || busy) return;
+    dispatch({ type: "submit" });
+    try {
+      if (modal.kind === "rotate") {
+        const res = await agentsApi.rotate(token.id);
+        if (!res.token) return dispatch({ type: "error", failure: { message: "The server did not return the new token secret.", fields: {} } });
+        onRotated(res.token);
+      } else {
+        const reason = modal.reason.trim() || null;
+        await agentsApi.revoke(token.id, reason, keys.current.for({ id: token.id, reason }));
+        keys.current.reset();
+      }
+      dispatch({ type: "success" });
       await refreshTokens(qc, token.id);
-    }
-  }
-  async function revoke() {
-    const r = reason.trim() || null;
-    const res = await s.run(() => agentsApi.revoke(token.id, r, keys.current.for({ id: token.id, r })));
-    if (res) {
-      keys.current.reset();
-      setOpen(null);
-      await refreshTokens(qc, token.id);
+    } catch (e) {
+      dispatch({ type: "error", failure: toFailure(e) });
     }
   }
   return (
     <div className="flex flex-col gap-2">
       <p className="max-w-prose text-sm text-muted-foreground">Rotating issues a new secret and stops the current one at once. Revoking stops the agent for good.</p>
       <div className="flex flex-wrap gap-2">
-        <Button type="button" variant="outline" onClick={() => setOpen("rotate")}>
+        <Button type="button" variant="outline" onClick={() => dispatch({ type: "open", kind: "rotate" })}>
           Rotate token
         </Button>
-        <Button type="button" variant="danger" onClick={() => setOpen("revoke")}>
+        <Button type="button" variant="danger" onClick={() => dispatch({ type: "open", kind: "revoke" })}>
           Revoke
         </Button>
       </div>
-      <Dialog open={open === "rotate"} onClose={() => setOpen(null)} title={`Rotate ${token.name}'s token?`}>
+      <Dialog open={modal.kind === "rotate"} onClose={() => dispatch({ type: "close" })} title={`Rotate ${token.name}'s token?`}>
         <p className="text-sm">The current token stops working on its next request. The agent fails until you paste the new token into its env file.</p>
-        <FailureAlert failure={s.failure} />
+        <FailureAlert failure={failure} />
         <div className="flex flex-wrap gap-2">
-          <Button type="button" variant="danger" disabled={s.busy} onClick={() => void rotate()}>
+          <Button type="button" variant="danger" disabled={busy} onClick={() => void confirm()}>
             Rotate now
           </Button>
-          <Button type="button" variant="outline" onClick={() => setOpen(null)}>
+          <Button type="button" variant="outline" disabled={busy} onClick={() => dispatch({ type: "close" })}>
             Cancel
           </Button>
         </div>
       </Dialog>
-      <Dialog open={open === "revoke"} onClose={() => setOpen(null)} title={`Revoke ${token.name}?`}>
+      <Dialog open={modal.kind === "revoke"} onClose={() => dispatch({ type: "close" })} title={`Revoke ${token.name}?`}>
         <p className="text-sm">The agent is refused from its next request, on REST, the CLI and MCP. This cannot be undone; issue a new token to reconnect it.</p>
-        <FailureAlert failure={s.failure} />
+        <FailureAlert failure={failure} />
         <Field label="Reason (optional, kept in the audit log)">
-          {(p) => <Input {...p} value={reason} onChange={(e) => setReason(e.target.value)} maxLength={200} />}
+          {(p) => <Input {...p} value={modal.kind === "revoke" ? modal.reason : ""} disabled={busy} onChange={(e) => dispatch({ type: "edit", reason: e.target.value })} maxLength={200} />}
         </Field>
         <div className="flex flex-wrap gap-2">
-          <Button type="button" variant="danger" disabled={s.busy} onClick={() => void revoke()}>
+          <Button type="button" variant="danger" disabled={busy} onClick={() => void confirm()}>
             Revoke token
           </Button>
-          <Button type="button" variant="outline" onClick={() => setOpen(null)}>
+          <Button type="button" variant="outline" disabled={busy} onClick={() => dispatch({ type: "close" })}>
             Cancel
           </Button>
         </div>
@@ -755,7 +772,7 @@ function RotateRevoke({ token, onRotated }: { token: AgentToken; onRotated: (sec
 
 export function AgentAdminPage() {
   const { id = "" } = useParams();
-  const token = useQuery({ queryKey: ["agent-token", id], queryFn: () => agentsApi.get(id), retry: false });
+  const token = useQuery({ queryKey: queryKeys.token.detail(id), queryFn: () => agentsApi.get(id), retry: false });
   const users = useQuery({ queryKey: USERS_KEY, queryFn: () => activityApi.listUsers(), retry: false });
   const people = useQuery({ queryKey: PEOPLE_KEY, queryFn: () => activityApi.listPeople(true), retry: false });
   const [secret, setSecret] = useState<string | null>(null);
@@ -785,6 +802,7 @@ export function AgentAdminPage() {
       <h1 className="flex flex-wrap items-center gap-3 font-serif text-2xl">
         {t.name} <StatusBadge status={t.status} />
       </h1>
+      {t.status === "NEEDS_ROTATION" && <Alert variant="warning">Rotate this token and give the new secret to the agent to restore its access.</Alert>}
       {secret && <SecretOnce token={secret} name={t.name} onDone={() => setSecret(null)} />}
       <section className="flex flex-col gap-2" aria-label="Summary">
         <dl className="grid max-w-xl grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">

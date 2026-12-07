@@ -1,4 +1,5 @@
-import { useState, type FormEvent } from "react";
+import { ServerUnavailable } from "@/components/ServerUnavailable";
+import { useReducer, useState, type FormEvent } from "react";
 import { Navigate, useLocation } from "react-router";
 import { api, ApiError, NETWORK_ERROR_MESSAGE, ok } from "@/lib/api/client";
 import { Alert } from "@/components/ui/alert";
@@ -17,43 +18,41 @@ export function safeNext(next: string | null | undefined): string {
 }
 
 export function LoginPage() {
-  const { me, loading } = useAuth();
-  const status = useSetupStatus();
+  const { me, status: authStatus, retry } = useAuth();
+  const status = useSetupStatus(authStatus === "success" && !me);
   const establish = useEstablishSession();
   const location = useLocation();
   const next = safeNext(new URLSearchParams(location.search).get("next"));
 
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  // The one-time "base URL derived" notice rides along on the post-login redirect.
-  const [notice, setNotice] = useState<{ code: string; base_url: string } | null>(null);
+  type Login = { status: "editing" | "submitting" } | { status: "error"; message: string } | { status: "establishing"; notice: { base_url: string } | null };
+  const [login, dispatch] = useReducer((_: Login, next: Login) => next, { status: "editing" });
+  const busy = login.status === "submitting" || login.status === "establishing";
+  const notice = login.status === "establishing" ? login.notice : null;
+  const error = login.status === "error" ? login.message : null;
 
-  if (status.data?.setup_required) return <Navigate to={{ pathname: "/setup", hash: setupLinkHash(location.hash) }} replace />;
-  if (!loading && me) return <Navigate to={next} replace state={notice ? { notice } : null} />;
+  if (authStatus === "error") return <ServerUnavailable retry={retry} />;
+  if (!me && status.isError) return <ServerUnavailable retry={() => void status.refetch()} />;
+  if (!me && status.data?.setup_required) return <Navigate to={{ pathname: "/setup", hash: setupLinkHash(location.hash) }} replace />;
+  if (me) return <Navigate to={next} replace state={notice ? { notice } : null} />;
 
   const expired = new URLSearchParams(location.search).get("expired") === "1";
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
-    setBusy(true);
-    setError(null);
+    if (busy) return;
+    dispatch({ status: "submitting" });
     try {
       const res = await ok(api.POST("/api/v1/auth/login", { body: { username: username.trim(), password } }));
-      setNotice(res.notice ?? null);
+      dispatch({ status: "establishing", notice: res.notice ?? null });
       await establish(res);
       // The render-time <Navigate> above takes over once `me` is in context.
     } catch (err) {
-      if (!(err instanceof ApiError)) {
-        setError(NETWORK_ERROR_MESSAGE);
-        return;
-      }
-      if (err.status === 401) setError("Username or password is not correct.");
-      else if (err.status === 429) setError("Too many attempts. Wait a few minutes and try again.");
-      else setError(err.message);
-    } finally {
-      setBusy(false);
+      const message = !(err instanceof ApiError) ? NETWORK_ERROR_MESSAGE
+        : err.status === 401 ? "Username or password is not correct."
+        : err.status === 429 ? "Too many attempts. Wait a few minutes and try again." : err.message;
+      dispatch({ status: "error", message });
     }
   }
 

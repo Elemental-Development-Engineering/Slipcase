@@ -1,3 +1,4 @@
+import { queryKeys } from "@/lib/api/query-keys";
 import { useQuery } from "@tanstack/react-query";
 import { ai, type AiStatus } from "@/lib/api/ai";
 
@@ -6,7 +7,7 @@ import { ai, type AiStatus } from "@/lib/api/ai";
  * AI off) means: render nothing AI-related.
  */
 export function useAiStatus(): { status: AiStatus | undefined; enabled: boolean; usable: boolean } {
-  const q = useQuery({ queryKey: ["ai", "status"], queryFn: ai.status, staleTime: 60_000, retry: false });
+  const q = useQuery({ queryKey: queryKeys.aiStatus, queryFn: ai.status, staleTime: 60_000, retry: false });
   const status = q.data;
   return { status, enabled: status?.enabled === true, usable: status?.enabled === true && status.usable };
 }

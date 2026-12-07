@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { queryKeys } from "@/lib/api/query-keys";
+import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { ApiError, NETWORK_ERROR_MESSAGE, newUuid } from "@/lib/api/client";
+import { ApiError, NETWORK_ERROR_MESSAGE, SubmissionKey } from "@/lib/api/client";
 import { metadata, type Job } from "@/lib/api/metadata";
 import { providerNotice, providerNoticeText, rejectedByJobError, rejectedProviders, type ProviderNotice } from "./provider-errors";
 
@@ -36,18 +37,25 @@ export function providerUnavailableMessage(e: ApiError): string {
 /** Queue a METADATA_FETCH job for a Work, poll it with backoff, then refresh the candidate list. */
 export function useEnrich(workId: string) {
   const qc = useQueryClient();
-  const [state, setState] = useState<EnrichState>({ phase: "idle" });
+  const [state, setState] = useReducer((_: EnrichState, next: EnrichState) => next, { phase: "idle" });
   const alive = useRef(true);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const run = useRef(0);
-  // One idempotency key per press; a network retry of the same press would reuse it, a new press gets a new one.
+  const keys = useRef(new SubmissionKey());
+  const [previousWork, setPreviousWork] = useState(workId);
+  if (workId !== previousWork) {
+    setPreviousWork(workId);
+    setState({ phase: "idle" });
+  }
   useEffect(() => {
+    run.current++;
     alive.current = true;
+    keys.current.reset();
     return () => {
       alive.current = false;
       if (timer.current) clearTimeout(timer.current);
     };
-  }, []);
+  }, [workId]);
 
   const start = useCallback(async () => {
     const mine = ++run.current;
@@ -57,13 +65,16 @@ export function useEnrich(workId: string) {
     let job: Job;
     let shared = false;
     try {
-      const res = await metadata.enrich(workId, { "Idempotency-Key": newUuid() });
+      const res = await metadata.enrich(workId, keys.current.for(workId));
+      if (!current()) return;
+      keys.current.reset();
       job = res.job;
       // `created: false`: an active job for this Work already existed, possibly queued by someone else.
       shared = res.created === false;
     } catch (e) {
       if (!current()) return;
       if (e instanceof ApiError) {
+        if (e.status < 500 && e.status !== 429) keys.current.reset();
         if (e.status === 503 || e.status === 429) {
           const notice = e.status === 503 ? providerNotice(e.details) : null;
           return setState({ phase: "error", message: providerUnavailableMessage(e), optional: true, ...(notice && { notice }) });
@@ -76,7 +87,7 @@ export function useEnrich(workId: string) {
     const began = Date.now();
     let attempt = 0;
     const finish = async (j: Job) => {
-      await qc.invalidateQueries({ queryKey: ["candidates"] });
+      await qc.invalidateQueries({ queryKey: queryKeys.candidates.all });
       if (!current()) return;
       if (j.state === "SUCCEEDED") {
         const result = (j.result ?? {}) as { candidate_ids?: unknown[]; failures?: { provider?: unknown; reason?: unknown }[] };
@@ -104,7 +115,7 @@ export function useEnrich(workId: string) {
           // on the Work; or it is gone), typically another actor's. Their lookup stages candidates for this Work all the same, so refresh the list a little later.
           setState({ phase: "shared" });
           timer.current = setTimeout(() => {
-            if (current()) void qc.invalidateQueries({ queryKey: ["candidates"] });
+            if (current()) void qc.invalidateQueries({ queryKey: queryKeys.candidates.all });
           }, POLL.sharedRefresh);
           return;
         }

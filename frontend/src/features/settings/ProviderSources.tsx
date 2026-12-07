@@ -1,4 +1,7 @@
-import { useRef, useState, type FormEvent } from "react";
+import { useFormRequest } from "@/lib/form-request";
+import { queryKeys } from "@/lib/api/query-keys";
+import { safeHttpUrl } from "@/lib/safe-http-url";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { api, ApiError, NETWORK_ERROR_MESSAGE, SubmissionKey, ok, type Schemas } from "@/lib/api/client";
 import { Alert } from "@/components/ui/alert";
@@ -45,15 +48,18 @@ export function providerStatus(p: Provider): string {
  * empty; only whether a key is set, and where from, is shown.
  */
 function ProviderKey({ provider }: { provider: Provider }) {
+  const request = useFormRequest<string>();
+  const { busy, error } = request;
+  const fieldErr = request.fields.api_key;
+  const done = request.state.status === "saved" ? request.state.result : null;
   const qc = useQueryClient();
   const [value, setValue] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [fieldErr, setFieldErr] = useState<string | undefined>();
-  const [error, setError] = useState<string | null>(null);
-  const [done, setDone] = useState<string | null>(null);
   const input = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (fieldErr) input.current?.focus();
+  }, [fieldErr]);
   const short = KEY_LABEL[provider.name] ?? provider.display_name;
-  const signup = KEY_SIGNUP[provider.name];
+  const signup = safeHttpUrl(KEY_SIGNUP[provider.name]);
   const id = `provider-${provider.name}-key`;
 
   if (provider.credentials_source === "env") {
@@ -67,33 +73,27 @@ function ProviderKey({ provider }: { provider: Provider }) {
   const path = { params: { path: { name: provider.name } } };
 
   async function run(action: () => Promise<SettingsUpdate>, message: (after: Provider | undefined, res: SettingsUpdate) => string) {
-    setBusy(true);
-    setError(null);
-    setFieldErr(undefined);
-    setDone(null);
+    request.begin();
     try {
       const res = await action();
       setValue("");
-      setDone(message(res.providers.find((p) => p.name === provider.name), res));
-      await qc.invalidateQueries({ queryKey: ["settings"] });
+      request.succeed(message(res.providers.find((p) => p.name === provider.name), res));
+      await qc.invalidateQueries({ queryKey: queryKeys.settings });
     } catch (e) {
       if (!(e instanceof ApiError)) {
-        setError(NETWORK_ERROR_MESSAGE);
+        request.fail(NETWORK_ERROR_MESSAGE);
         return;
       }
       const issue = e.fieldIssues.find((i) => i.field === "api_key");
       if (issue?.code === "setting_read_only") {
-        setError(issue.message);
-        await qc.invalidateQueries({ queryKey: ["settings"] });
+        request.fail(issue.message);
+        await qc.invalidateQueries({ queryKey: queryKeys.settings });
       } else if (issue) {
         // A refused or malformed key: say why on the field and put the cursor back there.
-        setFieldErr(issue.message);
-        input.current?.focus();
+        request.fail(null, { api_key: issue.message });
       } else {
-        setError(e.message);
+        request.fail(e.message);
       }
-    } finally {
-      setBusy(false);
     }
   }
 
@@ -101,8 +101,7 @@ function ProviderKey({ provider }: { provider: Provider }) {
     e.preventDefault();
     const key = value.trim();
     if (!key) {
-      setFieldErr("Paste the key first.");
-      input.current?.focus();
+      request.fail(null, { api_key: "Paste the key first." });
       return;
     }
     void run(
@@ -141,10 +140,11 @@ function ProviderKey({ provider }: { provider: Provider }) {
             {...p}
             ref={input}
             type="password"
+            disabled={busy}
             value={value}
             onChange={(e) => {
               setValue(e.target.value);
-              setFieldErr(undefined);
+              request.reset();
             }}
             autoComplete="off"
             spellCheck={false}
@@ -171,37 +171,36 @@ function ProviderKey({ provider }: { provider: Provider }) {
 }
 
 function ProviderRow({ provider }: { provider: Provider }) {
+  const request = useFormRequest();
+  const { busy, error } = request;
   const qc = useQueryClient();
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const keys = useRef(new SubmissionKey());
+  const terms = safeHttpUrl(provider.terms_url);
   const id = `provider-${provider.name}`;
 
   async function change(next: boolean) {
-    setBusy(true);
-    setError(null);
+    request.begin();
     const body = { providers: { [provider.name]: { enabled: next } }, confirm_origin_change: false };
     try {
       await ok(api.PATCH("/api/v1/settings", { headers: keys.current.for(body), body }));
       keys.current.reset();
-      await qc.invalidateQueries({ queryKey: ["settings"] });
+      await qc.invalidateQueries({ queryKey: queryKeys.settings });
+      request.succeed();
     } catch (e) {
       if (!(e instanceof ApiError)) {
-        setError(NETWORK_ERROR_MESSAGE);
+        request.fail(NETWORK_ERROR_MESSAGE);
         return;
       }
       keys.current.reset();
       if (e.fieldIssues.some((i) => i.code === "setting_read_only")) {
-        setError(`Set by the ${provider.env_var} environment variable, so it cannot be changed here.`);
+        request.fail(`Set by the ${provider.env_var} environment variable, so it cannot be changed here.`);
       } else if (e.fieldIssues.some((i) => i.code === "unknown_provider")) {
-        setError(`${provider.display_name} is not available on this server.`);
+        request.fail(`${provider.display_name} is not available on this server.`);
       } else {
-        setError(e.message);
+        request.fail(e.message);
       }
       // The server's view may differ from ours (for example the environment changed).
-      await qc.invalidateQueries({ queryKey: ["settings"] });
-    } finally {
-      setBusy(false);
+      await qc.invalidateQueries({ queryKey: queryKeys.settings });
     }
   }
 
@@ -236,9 +235,9 @@ function ProviderRow({ provider }: { provider: Provider }) {
       </p>
       {provider.credentials_required && <ProviderKey provider={provider} />}
       <p className="text-xs text-muted-foreground">{provider.attribution}</p>
-      <a className="inline-flex min-h-11 items-center self-start text-sm underline" href={provider.terms_url} target="_blank" rel="noopener noreferrer">
+      {terms ? <a className="inline-flex min-h-11 items-center self-start text-sm underline" href={terms} target="_blank" rel="noopener noreferrer">
         {provider.display_name} terms
-      </a>
+      </a> : <span>{provider.display_name} terms</span>}
     </li>
   );
 }

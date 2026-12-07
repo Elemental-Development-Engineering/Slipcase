@@ -108,7 +108,7 @@ export function renderApp(route: string) {
 export const adminUser = { id: "u1", username: "ada", display_name: "Ada", role: "admin" as const, can_review: false, person_id: "p1" };
 
 export const meBody = {
-  actor: { kind: "user", id: "u1", label: "user:ada" },
+  actor: { kind: "user" as const, id: "u1", label: "user:ada" },
   user: adminUser,
   csrf_token: "csrf-abc",
   effective_scopes: ["catalog:read", "catalog:write", "admin"],

@@ -1,10 +1,12 @@
+import type { PropsWithChildren } from "react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, renderHook, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { adminUser, apiError, loggedIn, meBody, mockApi, renderApp } from "./helpers";
 import { identifierView, releaseDetail, workDetail } from "./fixtures";
 import { candidatePage, candidateView, jobView, provEntry, suggestedField } from "./fixtures-m4";
-import { POLL } from "@/features/metadata/useEnrich";
+import { POLL, useEnrich } from "@/features/metadata/useEnrich";
 
 const acceptOk = (over: Record<string, unknown> = {}) => ({
   body: {
@@ -216,6 +218,32 @@ describe("Find metadata (enrich)", () => {
     vi.unstubAllGlobals();
   });
 
+  it("reuses a lost-response key and cancels polling when the Work changes", async () => {
+    vi.useFakeTimers();
+    try {
+      const route = "POST /api/v1/works/w1/enrich";
+      const api = mockApi({ [route]: () => { throw new TypeError("Connection lost"); } });
+      const client = new QueryClient();
+      const wrapper = ({ children }: PropsWithChildren) => <QueryClientProvider client={client}>{children}</QueryClientProvider>;
+      const hook = renderHook(({ id }) => useEnrich(id), { initialProps: { id: "w1" }, wrapper });
+      await act(() => hook.result.current.start());
+      expect(hook.result.current.state.phase).toBe("error");
+      api.set(route, { body: { job: jobView(), created: true, warnings: [] } });
+      await act(() => hook.result.current.start());
+      const keys = api.callsTo(route).map((call) => call.headers.get("Idempotency-Key"));
+      expect(keys).toHaveLength(2);
+      expect(keys[0]).toBeTruthy();
+      expect(keys[1]).toBe(keys[0]);
+      expect(hook.result.current.state.phase).toBe("running");
+      hook.rerender({ id: "w2" });
+      expect(hook.result.current.state.phase).toBe("idle");
+      await act(() => vi.advanceTimersByTimeAsync(POLL.maxMs));
+      expect(api.callsTo("GET /api/v1/jobs/j1")).toHaveLength(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("queues the job, polls until it finishes, then refreshes the candidates", async () => {
     let polls = 0;
     const api = mockApi({
@@ -396,7 +424,7 @@ describe("manual metadata search", () => {
   });
 
   it("on a multi-Work Release the user picks which Work an unmatched search result applies to", async () => {
-    const content = (id: string, title: string, sequence: number) => ({
+    const content = (id: string, title: string, sequence: number): ReturnType<typeof releaseDetail>["contents"][number] => ({
       work: { id, type: "BOOK", title }, sequence, content_role: "MAIN", notes: null, all_seasons_known: null, season_coverage: [], coverage_label: null,
     });
     const hit = candidateView({ id: "c9", matched_work_id: null, suggested: { "work.description": suggestedField("Second story blurb.") } });

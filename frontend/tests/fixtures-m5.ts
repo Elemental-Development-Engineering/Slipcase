@@ -2,20 +2,20 @@
 import type { RecordedCall, MockReply } from "./helpers";
 import { adminUser, meBody } from "./helpers";
 
-type Obj = Record<string, unknown>;
+import type { Schemas } from "@/lib/api/client";
 
 export const ADA = { id: "p1", display_name: "Ada" };
 export const BEN = { id: "p2", display_name: "Ben" };
 export const CLEO = { id: "p3", display_name: "Cleo" };
 
-export const profilesAll = [
+export const profilesAll: Schemas["ProfileAccess"][] = [
   { person_id: "p1", display_name: "Ada", permission: "edit" },
   { person_id: "p2", display_name: "Ben", permission: "edit" },
   { person_id: "p3", display_name: "Cleo", permission: "view" },
 ];
 
 /** A viewer (logs their own activity) linked to Ada, with the given profiles. */
-export function activityMe(profiles: Obj[] = profilesAll, over: Obj = {}) {
+export function activityMe(profiles: Schemas["ProfileAccess"][] = profilesAll, over: Partial<Schemas["Me"]> = {}): Schemas["Me"] {
   return {
     ...meBody,
     user: { ...adminUser, role: "viewer", person_id: "p1" },
@@ -25,7 +25,7 @@ export function activityMe(profiles: Obj[] = profilesAll, over: Obj = {}) {
   };
 }
 
-export const session = (over: Obj = {}) => ({
+export const session = (over: Partial<Schemas["ActivitySession"]> = {}): Schemas["ActivitySession"] => ({
   id: "s1",
   person: ADA,
   work: { id: "w1", type: "BOOK", title: "The Lantern Keeper" },
@@ -49,13 +49,13 @@ export const session = (over: Obj = {}) => ({
   ...over,
 });
 
-export const sessionResponse = (over: Obj = {}) => ({ ...session(over), warnings: [] });
+export const sessionResponse = (over: Partial<Schemas["ActivitySessionResponse"]> = {}): Schemas["ActivitySessionResponse"] => ({ ...session(over), warnings: [] });
 
-export const entry = (s: Obj, over: Obj = {}) => ({
-  person: s["person"] ?? ADA,
+export const entry = (s: Schemas["ActivitySession"], over: Partial<Schemas["WorkActivityEntry"]> = {}): Schemas["WorkActivityEntry"] => ({
+  person: s.person,
   is_active: true,
   permission: "edit",
-  activity_type: s["activity_type"] ?? "READ",
+  activity_type: s.activity_type,
   current_session: s,
   session_count: 1,
   completed_count: 0,
@@ -63,7 +63,7 @@ export const entry = (s: Obj, over: Obj = {}) => ({
   ...over,
 });
 
-export const summary = (over: Obj = {}) => ({
+export const summary = (over: Partial<Schemas["ActivitySummary"]> = {}): Schemas["ActivitySummary"] => ({
   year: 2026,
   today: "2026-11-07",
   current: { want_to_read: 0, reading: 0, paused: 0, plan_to_watch: 0, watching: 0 },
@@ -76,17 +76,17 @@ export const summary = (over: Obj = {}) => ({
  * `GET /people/{id}/activity` over a fixed list of sessions per person: applies `state`,
  * `current` and `completed_year` like the server, and answers 403 for people not in `sessions`.
  */
-export function personActivityHandler(sessions: Record<string, { person: { id: string; display_name: string }; items: Obj[]; permission?: string }>) {
+export function personActivityHandler(sessions: Record<string, { person: Schemas["PersonRef"]; items: Schemas["ActivitySession"][]; permission?: Schemas["ProfileAccess"]["permission"] }>) {
   return (call: RecordedCall): MockReply => {
     const id = call.path.split("/")[4]!;
     const p = sessions[id];
     if (!p) return { status: 403, body: { error: { code: "PROFILE_FORBIDDEN", message: "Not shared.", details: {}, hint: null, request_id: "r" } } };
     let items = p.items;
     const states = call.query.get("state")?.split(",");
-    if (states) items = items.filter((s) => states.includes(s["state"] as string));
+    if (states) items = items.filter((s) => states.includes(s.state));
     if (call.query.get("current") === "true") items = items.filter((s) => s["is_current"]);
     const year = call.query.get("completed_year");
-    if (year) items = items.filter((s) => typeof s["completed_on"] === "string" && (s["completed_on"] as string).startsWith(year));
+    if (year) items = items.filter((s) => typeof s["completed_on"] === "string" && s.completed_on.startsWith(year));
     return {
       body: {
         person: p.person,
@@ -102,7 +102,7 @@ export function personActivityHandler(sessions: Record<string, { person: { id: s
   };
 }
 
-export const personView = (over: Obj = {}) => ({
+export const personView = (over: Partial<Schemas["PersonView"]> = {}): Schemas["PersonView"] => ({
   id: "p1",
   display_name: "Ada",
   notes: null,
@@ -113,7 +113,7 @@ export const personView = (over: Obj = {}) => ({
   ...over,
 });
 
-export const userView = (over: Obj = {}) => ({
+export const userView = (over: Partial<Schemas["UserView"]> = {}): Schemas["UserView"] => ({
   id: "u2",
   username: "ben",
   display_name: "Ben",

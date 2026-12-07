@@ -1,3 +1,4 @@
+import { queryKeys } from "@/lib/api/query-keys";
 import { tapLink } from "@/lib/utils";
 import { useId, useState } from "react";
 import { Link } from "react-router";
@@ -42,7 +43,7 @@ export function CandidatesPanel({ workId, releaseId, title, type, creator, year,
   const chosen = works?.find((w) => w.id === chosenWorkId);
   const enrich = useEnrich(workId ?? "");
   const q = useQuery({
-    queryKey: ["candidates", { workId: releaseId ? undefined : workId, releaseId }],
+    queryKey: queryKeys.candidates.list(releaseId ? undefined : workId, releaseId),
     queryFn: () => metadata.listCandidates(releaseId ? { release_id: releaseId } : { work_id: workId! }),
     retry: false,
   });

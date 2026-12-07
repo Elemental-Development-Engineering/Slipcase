@@ -1,3 +1,5 @@
+import { useFormRequest } from "@/lib/form-request";
+import { queryKeys } from "@/lib/api/query-keys";
 import { useRef, useState, type FormEvent } from "react";
 import { Link } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -15,7 +17,7 @@ import { CreateLocationForm, CreateProviderForm } from "./PlacePages";
 /* ----------------------------------- Locations ----------------------------------- */
 
 function LocationsAdmin() {
-  const q = useQuery({ queryKey: ["locations"], queryFn: () => m2.listLocations(), retry: false });
+  const q = useQuery({ queryKey: queryKeys.locations, queryFn: () => m2.listLocations(), retry: false });
   return (
     <section className="flex flex-col gap-3" aria-label="Locations">
       <h2 className="text-lg font-medium">Locations</h2>
@@ -43,7 +45,7 @@ function LocationsAdmin() {
 /* ----------------------------------- Providers ----------------------------------- */
 
 function ProvidersAdmin() {
-  const q = useQuery({ queryKey: ["providers"], queryFn: () => m2.listProviders(), retry: false });
+  const q = useQuery({ queryKey: queryKeys.providers, queryFn: () => m2.listProviders(), retry: false });
   return (
     <section className="flex flex-col gap-3" aria-label="Digital providers">
       <h2 className="text-lg font-medium">Digital providers</h2>
@@ -71,33 +73,29 @@ function ProvidersAdmin() {
 /* ------------------------------------ Formats ------------------------------------ */
 
 function CustomFormatRow({ f }: { f: MediaFormatView }) {
+  const request = useFormRequest();
+  const { busy, error } = request;
+  const saved = request.state.status === "saved";
   const qc = useQueryClient();
   const [name, setName] = useState(f.display_name);
   const [order, setOrder] = useState(String(f.sort_order));
-  const [error, setError] = useState<string | null>(null);
-  const [saved, setSaved] = useState(false);
-  const [busy, setBusy] = useState(false);
   const keys = useRef(new SubmissionKey());
 
   async function submit(e: FormEvent) {
     e.preventDefault();
-    setError(null);
-    setSaved(false);
     const sort = /^\d{1,7}$/.test(order.trim()) ? Number(order.trim()) : null;
-    if (sort === null) return setError("Order must be a whole number from 0 to 1000000.");
+    if (sort === null) return request.fail("Order must be a whole number from 0 to 1000000.");
     const body = { ...(name.trim() !== f.display_name && { display_name: name.trim() }), ...(sort !== f.sort_order && { sort_order: sort }) };
     if (Object.keys(body).length === 0) return;
-    setBusy(true);
+    request.begin();
     try {
       await m2.patchMediaFormat(f.code, body, keys.current.for(body));
       keys.current.reset();
-      setSaved(true);
+      request.succeed();
       for (const k of REFERENCE_KEYS) void qc.invalidateQueries({ queryKey: [...k] });
     } catch (err) {
-      if (err instanceof ApiError) setError(err.code === "VALIDATION_FAILED" && err.fieldIssues[0] ? err.fieldIssues[0].message : err.message);
-      else setError(NETWORK_ERROR_MESSAGE);
-    } finally {
-      setBusy(false);
+      if (err instanceof ApiError) request.fail(err.code === "VALIDATION_FAILED" && err.fieldIssues[0] ? err.fieldIssues[0].message : err.message);
+      else request.fail(NETWORK_ERROR_MESSAGE);
     }
   }
   return (
@@ -119,36 +117,32 @@ function CustomFormatRow({ f }: { f: MediaFormatView }) {
 }
 
 function CreateFormatForm() {
+  const request = useFormRequest();
+  const { busy, error } = request;
+  const errors = request.fields;
   const qc = useQueryClient();
   const [suffix, setSuffix] = useState("");
   const [name, setName] = useState("");
   const [kind, setKind] = useState<FormatKind>("PHYSICAL");
-  const [errors, setErrors] = useState<Record<string, string>>({});
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
   const keys = useRef(new SubmissionKey());
 
   async function submit(e: FormEvent) {
     e.preventDefault();
-    setErrors({});
-    setError(null);
     const body = { code: `CUSTOM_${suffix.trim().toUpperCase()}`, display_name: name.trim(), kind, sort_order: 1000 };
-    setBusy(true);
+    request.begin();
     try {
       await m2.createMediaFormat(body, keys.current.for(body));
       keys.current.reset();
+      request.succeed();
       setSuffix("");
       setName("");
       for (const k of REFERENCE_KEYS) void qc.invalidateQueries({ queryKey: [...k] });
     } catch (err) {
-      if (!(err instanceof ApiError)) setError(NETWORK_ERROR_MESSAGE);
+      if (!(err instanceof ApiError)) request.fail(NETWORK_ERROR_MESSAGE);
       else if (err.code === "VALIDATION_FAILED") {
         const map = issuesToMap(err.fieldIssues);
-        setErrors(map);
-        if (Object.keys(map).length === 0) setError(err.message);
-      } else setError(err.message);
-    } finally {
-      setBusy(false);
+        request.fail(Object.keys(map).length ? null : err.message, map);
+      } else request.fail(err.message);
     }
   }
   return (
@@ -177,7 +171,7 @@ function CreateFormatForm() {
 }
 
 function FormatsAdmin() {
-  const q = useQuery({ queryKey: ["media-formats"], queryFn: () => m2.listMediaFormats(), retry: false });
+  const q = useQuery({ queryKey: queryKeys.formats, queryFn: () => m2.listMediaFormats(), retry: false });
   const builtIn = q.data?.items.filter((f) => f.built_in) ?? [];
   const custom = q.data?.items.filter((f) => !f.built_in) ?? [];
   return (

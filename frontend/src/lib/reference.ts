@@ -1,14 +1,15 @@
+import { queryKeys } from "@/lib/api/query-keys";
 import { useQuery } from "@tanstack/react-query";
 import { m2 } from "./api/m2";
 import type { ReferenceData } from "./api/types";
 
 /** `GET /reference-data`: formats, locations, providers and people in one household-sized call. */
 export function useReferenceData() {
-  return useQuery<ReferenceData>({ queryKey: ["reference-data"], queryFn: () => m2.referenceData(), staleTime: 60_000, retry: false });
+  return useQuery<ReferenceData>({ queryKey: queryKeys.reference, queryFn: () => m2.referenceData(), staleTime: 60_000, retry: false });
 }
 
 /** Admin screens change reference lists; call this after any write to them. */
-export const REFERENCE_KEYS = [["reference-data"], ["locations"], ["providers"], ["media-formats"], ["series-groups"]] as const;
+export const REFERENCE_KEYS = [queryKeys.reference, queryKeys.locations, queryKeys.providers, queryKeys.formats, queryKeys.series] as const;
 
 /** Fraction digits of a currency's minor unit (JPY 0, USD 2); falls back to 2 for unknown codes. */
 export function minorDigits(currency: string): number {

@@ -1,3 +1,4 @@
+import { StabilityGate } from "@/lib/scanner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -99,13 +100,33 @@ describe("R1-02: one input owns the current item", () => {
     await user.type(await screen.findByLabelText("Title"), "Half typed");
 
     camera.hits = [{ rawValue: "9780000000033", format: "ean_13" }]; // the camera now sees another barcode
-    await new Promise((r) => setTimeout(r, 700)); // many frames, more than the 2 stable reads needed
+    const gate = vi.spyOn(StabilityGate.prototype, "isLatched", "get");
+    await waitFor(() => expect(gate.mock.results.filter((r) => r.value === true).length).toBeGreaterThanOrEqual(3));
     expect(screen.getByLabelText("Title")).toHaveValue("Half typed");
     expect(api.callsTo("POST /api/v1/intake/resolve")).toHaveLength(1);
 
     // Finishing the item re-arms the camera, which then reads the new code.
     await user.click(screen.getByRole("button", { name: "Add this copy" }));
     await waitFor(() => expect(api.callsTo("POST /api/v1/intake/resolve")).toHaveLength(2), { timeout: 3000 });
+  });
+
+  it("holds the live camera for the entire photo decode", async () => {
+    fakeCameraEnvironment();
+    let deliver!: (bitmap: { close(): void }) => void;
+    vi.stubGlobal("createImageBitmap", () => new Promise((resolve) => { deliver = resolve; }));
+    const api = mockApi({ ...loggedIn, "POST /api/v1/intake/resolve": { body: resolvedBody() } });
+    const user = userEvent.setup();
+    renderApp("/scan");
+    await waitFor(() => expect(screen.getByRole("button", { name: "Pause" })).toBeEnabled());
+    await user.upload(screen.getByLabelText("Barcode photo"), new File(["x"], "code.jpg", { type: "image/jpeg" }));
+    const gate = vi.spyOn(StabilityGate.prototype, "isLatched", "get");
+    camera.hits = [{ rawValue: "camera", format: "ean_13" }];
+    await waitFor(() => expect(gate.mock.results.filter((r) => r.value === true).length).toBeGreaterThanOrEqual(2));
+    expect(api.callsTo("POST /api/v1/intake/resolve")).toHaveLength(0);
+    camera.hits = [{ rawValue: "photo", format: "ean_13" }];
+    await act(async () => deliver({ close: () => {} }));
+    await screen.findByTestId("state-none");
+    expect(api.callsTo("POST /api/v1/intake/resolve").map((call) => call.body)).toEqual([expect.objectContaining({ raw_code: "photo" })]);
   });
 
   it("a slow earlier lookup cannot overwrite a newer one", async () => {
@@ -137,7 +158,7 @@ describe("R1-02: one input owns the current item", () => {
     api.set("POST /api/v1/intake/resolve", { body: resolvedBody() });
     await act(async () => {
       release();
-      await new Promise((r) => setTimeout(r, 50));
+      await waitFor(() => expect(api.callsTo("POST /api/v1/intake/resolve")).toHaveLength(2));
     });
     expect(screen.getByTestId("state-known")).toBeInTheDocument();
     expect(screen.queryByTestId("state-none")).not.toBeInTheDocument();
@@ -173,7 +194,7 @@ function CameraHarness() {
     <div>
       <video ref={videoRef} />
       <p data-testid="status">
-        {state.status}:{state.error?.kind ?? ""}
+        {state.status}:{state.status === "error" ? state.error.kind : ""}
       </p>
       <button onClick={() => void actions.toggleTorch()}>torch</button>
       <button onClick={() => void actions.togglePause()}>pause</button>

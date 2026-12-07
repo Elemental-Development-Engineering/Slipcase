@@ -1,3 +1,4 @@
+import { queryKeys } from "@/lib/api/query-keys";
 /**
  * The profile switch: whose activity the signed-in user is viewing or logging for.
  *
@@ -65,7 +66,7 @@ export interface ProfileChoice {
 /** Inactive people the caller holds a grant on (the server sets `permission` only then). */
 function useInactiveGranted(enabled: boolean): Profile[] {
   const q = useQuery({
-    queryKey: ["people", "inactive-granted"],
+    queryKey: queryKeys.people.inactive,
     queryFn: () => activityApi.listPeople(true),
     enabled,
     retry: false,

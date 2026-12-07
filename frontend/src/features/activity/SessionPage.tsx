@@ -1,3 +1,4 @@
+import { queryKeys } from "@/lib/api/query-keys";
 import { useState } from "react";
 import { Link, useParams } from "react-router";
 import { useQuery } from "@tanstack/react-query";
@@ -18,7 +19,7 @@ export function SessionPage() {
   const { id = "" } = useParams();
   const q = useQuery({ queryKey: sessionKey(id), queryFn: () => activityApi.getSession(id), retry: false });
   const workId = q.data?.work.id;
-  const work = useQuery({ queryKey: ["work", workId], queryFn: () => m2.getWork(workId!), enabled: !!workId, retry: false });
+  const work = useQuery({ queryKey: queryKeys.work.detail(workId), queryFn: () => m2.getWork(workId!), enabled: !!workId, retry: false });
   const [editing, setEditing] = useState(false);
   const [done, setDone] = useState<ActivitySessionResponse | null>(null);
   const w = useActivityWrites();

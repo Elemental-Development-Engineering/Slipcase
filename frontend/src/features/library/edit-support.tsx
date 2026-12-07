@@ -1,5 +1,5 @@
-import { useRef, useState } from "react";
-import { ApiError, NETWORK_ERROR_MESSAGE, SubmissionKey } from "@/lib/api/client";
+import { useIdempotentMutation } from "@/lib/api/use-idempotent-mutation";
+import { ApiError, NETWORK_ERROR_MESSAGE } from "@/lib/api/client";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { issuesToMap } from "@/components/field";
@@ -38,24 +38,7 @@ export function ConflictAlert({ onReload }: { onReload: () => void }) {
  * same `payload`) and should throw on failure; success runs `onDone` and retires the key.
  */
 export function useSave(onDone: () => void) {
-  const [busy, setBusy] = useState(false);
-  const [failure, setFailure] = useState<SaveFailure | null>(null);
-  const keys = useRef(new SubmissionKey());
-  async function save(payload: unknown, run: (idem: { "Idempotency-Key": string }) => Promise<unknown>) {
-    setBusy(true);
-    setFailure(null);
-    const idem = keys.current.for(payload);
-    try {
-      await run(idem);
-      keys.current.reset();
-      onDone();
-    } catch (e) {
-      setFailure(toFailure(e));
-    } finally {
-      setBusy(false);
-    }
-  }
-  return { busy, failure, save, clear: () => setFailure(null) };
+  return useIdempotentMutation(toFailure, onDone);
 }
 
 /** Build a merge-patch with only the changed keys. `null` clears a nullable field. */

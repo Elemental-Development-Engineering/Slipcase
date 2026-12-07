@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useReducer, useRef, useState, type FormEvent } from "react";
 import { Camera, FlipHorizontal, Pause, Play, Zap } from "lucide-react";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -15,6 +15,7 @@ import { clearSession, recordItem, setBeep, signalSuccess, updateItem, useScanSe
 /** `id` is a stable per-lookup identity (used as the panel key and to drop stale responses). */
 type Resolution =
   | { status: "idle" }
+  | { status: "decoding"; id: number }
   | { status: "loading"; id: number; scan: ScanResult }
   | { status: "done"; id: number; scan: ScanResult; result: ResolveResult }
   | { status: "invalid"; id: number; scan: ScanResult; message: string; expected: string | null }
@@ -34,7 +35,7 @@ export function ScanPage() {
   useEffect(() => {
     hintRef.current = hint;
   }, [hint]);
-  const [resolution, setResolutionState] = useState<Resolution>({ status: "idle" });
+  const [resolution, setResolutionState] = useReducer((_: Resolution, next: Resolution) => next, { status: "idle" });
   // Mirrors `resolution` synchronously so event handlers and camera frames see the latest value.
   const resolutionRef = useRef<Resolution>({ status: "idle" });
   const lookupSeq = useRef(0);
@@ -47,7 +48,7 @@ export function ScanPage() {
   const [typed, setTyped] = useState("");
   const [typedError, setTypedError] = useState<string | null>(null);
   const [showTyped, setShowTyped] = useState(!secure);
-  const [busyPhoto, setBusyPhoto] = useState(false);
+  const busyPhoto = resolution.status === "decoding";
   const photoInput = useRef<HTMLInputElement>(null);
   const resolveOnce = useResolveOnce<ResolveResult>();
 
@@ -101,7 +102,13 @@ export function ScanPage() {
   const session = useScanSession();
   const [toast, setToast] = useState<string | null>(null);
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  useEffect(() => () => void (toastTimer.current && clearTimeout(toastTimer.current)), []);
+  useEffect(() => {
+    const invalidateLookup = () => { lookupSeq.current++; };
+    return () => {
+      invalidateLookup();
+      if (toastTimer.current) clearTimeout(toastTimer.current);
+    };
+  }, []);
 
   function scanNext() {
     setNotice(null);
@@ -112,7 +119,7 @@ export function ScanPage() {
 
   /** An item is finished (added, skipped or saved for later): record it and re-arm the camera. */
   function finish(scan: ScanResult, f: Finished) {
-    recordItem({ code: scan.raw_code, title: f.title, outcome: f.outcome, ...(f.detail && { detail: f.detail }), ...(f.link && { link: f.link }), ...(f.titleLink && { titleLink: f.titleLink }), ...(f.retry && { retry: f.retry }) });
+    recordItem({ code: scan.raw_code, ...f });
     if (f.outcome === "added" || f.outcome === "copy") {
       signalSuccess(session.beep);
       setToast(`${f.outcome === "copy" ? "Copy added" : "Added"}: ${f.title ?? scan.raw_code}`);
@@ -124,16 +131,27 @@ export function ScanPage() {
 
   async function onPhoto(file: File | undefined) {
     if (!file) return;
-    setBusyPhoto(true);
+    if (resolutionRef.current.status === "done" || resolutionRef.current.status === "decoding") {
+      setNotice("Finish or skip the current item before looking up another code.");
+      return;
+    }
+    const id = ++lookupSeq.current;
+    camera.holdScanning();
+    setResolution({ status: "decoding", id });
     setNotice(null);
     try {
       const scan = await decodePhoto(file, await loadDecoder());
+      if (lookupSeq.current !== id) return;
+      setResolution({ status: "idle" });
       if (scan) onResult(scan);
       else setNotice("No barcode was found in that photo. Retake it closer, in better light, or type the code.");
     } catch {
-      setNotice("That image could not be read. Try another photo or type the code.");
+      if (lookupSeq.current === id) setNotice("That image could not be read. Try another photo or type the code.");
     } finally {
-      setBusyPhoto(false);
+      if (lookupSeq.current === id) {
+        setResolution({ status: "idle" });
+        camera.continueScanning();
+      }
       if (photoInput.current) photoInput.current.value = ""; // the image is discarded
     }
   }
@@ -173,12 +191,12 @@ export function ScanPage() {
           <div aria-hidden className="pointer-events-none absolute inset-0 flex items-center justify-center">
             <div className="h-1/3 w-4/5 rounded-md border-2 border-white/80 shadow-[0_0_0_9999px_rgba(0,0,0,0.35)]" />
           </div>
-          {cam.status === "starting" && <p className="absolute inset-x-0 bottom-2 text-center text-sm text-white">Starting camera…</p>}
-          {cam.paused && <p className="absolute inset-x-0 top-2 text-center text-sm text-white">Paused</p>}
+          {(cam.status === "opening" || cam.status === "idle") && <p className="absolute inset-x-0 bottom-2 text-center text-sm text-white">Starting camera…</p>}
+          {(cam.status === "paused") && <p className="absolute inset-x-0 top-2 text-center text-sm text-white">Paused</p>}
           <div className="absolute inset-x-0 bottom-2 flex justify-center gap-2">
-            <Button variant="outline" size="sm" onClick={camera.togglePause} disabled={cam.status !== "live"}>
-              {cam.paused ? <Play className="size-4" aria-hidden /> : <Pause className="size-4" aria-hidden />}
-              {cam.paused ? "Resume" : "Pause"}
+            <Button variant="outline" size="sm" onClick={camera.togglePause} disabled={cam.status !== "live" && cam.status !== "paused"}>
+              {(cam.status === "paused") ? <Play className="size-4" aria-hidden /> : <Pause className="size-4" aria-hidden />}
+              {(cam.status === "paused") ? "Resume" : "Pause"}
             </Button>
             {cam.torchSupported && (
               <Button variant="outline" size="sm" onClick={camera.toggleTorch} aria-pressed={cam.torchOn}>
@@ -299,22 +317,22 @@ const OUTCOME_LABEL: Record<RecentItem["outcome"], string> = {
 };
 
 function RecentList({ items, beep }: { items: RecentItem[]; beep: boolean }) {
-  const [busyId, setBusyId] = useState<string | null>(null);
+  type Retry = { status: "idle" } | { status: "sending"; id: string };
+  const [attempt, dispatch] = useReducer((_: Retry, next: Retry) => next, { status: "idle" });
 
   async function retry(item: RecentItem) {
-    if (!item.retry) return;
-    setBusyId(item.id);
+    if (item.outcome !== "pending" && item.outcome !== "failed") return;
+    if (attempt.status === "sending") return;
+    dispatch({ status: "sending", id: item.id });
     try {
       const res = await intake.commit(item.retry.body, { "Idempotency-Key": item.retry.key });
-      const { retry: _drop, ...rest } = item;
-      void _drop;
-      updateItem(item.id, { ...rest, outcome: res.created.release ? "added" : "copy", link: `/releases/${res.release.id}`, detail: "" });
+      updateItem(item.id, { title: item.title, outcome: res.created.release ? "added" : "copy", link: `/releases/${res.release.id}`, detail: "" });
       signalSuccess(beep);
     } catch (e) {
-      if (e instanceof ApiError) updateItem(item.id, { outcome: "failed", detail: e.message });
-      else updateItem(item.id, { outcome: "pending", detail: "Still no response from the server. Retry again." });
+      if (e instanceof ApiError) updateItem(item.id, { ...item, outcome: "failed", detail: e.message });
+      else updateItem(item.id, { ...item, outcome: "pending", detail: "Still no response from the server. Retry again." });
     } finally {
-      setBusyId(null);
+      dispatch({ status: "idle" });
     }
   }
 
@@ -345,19 +363,19 @@ function RecentList({ items, beep }: { items: RecentItem[]; beep: boolean }) {
               </p>
             </div>
             <div className="flex gap-2">
-              {i.link && (
+              {(i.outcome === "added" || i.outcome === "copy") && i.link && (
                 <Button asChild variant="outline" size="sm">
                   <Link to={i.link}>Open</Link>
                 </Button>
               )}
-              {i.titleLink && (
+              {(i.outcome === "added" || i.outcome === "copy") && i.titleLink && (
                 <Button asChild variant="outline" size="sm">
                   <Link to={i.titleLink}>Open title</Link>
                 </Button>
               )}
-              {i.retry && (
-                <Button type="button" size="sm" disabled={busyId === i.id} onClick={() => void retry(i)}>
-                  {busyId === i.id ? "Retrying…" : "Retry"}
+              {(i.outcome === "pending" || i.outcome === "failed") && i.retry && (
+                <Button type="button" size="sm" disabled={attempt.status === "sending"} onClick={() => void retry(i)}>
+                  {attempt.status === "sending" && attempt.id === i.id ? "Retrying…" : "Retry"}
                 </Button>
               )}
             </div>

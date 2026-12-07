@@ -1,3 +1,5 @@
+import { queryKeys } from "@/lib/api/query-keys";
+import { ServerUnavailable } from "@/components/ServerUnavailable";
 import { useEffect, useId, useRef, useState, type ComponentType } from "react";
 import { Link, NavLink, Navigate, Outlet, useLocation, useNavigate } from "react-router";
 import { useQuery } from "@tanstack/react-query";
@@ -101,11 +103,13 @@ function CountBadge({ n, className }: { n: number; className?: string }) {
 
 /** Gate for authenticated routes: redirect to setup or login (with return path). */
 export function RequireAuth() {
-  const { me, loading } = useAuth();
-  const setup = useSetupStatus();
+  const { me, status, retry } = useAuth();
+  const setup = useSetupStatus(status === "success" && !me);
   const location = useLocation();
-  if (loading) return <p className="p-6 text-sm text-muted-foreground">Loading…</p>;
+  if (status === "error") return <ServerUnavailable retry={retry} />;
+  if (status === "pending") return <p className="p-6 text-sm text-muted-foreground">Loading…</p>;
   if (!me) {
+    if (setup.isError) return <ServerUnavailable retry={() => void setup.refetch()} />;
     if (setup.isPending) return <p className="p-6 text-sm text-muted-foreground">Loading…</p>;
     // Keep a setup link's `#code=…` when the visitor is sent to the setup page.
     if (setup.data?.setup_required) return <Navigate to={{ pathname: "/setup", hash: setupLinkHash(location.hash) }} replace />;
@@ -139,7 +143,7 @@ export function RequireReview() {
 }
 
 /** Proposals waiting for a decision (reviewers only): the queue's `total`, refreshed each minute. */
-export const PENDING_COUNT_KEY = ["proposals", "pending-count"] as const;
+export const PENDING_COUNT_KEY = queryKeys.proposals.pending;
 function usePendingCount(enabled: boolean): number {
   const q = useQuery({
     queryKey: PENDING_COUNT_KEY,
@@ -167,7 +171,7 @@ function AppShell() {
 
   // Admins see a banner while no base URL is configured (ADR-0010).
   const settings = useQuery({
-    queryKey: ["settings"],
+    queryKey: queryKeys.settings,
     queryFn: () => ok(api.GET("/api/v1/settings")),
     enabled: isAdmin,
     retry: false,

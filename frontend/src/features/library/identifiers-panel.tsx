@@ -1,3 +1,4 @@
+import { useFormRequest } from "@/lib/form-request";
 import { tapLink } from "@/lib/utils";
 import { useAuth } from "@/features/auth/auth";
 import { useRef, useState, type FormEvent } from "react";
@@ -76,24 +77,20 @@ export function IdentifiersPanel({ owner, ownerId, revision, identifiers, workTy
   const [value, setValue] = useState("");
   const [label, setLabel] = useState("");
   const [addon, setAddon] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [fieldErr, setFieldErr] = useState<Record<string, string>>({});
-  const [error, setError] = useState<string | null>(null);
-  const [invalid, setInvalid] = useState<{ message: string; expected: string | null } | null>(null);
-  const [warnings, setWarnings] = useState<WarningModel[]>([]);
-  const [notice, setNotice] = useState<string | null>(null);
-  const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
+  type Confirmation = { kind: "invalid"; message: string; expected: string } | { kind: "remove"; id: string };
+  const request = useFormRequest<{ warnings: WarningModel[]; notice?: string }, Confirmation>();
+  const { busy, error, fields: fieldErr } = request;
+  const confirmation = request.state.status === "confirm" ? request.state.value : null;
+  const invalid = confirmation?.kind === "invalid" ? confirmation : null;
+  const confirmDelete = confirmation?.kind === "remove" ? confirmation.id : null;
+  const warnings = request.state.status === "saved" ? request.state.result.warnings : [];
+  const notice = request.state.status === "saved" ? request.state.result.notice : null;
   const keys = useRef(new SubmissionKey());
   const delKey = useRef(new SubmissionKey());
   const barcode = BARCODE_INPUT_SCHEMES.has(scheme);
 
   async function attach(acceptInvalid: boolean) {
-    setBusy(true);
-    setError(null);
-    setFieldErr({});
-    setInvalid(null);
-    setWarnings([]);
-    setNotice(null);
+    request.begin();
     const body = {
       scheme,
       value: value.trim(),
@@ -105,8 +102,7 @@ export function IdentifiersPanel({ owner, ownerId, revision, identifiers, workTy
     try {
       const res = await m2.attachIdentifier(owner, ownerId, body, keys.current.for(body));
       keys.current.reset();
-      setWarnings(res.warnings);
-      setNotice(res.created ? "Identifier added." : "That identifier was already attached, so nothing changed.");
+      request.succeed({ warnings: res.warnings, notice: res.created ? "Identifier added." : "That identifier was already attached, so nothing changed." });
       if (res.created) {
         setValue("");
         setLabel("");
@@ -114,46 +110,38 @@ export function IdentifiersPanel({ owner, ownerId, revision, identifiers, workTy
         onChanged();
       }
     } catch (e) {
-      if (!(e instanceof ApiError)) setError(NETWORK_ERROR_MESSAGE);
+      if (!(e instanceof ApiError)) request.fail(NETWORK_ERROR_MESSAGE);
       else if (e.code === "INVALID_IDENTIFIER") {
         const expected = e.details["expected_check_digit"];
         // A wrong check digit can be kept on purpose; a malformed provider ID cannot.
-        if (barcode && typeof expected === "string") setInvalid({ message: e.message, expected });
-        else setFieldErr({ value: e.message });
+        if (barcode && typeof expected === "string") request.confirm({ kind: "invalid", message: e.message, expected });
+        else request.fail(null, { value: e.message });
       } else if (e.code === "VALIDATION_FAILED") {
         const map = issuesToMap(e.fieldIssues);
-        setFieldErr(map);
-        if (Object.keys(map).length === 0) setError(e.message);
-      } else setError(e.hint ? `${e.message} ${e.hint}` : e.message);
-    } finally {
-      setBusy(false);
+        request.fail(Object.keys(map).length ? null : e.message, map);
+      } else request.fail(e.hint ? `${e.message} ${e.hint}` : e.message);
+
     }
   }
 
   async function remove(id: string) {
-    setBusy(true);
-    setError(null);
-    setWarnings([]);
-    setNotice(null);
+    request.begin();
     try {
       const res = await m2.deleteIdentifier(id, delKey.current.for(id), revision);
       delKey.current.reset();
-      setWarnings(res.warnings);
-      setConfirmDelete(null);
+      request.succeed({ warnings: res.warnings });
       onChanged();
     } catch (e) {
       if (e instanceof ApiError && (e.isConflict || e.isPreconditionRequired)) {
-        setError("This changed elsewhere, so nothing was removed. Reload the page to see the latest identifiers, then try again.");
-      } else setError(e instanceof ApiError ? e.message : NETWORK_ERROR_MESSAGE);
-      setConfirmDelete(null);
-    } finally {
-      setBusy(false);
+        request.fail("This changed elsewhere, so nothing was removed. Reload the page to see the latest identifiers, then try again.");
+      } else request.fail(e instanceof ApiError ? e.message : NETWORK_ERROR_MESSAGE);
+
     }
   }
 
   function onSubmit(e: FormEvent) {
     e.preventDefault();
-    if (!value.trim()) return setFieldErr({ value: "Enter the code." });
+    if (!value.trim()) return request.fail(null, { value: "Enter the code." });
     void attach(false);
   }
 
@@ -182,12 +170,12 @@ export function IdentifiersPanel({ owner, ownerId, revision, identifiers, workTy
                   <Button type="button" size="sm" variant="danger" disabled={busy} onClick={() => void remove(id.id)}>
                     Confirm remove
                   </Button>
-                  <Button type="button" size="sm" variant="outline" onClick={() => setConfirmDelete(null)}>
+                  <Button type="button" size="sm" variant="outline" onClick={() => request.reset()}>
                     Keep
                   </Button>
                 </div>
               ) : (
-                <Button type="button" size="sm" variant="ghost" aria-label={`Remove identifier ${id.normalized_value}`} onClick={() => setConfirmDelete(id.id)}>
+                <Button type="button" size="sm" variant="ghost" aria-label={`Remove identifier ${id.normalized_value}`} onClick={() => request.confirm({ kind: "remove", id: id.id })}>
                   Remove
                 </Button>
               )}
@@ -210,7 +198,7 @@ export function IdentifiersPanel({ owner, ownerId, revision, identifiers, workTy
       {canWriteCatalog && <form onSubmit={onSubmit} className="grid gap-3 sm:grid-cols-[12rem_1fr_auto] sm:items-end" noValidate aria-label="Add identifier">
         <Field label="Kind of identifier" error={fieldErr["scheme"]}>
           {(p) => (
-            <Select {...p} value={scheme} onChange={(e) => { setScheme(e.target.value as InputScheme); setInvalid(null); }}>
+            <Select {...p} value={scheme} onChange={(e) => { setScheme(e.target.value as InputScheme); request.reset(); }}>
               {schemes.map((s) => (
                 <option key={s} value={s}>
                   {INPUT_SCHEME_LABELS[s]}
@@ -220,7 +208,7 @@ export function IdentifiersPanel({ owner, ownerId, revision, identifiers, workTy
           )}
         </Field>
         <Field label="Code" error={fieldErr["value"]}>
-          {(p) => <Input {...p} value={value} onChange={(e) => { setValue(e.target.value); setInvalid(null); }} autoComplete="off" inputMode={barcode ? "numeric" : "text"} />}
+          {(p) => <Input {...p} value={value} onChange={(e) => { setValue(e.target.value); request.reset(); }} autoComplete="off" inputMode={barcode ? "numeric" : "text"} />}
         </Field>
         <Button type="submit" disabled={busy} className="sm:mb-0">
           {busy ? "Adding…" : "Add identifier"}

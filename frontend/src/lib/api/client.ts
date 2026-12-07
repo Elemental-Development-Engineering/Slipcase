@@ -115,7 +115,7 @@ export function subscribeHostBlocked(fn: () => void): () => void {
 export function isHostBlocked(): boolean {
   return hostBlocked;
 }
-function setHostBlocked(value: boolean): void {
+export function setHostBlocked(value: boolean): void {
   if (hostBlocked === value) return;
   hostBlocked = value;
   for (const fn of hostBlockedListeners) fn();
@@ -177,12 +177,12 @@ const middleware: Middleware = {
 };
 
 /** Re-read the CSRF token from `/auth/me` (e.g. after a re-login in another tab). */
-async function refreshCsrfToken(): Promise<boolean> {
+export async function refreshCsrfToken(previous: string | null, signal?: AbortSignal): Promise<boolean> {
   try {
-    const res = await globalThis.fetch(new Request(new URL("/api/v1/auth/me", baseUrl()), { credentials: "same-origin" }));
+    const res = await globalThis.fetch(new Request(new URL("/api/v1/auth/me", baseUrl()), { credentials: "same-origin", signal }));
     if (!res.ok) return false;
     const body = (await res.json()) as { csrf_token?: string | null };
-    if (!body.csrf_token || body.csrf_token === csrfToken) return false;
+    if (!body.csrf_token || body.csrf_token === previous) return false;
     csrfToken = body.csrf_token;
     return true;
   } catch {
@@ -213,7 +213,7 @@ async function sendWithCsrfRetry(request: Request): Promise<Response> {
   } catch {
     return res;
   }
-  if (code !== "CSRF_FAILED" || !(await refreshCsrfToken())) return res;
+  if (code !== "CSRF_FAILED" || !(await refreshCsrfToken(request.headers.get("X-CSRF-Token"), request.signal))) return res;
   spare.headers.set("X-CSRF-Token", csrfToken!);
   try {
     return await globalThis.fetch(spare);

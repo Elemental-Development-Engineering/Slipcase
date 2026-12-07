@@ -1,211 +1,206 @@
 import { StabilityGate, type StabilityOptions } from "./stability";
 import { CameraError, classifyCameraError, hitToResult, type BarcodeScanner, type Decoder, type ScanResult } from "./types";
 
-const FRAME_INTERVAL_MS = 120;
+export type CameraState =
+  | { status: "idle" | "opening" | "live" | "paused" | "stopped" }
+  | { status: "switching" | "backgrounded"; resumeAs: "live" | "paused" }
+  | { status: "error"; error: CameraError };
+
+/** Opening, backgrounding, failure and stop can interrupt an outstanding operation. */
+function advance(current: CameraState, next: CameraState): CameraState {
+  switch (next.status) {
+    case "idle": return current;
+    case "live":
+      return current.status === "opening" || current.status === "switching" || current.status === "paused" ? next : current;
+    case "paused":
+      return current.status === "live" || current.status === "switching" || current.status === "backgrounded" ? next : current;
+    case "switching":
+      return current.status === "live" || current.status === "paused" ? next : current;
+    default: return next;
+  }
+}
 
 export interface CameraScannerOptions extends StabilityOptions {
   frameIntervalMs?: number;
-  /** Called after any lifecycle change that affects the UI (camera list, torch support, paused...). */
   onStateChange?: () => void;
-  /** Called when the camera cannot be (re)acquired after start (e.g. on returning to the tab). */
   onError?: (e: CameraError) => void;
 }
 
-/** Live camera scanner. Frames are decoded on-device and never leave it. */
 export class CameraScanner implements BarcodeScanner {
+  private phase: CameraState = { status: "idle" };
   private stream: MediaStream | null = null;
   private timer: ReturnType<typeof setTimeout> | undefined;
-  private onResult: ((r: ScanResult) => void) | null = null;
-  private running = false;
-  private paused = false;
-  private busy = false;
-  /** Bumped by every closeCamera(); an open that started under an older value is stale. */
-  private openGen = 0;
+  private onResult?: (r: ScanResult) => void;
   private deviceId: string | null = null;
   private torchOn = false;
   private devices: MediaDeviceInfo[] = [];
   private readonly gate: StabilityGate;
-  private readonly onVisibility = () => void this.handleVisibility();
+  private frameGeneration = 0;
 
-  constructor(
-    private readonly video: HTMLVideoElement,
-    private readonly decoder: Decoder,
-    private readonly opts: CameraScannerOptions = {},
-  ) {
+  constructor(private readonly video: HTMLVideoElement, private readonly decoder: Decoder, private readonly opts: CameraScannerOptions = {}) {
     this.gate = new StabilityGate(opts);
   }
 
-  async start(onResult: (r: ScanResult) => void): Promise<void> {
-    // Never touch getUserMedia outside a secure context.
-    if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) throw new CameraError("insecure");
-    this.onResult = onResult;
-    this.running = true;
-    this.paused = false;
-    document.addEventListener("visibilitychange", this.onVisibility);
-    try {
-      await this.openCamera();
-    } catch (e) {
-      this.stop();
-      throw classifyCameraError(e);
-    }
-    this.schedule();
-  }
+  get state(): CameraState { return this.phase; }
 
-  private async openCamera(): Promise<void> {
-    const video: MediaTrackConstraints = this.deviceId
-      ? { deviceId: { exact: this.deviceId }, width: { ideal: 1280 }, height: { ideal: 720 } }
-      : { facingMode: { ideal: "environment" }, width: { ideal: 1280 }, height: { ideal: 720 } };
-    const gen = this.openGen;
-    const stream = await navigator.mediaDevices.getUserMedia({ video, audio: false });
-    if (!this.running || gen !== this.openGen) {
-      // Stopped, hidden or switched while the permission prompt / device open was pending.
-      stream.getTracks().forEach((t) => t.stop());
-      return;
-    }
-    this.stream = stream;
-    this.video.srcObject = stream;
-    await this.video.play?.();
-    try {
-      this.devices = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === "videoinput");
-    } catch {
-      this.devices = [];
-    }
+  private transition(next: CameraState) {
+    const phase = advance(this.phase, next);
+    if (phase === this.phase) return;
+    clearTimeout(this.timer);
+    this.phase = phase;
     this.opts.onStateChange?.();
+    if (next.status === "live") this.schedule();
   }
 
-  private closeCamera(): void {
-    this.openGen++;
+  private release() {
     this.stream?.getTracks().forEach((t) => t.stop());
     this.stream = null;
     this.video.srcObject = null;
     this.torchOn = false;
   }
 
-  private track(): MediaStreamTrack | undefined {
-    return this.stream?.getVideoTracks()[0];
+  private fail(e: unknown) {
+    const error = classifyCameraError(e);
+    this.release();
+    document.removeEventListener("visibilitychange", this.onVisibility);
+    this.transition({ status: "error", error });
+    this.opts.onError?.(error);
+    return error;
   }
 
-  private schedule(): void {
-    clearTimeout(this.timer);
-    if (!this.running) return;
-    this.timer = setTimeout(() => void this.tick(), this.opts.frameIntervalMs ?? FRAME_INTERVAL_MS);
+  async start(onResult: (r: ScanResult) => void): Promise<void> {
+    this.release();
+    this.gate.continue();
+    this.devices = [];
+    this.onResult = onResult;
+    if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) throw this.fail(new CameraError("insecure"));
+    document.addEventListener("visibilitychange", this.onVisibility);
+    if (document.hidden) return this.transition({ status: "backgrounded", resumeAs: "live" });
+    await this.open({ status: "opening" });
   }
 
-  private async tick(): Promise<void> {
-    if (!this.running) return;
-    if (this.paused || this.gate.isLatched || this.busy || this.video.readyState < 2 || !this.video.videoWidth) {
-      return this.schedule();
-    }
-    this.busy = true;
+  private async open(operation: { status: "opening" } | { status: "switching"; resumeAs: "live" | "paused" }) {
+    this.transition(operation);
+    const video: MediaTrackConstraints = {
+      ...(this.deviceId ? { deviceId: { exact: this.deviceId } } : { facingMode: { ideal: "environment" } }),
+      width: { ideal: 1280 }, height: { ideal: 720 },
+    };
     try {
-      const canvas = document.createElement("canvas");
-      canvas.width = this.video.videoWidth;
-      canvas.height = this.video.videoHeight;
-      canvas.getContext("2d", { willReadFrequently: true })?.drawImage(this.video, 0, 0, canvas.width, canvas.height);
-      const hits = await this.decoder.decode(canvas);
-      if (this.running && !this.paused) {
-        const stable = this.gate.push(hits[0] ?? null, performance.now());
-        if (stable) this.onResult?.(hitToResult(stable, "camera"));
-      }
-    } catch {
-      /* a failed frame is just a missed frame */
-    } finally {
-      this.busy = false;
-    }
-    this.schedule();
-  }
-
-  pause(): void {
-    this.paused = true;
-    this.opts.onStateChange?.();
-  }
-
-  async resume(): Promise<void> {
-    if (!this.running) return;
-    this.gate.reset();
-    if (!this.stream && !document.hidden) {
-      try {
-        await this.openCamera();
-      } catch (e) {
-        this.opts.onError?.(classifyCameraError(e));
+      const stream = await navigator.mediaDevices.getUserMedia({ video, audio: false });
+      if (this.phase !== operation) {
+        stream.getTracks().forEach((t) => t.stop());
         return;
       }
+      this.stream = stream;
+      this.video.srcObject = stream;
+      await this.video.play();
+      if (this.phase !== operation) return;
+      const devices = await navigator.mediaDevices.enumerateDevices().catch(() => []);
+      if (this.phase !== operation) return;
+      this.devices = devices.filter((d) => d.kind === "videoinput");
+      this.gate.reset();
+      this.transition({ status: operation.status === "switching" ? operation.resumeAs : "live" });
+    } catch (e) {
+      if (this.phase === operation) throw this.fail(e);
     }
-    this.paused = false;
-    this.opts.onStateChange?.();
-    this.schedule();
   }
 
-  continue(): void {
-    this.gate.continue();
+  private schedule() {
+    this.timer = setTimeout(() => void this.tick(), this.opts.frameIntervalMs ?? 120);
   }
 
-  /** Another input (typed, photo) owns the current item: do not emit camera reads until `continue()`. */
-  hold(): void {
-    this.gate.latch();
-  }
-
-  stop(): void {
-    this.running = false;
-    clearTimeout(this.timer);
-    document.removeEventListener("visibilitychange", this.onVisibility);
-    this.closeCamera();
-  }
-
-  /** Release the camera when the tab is hidden; reacquire when it returns. */
-  private async handleVisibility(): Promise<void> {
-    if (!this.running) return;
-    if (document.hidden) {
-      clearTimeout(this.timer);
-      this.closeCamera();
-      this.opts.onStateChange?.();
-    } else if (!this.stream && !this.paused) {
-      try {
-        await this.openCamera();
-        this.gate.reset();
-        this.schedule();
-      } catch (e) {
-        this.opts.onError?.(classifyCameraError(e));
+  private async tick() {
+    const phase = this.phase;
+    const generation = this.frameGeneration;
+    if (phase.status !== "live") return;
+    try {
+      if (!this.gate.isLatched && this.video.readyState >= 2 && this.video.videoWidth) {
+        const canvas = document.createElement("canvas");
+        canvas.width = this.video.videoWidth;
+        canvas.height = this.video.videoHeight;
+        canvas.getContext("2d", { willReadFrequently: true })?.drawImage(this.video, 0, 0, canvas.width, canvas.height);
+        const hits = await this.decoder.decode(canvas);
+        if (this.phase === phase && this.frameGeneration === generation) {
+          const stable = this.gate.push(hits[0] ?? null, performance.now());
+          if (stable) this.onResult?.(hitToResult(stable, "camera"));
+        }
       }
+    } catch {
+      /* A missed frame can be retried on the next tick. */
     }
+    if (this.phase === phase) this.schedule();
   }
 
-  get isPaused(): boolean {
-    return this.paused;
+  pause() {
+    if (this.phase.status === "live") this.transition({ status: "paused" });
   }
 
-  get canSwitchCamera(): boolean {
-    return this.devices.length > 1;
+  async resume() {
+    if (!this.isPaused) return;
+    this.gate.reset();
+    if (document.hidden) return this.transition({ status: "backgrounded", resumeAs: "live" });
+    if (this.stream) return this.transition({ status: "live" });
+    await this.open({ status: "opening" }).catch(() => {}); // open reports errors through onError
   }
 
-  async switchCamera(): Promise<void> {
-    if (this.devices.length < 2) return;
+  continue() { this.frameGeneration++; this.gate.continue(); }
+  hold() { this.frameGeneration++; this.gate.latch(); }
+
+  stop() {
+    document.removeEventListener("visibilitychange", this.onVisibility);
+    this.release();
+    this.transition({ status: "stopped" });
+  }
+
+  private readonly onVisibility = () => {
+    const phase = this.phase;
+    if (phase.status === "stopped" || phase.status === "idle" || phase.status === "error") return;
+    if (document.hidden && phase.status !== "backgrounded") {
+      const resumeAs = phase.status === "switching" ? phase.resumeAs : phase.status === "paused" ? "paused" : "live";
+      this.release();
+      this.transition({ status: "backgrounded", resumeAs });
+    } else if (!document.hidden && phase.status === "backgrounded") {
+      if (phase.resumeAs === "paused") this.transition({ status: "paused" });
+      else void this.open({ status: "opening" }).catch(() => {});
+    }
+  };
+
+  get isPaused() {
+    return this.phase.status === "paused" || (this.phase.status === "backgrounded" && this.phase.resumeAs === "paused");
+  }
+
+  get canSwitchCamera() {
+    return (this.phase.status === "live" || this.phase.status === "paused") && this.devices.length > 1;
+  }
+
+  async switchCamera() {
+    const phase = this.phase;
+    if (!this.canSwitchCamera || (phase.status !== "live" && phase.status !== "paused")) return;
     const current = this.track()?.getSettings?.().deviceId ?? this.deviceId;
     const idx = this.devices.findIndex((d) => d.deviceId === current);
     this.deviceId = this.devices[(idx + 1) % this.devices.length]!.deviceId;
-    this.closeCamera();
-    try {
-      await this.openCamera();
-    } catch (e) {
-      throw classifyCameraError(e);
-    }
-    this.gate.reset();
+    this.release();
+    await this.open({ status: "switching", resumeAs: phase.status });
   }
 
-  supportsTorch(): boolean {
+  private track() { return this.stream?.getVideoTracks()[0]; }
+  supportsTorch() {
     const caps = this.track()?.getCapabilities?.() as { torch?: boolean } | undefined;
     return caps?.torch === true;
   }
+  isTorchOn() { return this.torchOn; }
 
-  isTorchOn(): boolean {
-    return this.torchOn;
-  }
-
-  async setTorch(enabled: boolean): Promise<void> {
-    const t = this.track();
-    if (!t || !this.supportsTorch()) return;
-    await t.applyConstraints({ advanced: [{ torch: enabled } as MediaTrackConstraintSet] });
-    this.torchOn = enabled;
-    this.opts.onStateChange?.();
+  async setTorch(enabled: boolean) {
+    const track = this.track();
+    const phase = this.phase;
+    if (!track || !this.supportsTorch() || (phase.status !== "live" && phase.status !== "paused")) return;
+    try {
+      await track.applyConstraints({ advanced: [{ torch: enabled } as MediaTrackConstraintSet] });
+      if (this.phase !== phase) return;
+      this.torchOn = enabled;
+      this.opts.onStateChange?.();
+    } catch (e) {
+      if (this.phase === phase) throw this.fail(e);
+    }
   }
 }

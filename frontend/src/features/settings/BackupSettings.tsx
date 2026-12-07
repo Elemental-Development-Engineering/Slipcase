@@ -1,4 +1,6 @@
-import { useRef, useState } from "react";
+import { useFormRequest } from "@/lib/form-request";
+import { queryKeys } from "@/lib/api/query-keys";
+import { useRef } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, ApiError, NETWORK_ERROR_MESSAGE, SubmissionKey, ok, type Schemas } from "@/lib/api/client";
 import { Alert } from "@/components/ui/alert";
@@ -8,7 +10,7 @@ import { CopyButton } from "./AgentsAdmin";
 type BackupStatus = Schemas["BackupStatus"];
 type BackupRun = Schemas["BackupRun"];
 
-export const BACKUPS_KEY = ["admin", "backups"] as const;
+export const BACKUPS_KEY = queryKeys.backups;
 
 const SCHEDULE_LABEL: Record<BackupStatus["schedule"], string> = {
   off: "Off (no scheduled backups)",
@@ -84,11 +86,11 @@ function LastRun({ label, run }: { label: string; run: BackupRun }) {
  * Settings page is admin-only, so this section is too.
  */
 export function BackupSettings() {
+  const request = useFormRequest<string>();
+  const { busy, error } = request;
+  const queued = request.state.status === "saved" ? request.state.result : null;
   const qc = useQueryClient();
   const keys = useRef(new SubmissionKey());
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [queued, setQueued] = useState<string | null>(null);
   const q = useQuery({
     queryKey: BACKUPS_KEY,
     queryFn: () => ok(api.GET("/api/v1/admin/backups")),
@@ -97,18 +99,14 @@ export function BackupSettings() {
   });
 
   async function backUpNow() {
-    setBusy(true);
-    setError(null);
-    setQueued(null);
+    request.begin();
     try {
       const res = await ok(api.POST("/api/v1/admin/backups", { headers: keys.current.for({}) }));
       keys.current.reset();
-      setQueued(res.created ? "Backup started. This page updates when it finishes." : "A backup is already running.");
+      request.succeed(res.created ? "Backup started. This page updates when it finishes." : "A backup is already running.");
       await qc.invalidateQueries({ queryKey: BACKUPS_KEY });
     } catch (e) {
-      setError(e instanceof ApiError ? e.message : NETWORK_ERROR_MESSAGE);
-    } finally {
-      setBusy(false);
+      request.fail(e instanceof ApiError ? e.message : NETWORK_ERROR_MESSAGE);
     }
   }
 

@@ -3,7 +3,7 @@
  * through the typed client like the rest of `src/lib/api`. `uploadImage` stays on XHR because
  * openapi-fetch (fetch) cannot report upload progress.
  */
-import { ApiError, NetworkError, api, getCsrfToken, notifyUnauthorized, ok, type Schemas } from "./client";
+import { ApiError, NetworkError, api, getCsrfToken, refreshCsrfToken, setHostBlocked, notifyUnauthorized, ok, type Schemas } from "./client";
 
 export type ImageView = Schemas["ImageView"];
 export type ImageResponse = Schemas["ImageResponse"];
@@ -34,10 +34,22 @@ export const IMAGE_ROLES: { value: ImageRole; label: string }[] = [
 ];
 
 /** The server-provided `variants[].url` for a size (authenticated; cookie auth works in an <img>). */
-export const variantSrc = (img: Pick<ImageView, "variants">, size: 320 | 1200): string | undefined => img.variants.find((v) => v.size === size)?.url;
+export function variantSrc(img: Pick<ImageView, "variants">, size: 320 | 1200): string | undefined {
+  const raw = img.variants.find((v) => v.size === size)?.url;
+  if (!raw) return undefined;
+  try {
+    const url = new URL(raw, window.location.origin);
+    if (url.origin !== window.location.origin || (url.protocol !== "https:" && url.protocol !== "http:")) return undefined;
+    if (url.pathname.startsWith("//")) return undefined;
+    return url.pathname + url.search;
+  } catch {
+    /* Unusable variant URL. */
+  }
+  return undefined;
+}
 export const hasVariant = (img: Pick<ImageView, "variants">, size: 320 | 1200): boolean => variantSrc(img, size) !== undefined;
 
-async function errorFrom(status: number, statusText: string, text: string, retryAfter: string | null): Promise<ApiError> {
+function errorFrom(status: number, statusText: string, text: string, retryAfter: string | null): ApiError {
   let envelope: Schemas["ErrorEnvelope"]["error"] | null = null;
   try {
     envelope = (JSON.parse(text) as Partial<Schemas["ErrorEnvelope"]>).error ?? null;
@@ -45,6 +57,7 @@ async function errorFrom(status: number, statusText: string, text: string, retry
     /* non-JSON error body */
   }
   const ra = Number(retryAfter);
+  if (status === 400 && envelope?.code === "HOST_NOT_ALLOWED") setHostBlocked(true);
   if (status === 401) notifyUnauthorized();
   return new ApiError(status, envelope, statusText, Number.isFinite(ra) && ra > 0 ? ra : null);
 }
@@ -60,42 +73,58 @@ export const images = {
  * the Idempotency-Key: use one key per upload attempt, reused only to retry the same attempt after the
  * response was lost.
  */
-export function uploadImage(file: File, f: ImageUploadFields, idemKey: string, onProgress: (fraction: number) => void, signal?: AbortSignal): Promise<ImageResponse> {
-  return new Promise((resolve, reject) => {
-    const form = new FormData();
-    form.set(f.owner.kind === "WORK" ? "work_id" : f.owner.kind === "RELEASE" ? "release_id" : "holding_id", f.owner.id);
-    form.set("role", f.role);
-    form.set("is_primary", f.is_primary ? "true" : "false");
-    form.set("position", String(f.position));
-    if (f.replaces_image_id) form.set("replaces_image_id", f.replaces_image_id);
-    form.set("file", file, file.name);
+export async function uploadImage(file: File, f: ImageUploadFields, idemKey: string, onProgress: (fraction: number) => void, signal?: AbortSignal): Promise<ImageResponse> {
+  const csrf = getCsrfToken();
+  try {
+    return await attempt(csrf);
+  } catch (error) {
+    if (!(error instanceof ApiError && error.status === 403 && error.code === "CSRF_FAILED")) throw error;
+    signal?.throwIfAborted();
+    const refreshed = await refreshCsrfToken(csrf, signal);
+    signal?.throwIfAborted();
+    if (!refreshed) throw error;
+    return attempt(getCsrfToken());
+  }
 
-    const xhr = new XMLHttpRequest();
-    xhr.open("POST", "/api/v1/images");
-    xhr.withCredentials = true;
-    const csrf = getCsrfToken();
-    if (csrf) xhr.setRequestHeader("X-CSRF-Token", csrf);
-    xhr.setRequestHeader("Idempotency-Key", idemKey);
-    xhr.setRequestHeader("Accept", "application/json");
-    xhr.upload.onprogress = (e) => {
-      if (e.lengthComputable && e.total > 0) onProgress(e.loaded / e.total);
-    };
-    xhr.onload = () => {
-      if (xhr.status >= 200 && xhr.status < 300) {
-        try {
-          return resolve(JSON.parse(xhr.responseText) as ImageResponse);
-        } catch {
-          return reject(new NetworkError(new Error("Unreadable response")));
+  function attempt(token: string | null): Promise<ImageResponse> {
+    return new Promise((resolve, reject) => {
+      signal?.throwIfAborted();
+      const form = new FormData();
+      form.set(f.owner.kind === "WORK" ? "work_id" : f.owner.kind === "RELEASE" ? "release_id" : "holding_id", f.owner.id);
+      form.set("role", f.role);
+      form.set("is_primary", f.is_primary ? "true" : "false");
+      form.set("position", String(f.position));
+      if (f.replaces_image_id) form.set("replaces_image_id", f.replaces_image_id);
+      form.set("file", file, file.name);
+
+      const xhr = new XMLHttpRequest();
+      xhr.open("POST", "/api/v1/images");
+      xhr.withCredentials = true;
+      if (token) xhr.setRequestHeader("X-CSRF-Token", token);
+      xhr.setRequestHeader("Idempotency-Key", idemKey);
+      xhr.setRequestHeader("Accept", "application/json");
+      xhr.upload.onprogress = (e) => {
+        if (e.lengthComputable && e.total > 0) onProgress(e.loaded / e.total);
+      };
+      xhr.onload = () => {
+        if (xhr.status >= 200 && xhr.status < 300) {
+          try {
+            return resolve(JSON.parse(xhr.responseText) as ImageResponse);
+          } catch {
+            return reject(new NetworkError(new Error("Unreadable response")));
+          }
         }
-      }
-      void errorFrom(xhr.status, xhr.statusText, xhr.responseText, xhr.getResponseHeader("Retry-After")).then(reject);
-    };
-    xhr.onerror = () => reject(new NetworkError());
-    xhr.ontimeout = () => reject(new NetworkError());
-    xhr.onabort = () => reject(new DOMException("Upload cancelled", "AbortError"));
-    signal?.addEventListener("abort", () => xhr.abort(), { once: true });
-    xhr.send(form);
-  });
+        reject(errorFrom(xhr.status, xhr.statusText, xhr.responseText, xhr.getResponseHeader("Retry-After")));
+      };
+      xhr.onerror = () => reject(new NetworkError());
+      xhr.ontimeout = () => reject(new NetworkError());
+      xhr.onabort = () => reject(new DOMException("Upload cancelled", "AbortError"));
+      const abort = () => xhr.abort();
+      signal?.addEventListener("abort", abort, { once: true });
+      xhr.onloadend = () => signal?.removeEventListener("abort", abort);
+      xhr.send(form);
+    });
+  }
 }
 
 /** Plain-language text for an upload/edit failure, keyed on the contract's codes (413, 415, 422, 429, 503). */

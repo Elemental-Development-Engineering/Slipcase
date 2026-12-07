@@ -47,6 +47,17 @@ describe("StabilityGate", () => {
     expect(g.push(hit("A"), 5100)).toEqual(hit("A"));
   });
 
+  it("a suppressed read interrupts accumulation of a different barcode", () => {
+    const gate = new StabilityGate({ stableReads: 2 });
+    gate.push(hit("A"), 0);
+    gate.push(hit("A"), 10);
+    gate.continue();
+    gate.push(hit("B"), 20);
+    gate.push(hit("A"), 30);
+    expect(gate.push(hit("B"), 40)).toBeNull();
+    expect(gate.push(hit("B"), 50)).toEqual(hit("B"));
+  });
+
   it("a different code is not suppressed by the cooldown", () => {
     const g = new StabilityGate();
     g.push(hit("A"), 0);
@@ -195,6 +206,74 @@ describe("CameraScanner with a fake decoder", () => {
     await two.start(() => {});
     expect(two.canSwitchCamera).toBe(true);
     two.stop();
+  });
+
+  it("restarting releases the previous stream and ignores a late play failure", async () => {
+    const first = makeTrack({});
+    stubMedia(first);
+    const video = liveVideo();
+    let rejectPlay!: (e: Error) => void;
+    vi.mocked(video.play).mockImplementationOnce(() => new Promise<void>((_, reject) => { rejectPlay = reject; }));
+    const scanner = new CameraScanner(video, { label: "fake", native: false, decode: async () => [] });
+    const stale = scanner.start(() => {});
+    await vi.waitFor(() => expect(video.play).toHaveBeenCalled());
+    const second = makeTrack({});
+    stubMedia(second);
+    await scanner.start(() => {});
+    rejectPlay(new Error("First device closed"));
+    await stale;
+    expect(first.stop).toHaveBeenCalledTimes(1);
+    expect(second.stop).not.toHaveBeenCalled();
+    expect(scanner.state.status).toBe("live");
+    scanner.stop();
+  });
+
+  it("ignores device enumeration after stop", async () => {
+    const track = makeTrack({});
+    stubMedia(track);
+    let finish!: (devices: MediaDeviceInfo[]) => void;
+    const enumerate = vi.spyOn(navigator.mediaDevices, "enumerateDevices").mockImplementation(
+      () => new Promise((resolve) => { finish = resolve; }),
+    );
+    const scanner = new CameraScanner(liveVideo(), { label: "fake", native: false, decode: async () => [] });
+    const opening = scanner.start(() => {});
+    await vi.waitFor(() => expect(enumerate).toHaveBeenCalled());
+    scanner.stop();
+    finish([]);
+    await opening;
+    expect(scanner.state.status).toBe("stopped");
+    expect(track.stop).toHaveBeenCalledTimes(1);
+  });
+
+  it("ignores a torch constraint that settles on a released track", async () => {
+    const track = makeTrack({ torch: true });
+    let applied!: () => void;
+    track.applyConstraints.mockImplementationOnce(() => new Promise((resolve) => { applied = resolve; }));
+    stubMedia(track);
+    const scanner = new CameraScanner(liveVideo(), { label: "fake", native: false, decode: async () => [] });
+    await scanner.start(() => {});
+    const pending = scanner.setTorch(true);
+    scanner.stop();
+    applied();
+    await pending;
+    expect(scanner.isTorchOn()).toBe(false);
+    expect(scanner.state.status).toBe("stopped");
+  });
+
+  it("a failed switch closes the stream and stays in error until restarted", async () => {
+    const track = makeTrack({});
+    const open = stubMedia(track, [{ deviceId: "cam1" }, { deviceId: "cam2" }]);
+    const video = liveVideo();
+    const scanner = new CameraScanner(video, { label: "fake", native: false, decode: async () => [] });
+    await scanner.start(() => {});
+    open.mockRejectedValueOnce(new Error("Camera unavailable"));
+    await expect(scanner.switchCamera()).rejects.toThrow();
+    expect(scanner.state.status).toBe("error");
+    expect(scanner.canSwitchCamera).toBe(false);
+    expect(video.srcObject).toBeNull();
+    await scanner.resume();
+    expect(open).toHaveBeenCalledTimes(2);
+    scanner.stop();
   });
 
   it("maps a permission denial to explanatory copy that names the fallbacks", async () => {

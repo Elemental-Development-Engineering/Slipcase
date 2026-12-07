@@ -1,10 +1,42 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { MemoryRouter, useNavigate } from "react-router";
+import { App } from "@/app/App";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import { apiError, loggedIn, mockApi, renderApp } from "./helpers";
 import { holdingView, page, workDetail, workSummary } from "./fixtures";
 
 describe("library search", () => {
+  it("restores the search fields and request when navigating Back and Forward", async () => {
+    const api = mockApi({ ...loggedIn, "GET /api/v1/search": { body: page([]) } });
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
+    const routes = [
+      "/library?q=First&creator=Ada&identifier=111&year_from=1900&year_to=1910",
+      "/library?q=Second&creator=Bea&identifier=222&year_from=2000&year_to=2010",
+    ];
+    function History() {
+      const navigate = useNavigate();
+      return <><button onClick={() => void navigate(-1)}>Back</button><button onClick={() => void navigate(1)}>Forward</button></>;
+    }
+    render(<QueryClientProvider client={client}><MemoryRouter initialEntries={routes}><History /><App /></MemoryRouter></QueryClientProvider>);
+    const search = await screen.findByRole("searchbox", { name: "Search the library" });
+    expect(search).toHaveValue("Second");
+    for (const [button, route] of [["Back", routes[0]!], ["Forward", routes[1]!]] as const) {
+      await userEvent.click(screen.getByRole("button", { name: button }));
+      const expected = new URL(route, "http://localhost").searchParams;
+      expect(search).toHaveValue(expected.get("q"));
+      expect(screen.getByLabelText("Creator")).toHaveValue(expected.get("creator"));
+      expect(screen.getByLabelText(/Identifier \(barcode/)).toHaveValue(expected.get("identifier"));
+      expect(screen.getByLabelText("Year from")).toHaveValue(expected.get("year_from"));
+      expect(screen.getByLabelText("Year to")).toHaveValue(expected.get("year_to"));
+      await waitFor(() => {
+        const latest = api.callsTo("GET /api/v1/search").at(-1)?.query;
+        for (const [name, value] of expected) expect(latest?.get(name)).toBe(value);
+      });
+    }
+  });
+
   it("lists works, then renders search results for a query", async () => {
     const api = mockApi({
       ...loggedIn,
@@ -39,6 +71,26 @@ describe("manual add", () => {
       warnings: [{ code: "POSSIBLE_DUPLICATE_WORK", message: "A work called Dune may already exist.", details: {} }],
     },
   };
+
+  it("drops duplicate actions when the draft changes or validation fails", async () => {
+    const route = "POST /api/v1/catalog-entries";
+    const api = mockApi({ ...loggedIn, [route]: apiError(409, "POSSIBLE_DUPLICATE", "Duplicate", { matches: [{ release_id: "r7" }] }) });
+    const user = userEvent.setup();
+    renderApp("/add");
+    const title = await screen.findByLabelText("Title");
+    await user.type(title, "First");
+    const save = screen.getByRole("button", { name: "Save" });
+    await user.click(save);
+    await screen.findByRole("link", { name: "Open the existing edition" });
+    await user.type(title, " edition");
+    expect(screen.queryByRole("link", { name: "Open the existing edition" })).not.toBeInTheDocument();
+    await user.click(save);
+    await screen.findByRole("link", { name: "Open the existing edition" });
+    api.set(route, apiError(422, "VALIDATION_FAILED", "Please review the title."));
+    await user.click(save);
+    await screen.findByText("Please review the title.");
+    expect(screen.queryByRole("link", { name: "Open the existing edition" })).not.toBeInTheDocument();
+  });
 
   it("creates an entry with creators, formats and a location, sends CSRF + Idempotency-Key, and shows warnings", async () => {
     const api = mockApi({ ...loggedIn, "POST /api/v1/catalog-entries": created });

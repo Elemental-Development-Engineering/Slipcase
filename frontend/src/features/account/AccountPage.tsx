@@ -1,3 +1,4 @@
+import { useFormRequest } from "@/lib/form-request";
 import { useState, type FormEvent } from "react";
 import { ApiError, NETWORK_ERROR_MESSAGE } from "@/lib/api/client";
 import { activityApi } from "@/lib/api/activity";
@@ -9,41 +10,35 @@ import { useAuth } from "@/features/auth/auth";
 
 /** `POST /auth/password` (contract 12.3): no Idempotency-Key; every other session is signed out. */
 function PasswordForm() {
+  const request = useFormRequest();
+  const { busy, error } = request;
+  const saved = request.state.status === "saved";
+  const fields = request.fields;
   const [current, setCurrent] = useState("");
   const [next, setNext] = useState("");
   const [confirm, setConfirm] = useState("");
-  const [fields, setFields] = useState<Record<string, string>>({});
-  const [error, setError] = useState<string | null>(null);
-  const [saved, setSaved] = useState(false);
-  const [busy, setBusy] = useState(false);
 
   async function submit(e: FormEvent) {
     e.preventDefault();
-    setError(null);
-    setSaved(false);
     const local: Record<string, string> = {};
     if (!current) local["current_password"] = "Enter your current password.";
     if (!next) local["new_password"] = "Enter a new password.";
     else if (next !== confirm) local["confirm"] = "The two new passwords do not match.";
-    setFields(local);
-    if (Object.keys(local).length) return;
-    setBusy(true);
+    if (Object.keys(local).length) return request.fail(null, local);
+    request.begin();
     try {
       await activityApi.changePassword(current, next);
-      setSaved(true);
+      request.succeed();
       setCurrent("");
       setNext("");
       setConfirm("");
     } catch (err) {
-      if (!(err instanceof ApiError)) setError(NETWORK_ERROR_MESSAGE);
-      else if (err.status === 429) setError(`Too many attempts. Try again${err.retryAfter ? ` in ${Math.ceil(err.retryAfter / 60)} min` : " later"}.`);
+      if (!(err instanceof ApiError)) request.fail(NETWORK_ERROR_MESSAGE);
+      else if (err.status === 429) request.fail(`Too many attempts. Try again${err.retryAfter ? ` in ${Math.ceil(err.retryAfter / 60)} min` : " later"}.`);
       else if (err.code === "VALIDATION_FAILED" && err.fieldIssues.length) {
         const map = issuesToMap(err.fieldIssues);
-        setFields(map);
-        if (!map["current_password"] && !map["new_password"]) setError(err.message);
-      } else setError(err.message);
-    } finally {
-      setBusy(false);
+        request.fail(map.current_password || map.new_password ? null : err.message, map);
+      } else request.fail(err.message);
     }
   }
 

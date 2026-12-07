@@ -126,6 +126,28 @@ describe("Settings -> Agents", () => {
     expect(screen.queryByDisplayValue(SECRET)).not.toBeInTheDocument();
   });
 
+  it("Enter advances each early step without issuing a token", async () => {
+    const api = mockApi(admin);
+    const user = userEvent.setup();
+    renderApp("/settings/agents");
+    await user.click(await screen.findByRole("button", { name: "Issue a token" }));
+    const form = within(screen.getByRole("form", { name: "Issue a token" }));
+    await user.selectOptions(form.getByLabelText("Sponsor"), "u2");
+    await user.type(form.getByLabelText("Agent name"), "reader{Enter}");
+    expect(form.getByText(/Step 2 of 3/)).toBeInTheDocument();
+    form.getByRole("button", { name: "Next" }).focus();
+    await user.keyboard("{Enter}");
+    expect(form.getByText(/Step 3 of 3/)).toBeInTheDocument();
+    expect(api.callsTo("POST /api/v1/agent-tokens")).toHaveLength(0);
+  });
+
+  it("explains how to restore a token marked Needs rotation", async () => {
+    mockApi({ ...admin, "GET /api/v1/agent-tokens/t1": { body: tokenView({ status: "NEEDS_ROTATION" }) } });
+    renderApp("/settings/agents/t1");
+    expect(await screen.findByText("Needs rotation")).toBeInTheDocument();
+    expect(screen.getByText(/give the new secret to the agent/)).toBeInTheDocument();
+  });
+
   it("revokes only after confirmation, with the reason", async () => {
     const api = mockApi({ ...admin, "POST /api/v1/agent-tokens/t1/revoke": { body: { ...tokenView({ status: "REVOKED", revoked_at: "2026-11-08T10:00:00.000Z" }), warnings: [] } } });
     const user = userEvent.setup();

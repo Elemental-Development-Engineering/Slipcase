@@ -1,4 +1,6 @@
-import { useRef, useState } from "react";
+import { useFormRequest } from "@/lib/form-request";
+import { queryKeys } from "@/lib/api/query-keys";
+import { useRef } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { api, ApiError, NETWORK_ERROR_MESSAGE, SubmissionKey, ok, type Schemas } from "@/lib/api/client";
 import { Alert } from "@/components/ui/alert";
@@ -7,23 +9,21 @@ import { Alert } from "@/components/ui/alert";
 
 /** `mcp_enabled` (contract 8.24). Read-only when the environment variable sets it. */
 export function McpToggle({ item }: { item: Schemas["BoolSetting"] }) {
+  const request = useFormRequest();
+  const { busy, error } = request;
   const qc = useQueryClient();
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const keys = useRef(new SubmissionKey());
 
   async function change(next: boolean) {
-    setBusy(true);
-    setError(null);
+    request.begin();
     const body = { mcp_enabled: next, confirm_origin_change: false };
     try {
       await ok(api.PATCH("/api/v1/settings", { headers: keys.current.for(body), body }));
       keys.current.reset();
-      await qc.invalidateQueries({ queryKey: ["settings"] });
+      await qc.invalidateQueries({ queryKey: queryKeys.settings });
+      request.succeed();
     } catch (e) {
-      setError(e instanceof ApiError ? e.message : NETWORK_ERROR_MESSAGE);
-    } finally {
-      setBusy(false);
+      request.fail(e instanceof ApiError ? e.message : NETWORK_ERROR_MESSAGE);
     }
   }
   return (

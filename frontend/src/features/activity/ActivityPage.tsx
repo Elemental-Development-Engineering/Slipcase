@@ -1,3 +1,4 @@
+import { queryKeys } from "@/lib/api/query-keys";
 import { useEffect, useId, useState } from "react";
 import { Link } from "react-router";
 import { keepPreviousData, useQueries, useQuery } from "@tanstack/react-query";
@@ -11,12 +12,12 @@ import { WORK_TYPES, labelOf } from "@/lib/labels";
 import { contextText, datesText, IN_PROGRESS_STATES, stateLabel } from "./model";
 import { ProfileSelect } from "./ProfileSelect";
 import { EVERYONE, useProfileChoice, type Profile } from "./profiles";
-import { ACTIVITY_KEY, DoneNotice, SessionActions } from "./session-ui";
+import { DoneNotice, SessionActions } from "./session-ui";
 
 const TIMELINE_PAGE = 50;
 
 const personQuery = (personId: string, q: PersonActivityQuery) => ({
-  queryKey: [...ACTIVITY_KEY, "person", personId, q],
+  queryKey: queryKeys.activity.person(personId, q),
   queryFn: () => activityApi.personActivity(personId, q),
   retry: false,
 });

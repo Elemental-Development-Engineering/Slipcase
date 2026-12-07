@@ -1,10 +1,12 @@
+import { queryKeys } from "@/lib/api/query-keys";
+import { useSubmission, type DuplicateMatch } from "@/features/library/submission";
 import { tapLink } from "@/lib/utils";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link } from "react-router";
 import { useUrlParams } from "@/lib/url-params";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Plus, Sparkles, Trash2 } from "lucide-react";
-import { ApiError, NETWORK_ERROR_MESSAGE, SubmissionKey } from "@/lib/api/client";
+import { ApiError, SubmissionKey } from "@/lib/api/client";
 import { m2 } from "@/lib/api/m2";
 import type { CatalogEntryRequest, CatalogEntryResponse, IdentifierInput, InputScheme, MetadataState, WorkType } from "@/lib/api/types";
 import { Alert } from "@/components/ui/alert";
@@ -35,13 +37,7 @@ interface IdentifierRow {
   accept_invalid: boolean;
 }
 
-interface DuplicateMatch {
-  release_id: string;
-  work_ids?: string[];
-  scheme?: string;
-  normalized_value?: string;
-  owned_count?: number;
-}
+
 
 function IdentifierRows({ rows, onChange, errors }: { rows: IdentifierRow[]; onChange: (r: IdentifierRow[]) => void; errors: Record<string, string> }) {
   const set = (i: number, p: Partial<IdentifierRow>) => onChange(rows.map((r, j) => (j === i ? { ...r, ...p } : r)));
@@ -105,7 +101,7 @@ export function AddPage() {
   const qc = useQueryClient();
   const [search] = useUrlParams();
   const existingWorkId = search.get("work");
-  const existing = useQuery({ queryKey: ["work", existingWorkId], enabled: !!existingWorkId, queryFn: () => m2.getWork(existingWorkId!), retry: false });
+  const existing = useQuery({ queryKey: queryKeys.work.detail(existingWorkId), enabled: !!existingWorkId, queryFn: () => m2.getWork(existingWorkId!), retry: false });
   const ref = useReferenceData();
 
   const [type, setType] = useState<WorkType>("BOOK");
@@ -137,23 +133,18 @@ export function AddPage() {
    */
   const aiUndo = useRef<{ before: Partial<AiFields>; applied: Partial<AiFields> } | null>(null);
 
-  const [errors, setErrors] = useState<Record<string, string>>({});
-  // After a failed submit, move focus to the first field with a problem, so a keyboard or screen-reader
-  // user lands on it instead of having to hunt for the message.
+  const formRef = useRef<HTMLFormElement>(null);
+  const { state: submission, dispatch, edit, invalid, busy, errors, formErrors, duplicates } = useSubmission<CatalogEntryResponse>();
+  const result = submission.status === "submitted" ? submission.result : null;
   useEffect(() => {
-    if (Object.keys(errors).length > 0) document.querySelector<HTMLElement>('form [aria-invalid="true"]')?.focus();
+    if (Object.keys(errors).length) formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
   }, [errors]);
-  const [formErrors, setFormErrors] = useState<string[]>([]);
-  const [duplicates, setDuplicates] = useState<DuplicateMatch[] | null>(null);
-  const [busy, setBusy] = useState(false);
   const keys = useRef(new SubmissionKey());
-  const [result, setResult] = useState<CatalogEntryResponse | null>(null);
 
   const workType: WorkType = existingWorkId ? (existing.data?.type ?? "BOOK") : type;
 
   async function submit(acknowledge: boolean) {
-    setErrors({});
-    setFormErrors([]);
+    if (busy) return;
     const y = parseYear(year);
     const ry = parseYear(releaseYear);
     const clientErrs: Record<string, string> = {
@@ -162,7 +153,7 @@ export function AddPage() {
     };
     const hold = owned ? holdingCreateFields(holding) : null;
     if (hold) for (const [k, v] of Object.entries(hold.errors)) clientErrs[`holding.${k}`] = v;
-    if (Object.keys(clientErrs).length) return setErrors(clientErrs);
+    if (Object.keys(clientErrs).length) return invalid(clientErrs);
 
     const ids: IdentifierInput[] = identifiers
       .filter((r) => r.value.trim() !== "")
@@ -173,7 +164,7 @@ export function AddPage() {
     // Once the person changes any row, the editor's full list is their own value and is sent instead.
     const aiCreators = confirmed.includes("work.creators");
 
-    setBusy(true);
+    dispatch({ status: "submitting" });
     try {
       const body: CatalogEntryRequest = {
         acknowledge_duplicates: acknowledge,
@@ -207,50 +198,45 @@ export function AddPage() {
       };
       const res = await m2.createEntry(body, keys.current.for(body));
       keys.current.reset();
-      setDuplicates(null);
-      setResult(res);
-      void qc.invalidateQueries({ queryKey: ["library"] });
-      void qc.invalidateQueries({ queryKey: ["work"] });
+      dispatch({ status: "submitted", result: res });
+      void qc.invalidateQueries({ queryKey: queryKeys.library.all });
+      void qc.invalidateQueries({ queryKey: queryKeys.work.all });
     } catch (err) {
       if (!(err instanceof ApiError)) {
-        setFormErrors([NETWORK_ERROR_MESSAGE]);
+        dispatch({ status: "network_error", retry: undefined });
         return;
       }
       if (err.code === "ai_candidate_not_verifiable" || err.fieldIssues.some((i) => i.code === "ai_candidate_not_verifiable")) {
-        setFormErrors(["An AI suggestion alone cannot make an entry Verified. Choose “Provisional” or “Needs verification” under “How well known”, or discard the AI suggestion. You can verify it later by editing. Nothing was saved."]);
+        invalid({}, ["An AI suggestion alone cannot make an entry Verified. Choose “Provisional” or “Needs verification” under “How well known”, or discard the AI suggestion. You can verify it later by editing. Nothing was saved."]);
       } else if (aiDraft?.keepPhoto && err.fieldIssues.some((i) => (PHOTO_GONE_CODES as readonly string[]).includes(i.code))) {
         setAiDraft({ ...aiDraft, keepPhoto: false });
-        setFormErrors(["The photo from the AI analysis can no longer be kept (it was already used or has been deleted). Nothing was saved. Save again without it, then add a photo on the edition's page."]);
+        invalid({}, ["The photo from the AI analysis can no longer be kept (it was already used or has been deleted). Nothing was saved. Save again without it, then add a photo on the edition's page."]);
       } else if (err.code === "CANDIDATE_NOT_OPEN" && aiDraft) {
         aiUndo.current = null;
         setAiDraft(null);
-        setFormErrors(["The AI suggestion was already used or has expired. Nothing was saved. Check the details and save again to add them by hand."]);
+        invalid({}, ["The AI suggestion was already used or has expired. Nothing was saved. Check the details and save again to add them by hand."]);
       } else if (err.code === "POSSIBLE_DUPLICATE") {
         // 409: nothing was created. The user decides; we never merge silently.
-        setDuplicates(Array.isArray(err.details["matches"]) ? (err.details["matches"] as DuplicateMatch[]) : []);
+        dispatch({ status: "duplicate_warning", matches: Array.isArray(err.details["matches"]) ? (err.details["matches"] as DuplicateMatch[]) : [] });
       } else if (err.code === "INVALID_IDENTIFIER") {
         const loc = Array.isArray(err.details["loc"]) ? (err.details["loc"] as (string | number)[]) : [];
         const at = loc.slice(1).join(".");
-        if (at.startsWith("release.identifiers.")) setErrors({ [at]: err.message });
-        else setFormErrors([err.message]);
+        if (at.startsWith("release.identifiers.")) invalid({ [at]: err.message });
+        else invalid({}, [err.message]);
       } else if (err.code === "VALIDATION_FAILED") {
         const map = issuesToMap(err.fieldIssues);
         const known = new Set(["work.type", "work.title", "work.original_year", "release.display_name", "release.edition_name", "release.publisher_or_studio", "release.release_year", "release.metadata_state"]);
         const prefixes = ["holding.", "release.formats", "release.identifiers", "release.season_coverage", "release.all_seasons_known", "work.creators", "work.series"];
         const loose = err.fieldIssues.filter((i) => !known.has(i.field) && !prefixes.some((p) => i.field.startsWith(p)));
-        setErrors(map);
-        setFormErrors(loose.length ? loose.map((i) => i.message) : err.fieldIssues.length ? [] : [err.message]);
+        invalid(map, loose.length ? loose.map((i) => i.message) : err.fieldIssues.length ? [] : [err.message]);
       } else {
-        setFormErrors([err.hint ? `${err.message} ${err.hint}` : err.message]);
+        invalid({}, [err.hint ? `${err.message} ${err.hint}` : err.message]);
       }
-    } finally {
-      setBusy(false);
     }
   }
 
   function reset() {
-    setResult(null);
-    setDuplicates(null);
+    edit();
     setTitle("");
     setYear("");
     setCreators([]);
@@ -271,15 +257,14 @@ export function AddPage() {
   }
 
   function useAiChoice(c: NewEntryChoice) {
+    edit();
     const v = c.values;
     const current: AiFields = { title, releaseYear, edition, type, creators, formats, state };
     const undo = aiUndo.current ?? { before: {}, applied: {} };
-    const written: Partial<AiFields> = {};
     const write = <K extends keyof AiFields>(key: K, value: AiFields[K], set: (v: AiFields[K]) => void) => {
       // First touch, or the person edited the field since the last AI write: their value is the one to restore.
       if (!(key in undo.before) || !sameValue(current[key], undo.applied[key])) undo.before[key] = current[key];
       undo.applied[key] = value;
-      written[key] = value;
       set(value);
     };
     if (c.accepted.includes("work.title") && v["work.title"] !== undefined) write("title", v["work.title"], setTitle);
@@ -298,6 +283,7 @@ export function AddPage() {
 
   /** Drop the suggestion and take the AI's values back out of the form, leaving anything the person changed since. */
   function discardAiDraft() {
+    edit();
     const undo = aiUndo.current;
     aiUndo.current = null;
     setAiDraft(null);
@@ -380,8 +366,9 @@ export function AddPage() {
   return (
     <div className="flex max-w-xl flex-col gap-6">
     <h1 className="font-serif text-2xl">{existingWorkId ? "Add an edition" : "Add a title"}</h1>
-    {aiPanel}
-    <form onSubmit={onSubmit} className="flex max-w-xl flex-col gap-6" noValidate>
+    {aiPanel && <fieldset disabled={busy} className="contents">{aiPanel}</fieldset>}
+    <form ref={formRef} onChangeCapture={edit} onSubmit={onSubmit} className="flex max-w-xl flex-col gap-6" noValidate>
+      <fieldset disabled={busy} className="contents">
       {aiDraft && (
         <Alert data-testid="ai-in-use">
           {aiDraft.candidate ? (
@@ -476,12 +463,12 @@ export function AddPage() {
           </Field>
           <div className="flex flex-col gap-2">
             <p className="text-sm font-medium">Creators</p>
-            <CreatorsEditor rows={creators} onChange={setCreators} defaultRole={type === "BOOK" ? "AUTHOR" : "DIRECTOR"} />
+            <CreatorsEditor rows={creators} onChange={(value) => { edit(); setCreators(value); }} defaultRole={type === "BOOK" ? "AUTHOR" : "DIRECTOR"} />
             <ErrorList errors={errors} prefix="work.creators" />
           </div>
           <div className="flex flex-col gap-2">
             <p className="text-sm font-medium">Series (optional)</p>
-            <SeriesEditor rows={series} onChange={setSeries} />
+            <SeriesEditor rows={series} onChange={(value) => { edit(); setSeries(value); }} />
             <ErrorList errors={errors} prefix="work.series" />
           </div>
         </fieldset>
@@ -491,7 +478,7 @@ export function AddPage() {
         <legend className="mb-2 text-sm font-medium text-muted-foreground">The edition you have</legend>
         <div className="flex flex-col gap-2">
           <p className="text-sm font-medium">Formats</p>
-          <FormatsEditor rows={formats} onChange={setFormats} formats={ref.data?.media_formats ?? []} />
+          <FormatsEditor rows={formats} onChange={(value) => { edit(); setFormats(value); }} formats={ref.data?.media_formats ?? []} />
           <ErrorList errors={errors} prefix="release.formats" />
         </div>
         <Field label="Name of this edition" error={errors["release.display_name"]} hint="Optional, for example “Collector's box”. Leave empty to use the formats.">
@@ -512,12 +499,12 @@ export function AddPage() {
         <div className="flex flex-col gap-2">
           <p className="text-sm font-medium">Barcodes and IDs</p>
           <p className="text-xs text-muted-foreground">Type them in if you cannot scan. Separators are fine.</p>
-          <IdentifierRows rows={identifiers} onChange={setIdentifiers} errors={errors} />
+          <IdentifierRows rows={identifiers} onChange={(value) => { edit(); setIdentifiers(value); }} errors={errors} />
           <ErrorList errors={Object.fromEntries(Object.entries(errors).filter(([k]) => !/^release\.identifiers\.\d+\.value$/.test(k)))} prefix="release.identifiers" />
         </div>
         {workType === "TV_SERIES" && (
           <>
-            <CoverageEditor name="this edition" value={coverage} onChange={setCoverage} />
+            <CoverageEditor name="this edition" value={coverage} onChange={(value) => { edit(); setCoverage(value); }} />
             <ErrorList errors={errors} prefix="release.season_coverage" />
             <ErrorList errors={errors} prefix="release.all_seasons_known" />
           </>
@@ -529,12 +516,13 @@ export function AddPage() {
         <label className="flex min-h-11 items-center gap-3 text-sm">
           <input type="checkbox" className="size-5" checked={owned} onChange={(e) => setOwned(e.target.checked)} />I own a copy of this
         </label>
-        {owned && <HoldingFields value={holding} onChange={setHolding} errors={holdingErrors} />}
+        {owned && <HoldingFields value={holding} onChange={(value) => { edit(); setHolding(value); }} errors={holdingErrors} />}
       </fieldset>
 
       <Button type="submit" disabled={busy}>
         {busy ? "Saving…" : "Save"}
       </Button>
+      </fieldset>
     </form>
     </div>
   );

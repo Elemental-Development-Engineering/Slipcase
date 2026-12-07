@@ -1,3 +1,4 @@
+import type { ImageView } from "@/lib/api/images";
 /** M7-05 gaps: a photo of a new item to AI (keep it on the entry), and edited values on an existing item. */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { screen, waitFor, within } from "@testing-library/react";
@@ -245,7 +246,7 @@ describe("Use a photo (M7-05 gap 1)", () => {
 
 describe("edited values on an existing item (M7-05 gap 2)", () => {
   it("sends the person's correction as edited_values and only for edited fields", async () => {
-    const image = {
+    const image: ImageView = {
       id: "i1", owner: { kind: "RELEASE", id: "r1" }, role: "COVER", is_primary: true, position: 0, mime_type: "image/jpeg", width: 1, height: 1, byte_size: 1, sha256: "x",
       source: "USER_UPLOAD", provider: null, attribution: null, source_url: null,
       variants: [{ size: 320, width: 320, height: 480, mime_type: "image/webp", byte_size: 1, url: "/api/v1/images/i1/variant/320" }],

@@ -1,10 +1,10 @@
 /** M4-shaped response builders (api-contract section 11). */
 
-type Obj = Record<string, unknown>;
+import type { Schemas } from "@/lib/api/client";
 
-export const suggestedField = (value: unknown, confidence = "PROBABLE_WORK", evidence = "provider text") => ({ value, evidence, confidence });
+export const suggestedField = (value: unknown, confidence: Schemas["SuggestedFieldView"]["confidence"] = "PROBABLE_WORK", evidence = "provider text"): Schemas["SuggestedFieldView"] => ({ value, evidence, confidence });
 
-export const candidateView = (over: Obj = {}) => ({
+export const candidateView = (over: Partial<Schemas["MetadataCandidateView"]> = {}): Schemas["MetadataCandidateView"] => ({
   id: "c1",
   source_kind: "PROVIDER",
   provider: "openlibrary",
@@ -38,9 +38,9 @@ export const candidateView = (over: Obj = {}) => ({
   ...over,
 });
 
-export const candidatePage = (items: unknown[]) => ({ items, total: items.length, limit: 50, offset: 0 });
+export const candidatePage = (items: Schemas["MetadataCandidateView"][]): Schemas["MetadataCandidatePage"] => ({ items, total: items.length, limit: 50, offset: 0 });
 
-export const jobView = (over: Obj = {}) => ({
+export const jobView = (over: Partial<Schemas["JobView"]> = {}): Schemas["JobView"] => ({
   id: "j1",
   type: "METADATA_FETCH",
   state: "PENDING",
@@ -60,7 +60,7 @@ export const jobView = (over: Obj = {}) => ({
   ...over,
 });
 
-export const provEntry = (over: Obj = {}) => ({
+export const provEntry = (over: Partial<Schemas["FieldProvenanceEntry"]> = {}): Schemas["FieldProvenanceEntry"] => ({
   source: "MANUAL_ENTRY",
   evidence: null,
   confidence: null,

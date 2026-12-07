@@ -1,7 +1,8 @@
-import { useRef, useState } from "react";
+import { queryKeys } from "@/lib/api/query-keys";
+import { useIdempotentMutation } from "@/lib/api/use-idempotent-mutation";
 import { Link } from "react-router";
 import { useQueryClient, type QueryClient } from "@tanstack/react-query";
-import { ApiError, NETWORK_ERROR_MESSAGE, SubmissionKey } from "@/lib/api/client";
+import { ApiError, NETWORK_ERROR_MESSAGE } from "@/lib/api/client";
 import { activityApi, type ActivitySession, type ActivitySessionCreate, type ActivityState, type ActivitySessionPatch, type ActivitySessionResponse } from "@/lib/api/activity";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -10,15 +11,13 @@ import { tapLink } from "@/lib/utils";
 import type { WorkType } from "@/lib/api/client";
 import { againLabel, againState, canMove, isTerminal, stateLabel, transitionLabel } from "./model";
 
-/** Every activity list and summary lives under this key prefix. */
-export const ACTIVITY_KEY = ["activity"] as const;
-export const sessionKey = (id: string) => ["activity-session", id] as const;
+export const sessionKey = queryKeys.session.detail;
 
 /** After any activity write: lists, summaries, the session and the Work page (its `activity`). */
 export async function refreshActivity(qc: QueryClient, s: { id?: string; work?: { id: string } } | null): Promise<void> {
-  const jobs = [qc.invalidateQueries({ queryKey: ACTIVITY_KEY })];
+  const jobs = [qc.invalidateQueries({ queryKey: queryKeys.activity.all })];
   if (s?.id) jobs.push(qc.invalidateQueries({ queryKey: sessionKey(s.id) }));
-  if (s?.work) jobs.push(qc.invalidateQueries({ queryKey: ["work", s.work.id] }));
+  if (s?.work) jobs.push(qc.invalidateQueries({ queryKey: queryKeys.work.detail(s.work.id) }));
   await Promise.all(jobs);
 }
 
@@ -104,19 +103,10 @@ export type ActivityWrites = ReturnType<typeof useActivityWrites>;
  */
 export function useActivityWrites() {
   const qc = useQueryClient();
-  const keys = useRef(new SubmissionKey());
-  const [busy, setBusy] = useState(false);
-  const [failure, setFailure] = useState<ActionFailure | null>(null);
+  const { save, busy, failure, clear } = useIdempotentMutation(toActionFailure);
 
   async function run(payload: unknown, call: (idem: { "Idempotency-Key": string }) => Promise<ActivitySessionResponse>, ctx: { id?: string; work?: { id: string } }, created?: ActivitySessionCreate) {
-    setBusy(true);
-    setFailure(null);
-    try {
-      const res = await call(keys.current.for(payload));
-      keys.current.reset();
-      await refreshActivity(qc, { id: res.id, work: res.work });
-      return res;
-    } catch (e) {
+    const result = await save(payload, call, async (e) => {
       const f = toActionFailure(e);
       const revision = e instanceof ApiError ? e.details["revision"] : undefined;
       // A terminal log met an open session (A7): offer the two ways on, and keep the current
@@ -129,15 +119,13 @@ export function useActivityWrites() {
         f.message = canEnd
           ? `${(e as ApiError).message} End that session now, or log this as a separate, earlier one and keep that session open.`
           : `${(e as ApiError).message} That session is only planned, so it cannot be ended this way; you can log this as a separate, earlier one and keep it.`;
-        setFailure(f);
-        return null;
+        return f;
       }
-      setFailure(f);
       if (f.stale || f.openSessionId || (e instanceof ApiError && e.status === 404)) await refreshActivity(qc, ctx);
-      return null;
-    } finally {
-      setBusy(false);
-    }
+      return f;
+    });
+    if (result) await refreshActivity(qc, result);
+    return result;
   }
 
   const create = (body: ActivitySessionCreate) => run({ create: body }, (idem) => activityApi.createSession(body, idem), { work: { id: body.work_id } }, body);
@@ -147,7 +135,7 @@ export function useActivityWrites() {
   return {
     busy,
     failure,
-    clear: () => setFailure(null),
+    clear,
     create,
     patch,
     /** Finish the open session with the refused log's state, dates and context (If-Match: its revision). */

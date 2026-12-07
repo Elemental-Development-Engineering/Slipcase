@@ -1,7 +1,10 @@
-import { useId, useRef, useState, type FormEvent } from "react";
+import { queryKeys } from "@/lib/api/query-keys";
+import { useFormRequest } from "@/lib/form-request";
+import { useIdempotentMutation } from "@/lib/api/use-idempotent-mutation";
+import { useId, useState, type FormEvent } from "react";
 import { Link, useParams } from "react-router";
 import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
-import { ApiError, NETWORK_ERROR_MESSAGE, SubmissionKey } from "@/lib/api/client";
+import { ApiError, NETWORK_ERROR_MESSAGE } from "@/lib/api/client";
 import { activityApi, type Permission, type PersonView, type Role, type UserCreate, type UserPatch, type UserView } from "@/lib/api/activity";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -17,17 +20,17 @@ const ROLES: { value: Role; label: string; hint: string }[] = [
 ];
 const roleLabel = (r: Role) => ROLES.find((x) => x.value === r)?.label ?? r;
 
-const PEOPLE_KEY = ["people", "admin"] as const;
-const USERS_KEY = ["users"] as const;
+const PEOPLE_KEY = queryKeys.people.admin;
+const USERS_KEY = queryKeys.users;
 
 /** People, accounts and grants feed the profile switch everywhere, so refresh all of them. */
 async function refreshPeople(qc: QueryClient) {
   await Promise.all([
-    qc.invalidateQueries({ queryKey: ["people"] }),
+    qc.invalidateQueries({ queryKey: queryKeys.people.all }),
     qc.invalidateQueries({ queryKey: USERS_KEY }),
-    qc.invalidateQueries({ queryKey: ["user"] }),
-    qc.invalidateQueries({ queryKey: ["reference-data"] }),
-    qc.invalidateQueries({ queryKey: ["activity"] }),
+    qc.invalidateQueries({ queryKey: queryKeys.user.all }),
+    qc.invalidateQueries({ queryKey: queryKeys.reference }),
+    qc.invalidateQueries({ queryKey: queryKeys.activity.all }),
     qc.invalidateQueries({ queryKey: meKey }),
   ]);
 }
@@ -45,24 +48,7 @@ function toFailure(e: unknown): Failure {
 
 /** Busy state, failure, and one Idempotency-Key per logical submission (none for password routes). */
 function useAdminSave() {
-  const [busy, setBusy] = useState(false);
-  const [failure, setFailure] = useState<Failure | null>(null);
-  const keys = useRef(new SubmissionKey());
-  async function save<T>(payload: unknown, run: (idem: { "Idempotency-Key": string }) => Promise<T>): Promise<T | null> {
-    setBusy(true);
-    setFailure(null);
-    try {
-      const out = await run(keys.current.for(payload));
-      keys.current.reset();
-      return out;
-    } catch (e) {
-      setFailure(toFailure(e));
-      return null;
-    } finally {
-      setBusy(false);
-    }
-  }
-  return { busy, failure, save, clear: () => setFailure(null) };
+  return useIdempotentMutation(toFailure);
 }
 
 /* ------------------------------------- People ------------------------------------- */
@@ -174,14 +160,14 @@ function CreatePersonForm() {
 function CreateUserForm({ people }: { people: PersonView[] }) {
   const qc = useQueryClient();
   const [f, setF] = useState({ username: "", display_name: "", password: "", role: "viewer" as Role, can_review: false, link: "create" as "create" | "existing" | "none", person_id: "" });
-  const [created, setCreated] = useState<string | null>(null);
-  const s = useAdminSave();
+  const s = useFormRequest<string>();
   const unlinked = people.filter((p) => p.is_active && !p.linked_user);
   const linkId = useId();
 
   async function submit(e: FormEvent) {
     e.preventDefault();
-    setCreated(null);
+    if (s.busy) return;
+    s.begin();
     const body: UserCreate = {
       username: f.username.trim(),
       display_name: f.display_name.trim(),
@@ -191,20 +177,22 @@ function CreateUserForm({ people }: { people: PersonView[] }) {
       create_person: f.link === "create",
       person_id: f.link === "existing" && f.person_id ? f.person_id : null,
     };
-    // Password-bearing: no Idempotency-Key (A20), so the save key is unused here.
-    const res = await s.save(null, () => activityApi.createUser(body));
-    if (res) {
-      setCreated(res.username);
+    try {
+      const res = await activityApi.createUser(body);
       setF({ ...f, username: "", display_name: "", password: "", can_review: false, person_id: "" });
       await refreshPeople(qc);
+      s.succeed(res.username);
+    } catch (error) {
+      const failure = toFailure(error);
+      s.fail(failure.message, failure.fields);
     }
   }
-  const err = s.failure?.fields ?? {};
+  const err = s.fields;
   return (
-    <form onSubmit={(e) => void submit(e)} className="flex flex-col gap-3 rounded-md border p-3" noValidate aria-label="Add an account">
+    <form onChangeCapture={s.reset} onSubmit={(e) => void submit(e)} className="flex flex-col gap-3 rounded-md border p-3" noValidate aria-label="Add an account">
       <h3 className="font-medium">Add an account</h3>
-      {s.failure?.message && <Alert variant="danger">{s.failure.message}</Alert>}
-      {created && <Alert>Account {created} created. Give them the password in person.</Alert>}
+      {s.error && <Alert variant="danger">{s.error}</Alert>}
+      {s.state.status === "saved" && <Alert>Account {s.state.result} created. Give them the password in person.</Alert>}
       <div className="grid gap-3 sm:grid-cols-2">
         <Field label="Username" error={err["username"]}>
           {(p) => <Input {...p} autoComplete="off" autoCapitalize="none" value={f.username} onChange={(e) => setF({ ...f, username: e.target.value })} />}
@@ -474,7 +462,7 @@ export function GrantsEditor({ user, people, saved, onSaved }: { user: UserView;
 
 export function UserAdminPage() {
   const { id = "" } = useParams();
-  const user = useQuery({ queryKey: ["user", id], queryFn: () => activityApi.getUser(id), retry: false });
+  const user = useQuery({ queryKey: queryKeys.user.detail(id), queryFn: () => activityApi.getUser(id), retry: false });
   const people = useQuery({ queryKey: PEOPLE_KEY, queryFn: () => activityApi.listPeople(true), retry: false });
   // Lives here: a save refetches the user, which remounts the forms with the new values.
   const [saved, setSaved] = useState<"account" | "access" | null>(null);

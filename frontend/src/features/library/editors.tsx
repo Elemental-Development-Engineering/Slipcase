@@ -1,3 +1,4 @@
+import { queryKeys } from "@/lib/api/query-keys";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowDown, ArrowUp, Plus, Trash2 } from "lucide-react";
@@ -324,7 +325,7 @@ export const contentsToInput = (rows: ContentRow[]): ReleaseContentInput[] =>
 function WorkPicker({ exclude, onPick }: { exclude: Set<string>; onPick: (w: WorkRef) => void }) {
   const [q, setQ] = useState("");
   const term = q.trim();
-  const results = useQuery({ queryKey: ["work-picker", term], enabled: term.length >= 2, queryFn: () => m2.searchWorks({ q: term, limit: 8 }) });
+  const results = useQuery({ queryKey: queryKeys.workPicker(term), enabled: term.length >= 2, queryFn: () => m2.searchWorks({ q: term, limit: 8 }) });
   return (
     <div className="flex flex-col gap-2">
       <Input type="search" aria-label="Find a work to add" placeholder="Find a work to add to this release" value={q} onChange={(e) => setQ(e.target.value)} />

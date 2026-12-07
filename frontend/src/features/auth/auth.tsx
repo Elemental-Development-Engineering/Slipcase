@@ -1,3 +1,4 @@
+import { queryKeys } from "@/lib/api/query-keys";
 import { createContext, useContext, useEffect, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { bindSessionUser, clearSessionForLogout, unbindSessionUser } from "@/features/scan/session";
@@ -12,7 +13,7 @@ export function wasSessionLost(): boolean {
   return sessionLost;
 }
 
-export const meKey = ["me"] as const;
+export const meKey = queryKeys.me;
 
 export async function fetchMe(): Promise<Me | null> {
   try {
@@ -35,13 +36,14 @@ interface AuthState {
   canWriteCatalog: boolean;
   /** Holds `proposals:approve` (admins, and editors with `can_review`): may decide proposals. */
   canReview: boolean;
-  loading: boolean;
+  status: "pending" | "error" | "success";
+  retry: () => void;
 }
 
-const AuthContext = createContext<AuthState>({ me: null, isAdmin: false, canWriteCatalog: false, canReview: false, loading: true });
+const AuthContext = createContext<AuthState>({ me: null, isAdmin: false, canWriteCatalog: false, canReview: false, status: "pending", retry: () => {} });
 
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const q = useQuery({ queryKey: meKey, queryFn: fetchMe, staleTime: 60_000, retry: false });
+  const q = useQuery({ queryKey: meKey, queryFn: fetchMe, networkMode: "always", staleTime: 60_000, retry: false });
   const me = q.data ?? null;
   const userId = me?.user?.id ?? null;
   useEffect(() => {
@@ -54,7 +56,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         isAdmin: me?.user?.role === "admin",
         canWriteCatalog: me?.effective_scopes.includes("catalog:write") ?? false,
         canReview: me?.effective_scopes.includes("proposals:approve") ?? false,
-        loading: q.isPending,
+        status: q.status,
+        retry: () => void q.refetch(),
       }}
     >
       {children}
@@ -72,8 +75,8 @@ export function useEstablishSession() {
   return async (res: AuthResponse) => {
     sessionLost = false;
     setCsrfToken(res.csrf_token);
-    await qc.invalidateQueries({ queryKey: meKey });
-    await qc.fetchQuery({ queryKey: meKey, queryFn: fetchMe, staleTime: 0 });
+    await qc.invalidateQueries({ queryKey: meKey, refetchType: "none" });
+    await qc.fetchQuery({ queryKey: meKey, queryFn: fetchMe, networkMode: "always", staleTime: 0, retry: false });
   };
 }
 

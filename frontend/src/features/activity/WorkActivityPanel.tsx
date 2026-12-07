@@ -1,3 +1,4 @@
+import { queryKeys } from "@/lib/api/query-keys";
 import { useId, useState } from "react";
 import { Link } from "react-router";
 import { useQuery } from "@tanstack/react-query";
@@ -11,7 +12,7 @@ import { contextText, datesText, formatDay, quickStarts, SERIES_NOTE, stateLabel
 import { ProfileSelect } from "./ProfileSelect";
 import { useProfileChoice } from "./profiles";
 import { LogSessionForm } from "./session-form";
-import { ACTIVITY_KEY, DoneNotice, FailureAlert, SessionActions, useActivityWrites } from "./session-ui";
+import { DoneNotice, FailureAlert, SessionActions, useActivityWrites } from "./session-ui";
 
 function countsText(e: WorkActivityEntry, type: WorkDetail["type"]): string | null {
   if (e.completed_count === 0) return null;
@@ -23,7 +24,7 @@ function countsText(e: WorkActivityEntry, type: WorkDetail["type"]): string | nu
 /** Every session of one person on this Work, newest first (the reread history). */
 function History({ workId, personId }: { workId: string; personId: string }) {
   const q = useQuery({
-    queryKey: [...ACTIVITY_KEY, "work", workId, personId],
+    queryKey: queryKeys.activity.work(workId, personId),
     queryFn: () => activityApi.listSessions({ work_id: workId, person_id: personId, limit: 200 }),
     retry: false,
   });

@@ -1,3 +1,5 @@
+import { useFormRequest } from "@/lib/form-request";
+import { queryKeys } from "@/lib/api/query-keys";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link, useLocation } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -22,47 +24,39 @@ const SOURCE_LABEL: Record<StringSetting["source"], string> = {
 };
 
 function BaseUrlForm({ item }: { item: StringSetting | undefined }) {
+  const request = useFormRequest<void, "origin">();
+  const { busy, error } = request;
+  const fieldErr = request.fields.base_url;
+  const needsConfirm = request.state.status === "confirm";
+  const saved = request.state.status === "saved";
   const qc = useQueryClient();
   const current = typeof item?.value === "string" ? item.value : "";
   const [value, setValue] = useState(current || window.location.origin);
-  const [needsConfirm, setNeedsConfirm] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [fieldErr, setFieldErr] = useState<string | undefined>();
-  const [saved, setSaved] = useState(false);
-  const [busy, setBusy] = useState(false);
   const keys = useRef(new SubmissionKey());
   const readOnly = item?.read_only ?? false;
 
   async function submit(confirm: boolean) {
-    setBusy(true);
-    setError(null);
-    setFieldErr(undefined);
-    setSaved(false);
+    request.begin();
     try {
       const v = value.trim();
       const body = { base_url: v === "" ? null : v, confirm_origin_change: confirm };
       await ok(api.PATCH("/api/v1/settings", { headers: keys.current.for(body), body }));
       keys.current.reset();
-      setNeedsConfirm(false);
-      setSaved(true);
-      await qc.invalidateQueries({ queryKey: ["settings"] });
+      request.succeed();
+      await qc.invalidateQueries({ queryKey: queryKeys.settings });
     } catch (e) {
       if (!(e instanceof ApiError)) {
-        setError(NETWORK_ERROR_MESSAGE);
+        request.fail(NETWORK_ERROR_MESSAGE);
         return;
       }
       if (e.code === "VALIDATION_FAILED" && e.details["reason"] === "base_url_origin_mismatch") {
-        setNeedsConfirm(true);
+        request.confirm("origin");
       } else if (e.code === "VALIDATION_FAILED") {
-        setNeedsConfirm(false);
         const map = issuesToMap(e.fieldIssues);
-        setFieldErr(map["base_url"]);
-        if (!map["base_url"]) setError(e.message);
+        request.fail(map.base_url ? null : e.message, map);
       } else {
-        setError(e.message);
+        request.fail(e.message);
       }
-    } finally {
-      setBusy(false);
     }
   }
 
@@ -87,10 +81,10 @@ function BaseUrlForm({ item }: { item: StringSetting | undefined }) {
             value={value}
             onChange={(e) => {
               setValue(e.target.value);
-              setNeedsConfirm(false);
+              request.reset();
             }}
             readOnly={readOnly}
-            disabled={readOnly}
+            disabled={readOnly || busy}
             placeholder="https://catalog.example.lan"
           />
         )}
@@ -102,7 +96,7 @@ function BaseUrlForm({ item }: { item: StringSetting | undefined }) {
             You are at <code>{window.location.origin}</code>. If <code>{value}</code> is wrong, you may lose access from other devices
             until it is fixed with <code>slipcase-admin set-base-url</code>.
           </p>
-          <Button className="mt-2" variant="danger" size="sm" disabled={busy} onClick={() => void submit(true)}>
+          <Button type="button" className="mt-2" variant="danger" size="sm" disabled={busy} onClick={() => void submit(true)}>
             Save it anyway
           </Button>
         </Alert>
@@ -118,38 +112,32 @@ function BaseUrlForm({ item }: { item: StringSetting | undefined }) {
 
 /** The household time zone (dates such as "today" in activity). Read-only when TZ is set. */
 function TimezoneForm({ item }: { item: StringSetting }) {
+  const request = useFormRequest();
+  const { busy, error } = request;
+  const saved = request.state.status === "saved";
+  const fieldErr = request.fields.timezone;
   const qc = useQueryClient();
   const [value, setValue] = useState(item.value ?? "");
-  const [error, setError] = useState<string | null>(null);
-  const [fieldErr, setFieldErr] = useState<string | undefined>();
-  const [saved, setSaved] = useState(false);
-  const [busy, setBusy] = useState(false);
   const keys = useRef(new SubmissionKey());
   const readOnly = item.read_only;
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
-    setBusy(true);
-    setError(null);
-    setFieldErr(undefined);
-    setSaved(false);
+    request.begin();
     try {
       const body = { timezone: value.trim(), confirm_origin_change: false };
       await ok(api.PATCH("/api/v1/settings", { headers: keys.current.for(body), body }));
       keys.current.reset();
-      setSaved(true);
-      await qc.invalidateQueries({ queryKey: ["settings"] });
+      request.succeed();
+      await qc.invalidateQueries({ queryKey: queryKeys.settings });
     } catch (err) {
       if (!(err instanceof ApiError)) {
-        setError(NETWORK_ERROR_MESSAGE);
+        request.fail(NETWORK_ERROR_MESSAGE);
         return;
       }
       keys.current.reset();
       const map = issuesToMap(err.fieldIssues);
-      setFieldErr(map["timezone"]);
-      if (!map["timezone"]) setError(err.message);
-    } finally {
-      setBusy(false);
+      request.fail(map.timezone ? null : err.message, map);
     }
   }
 
@@ -167,10 +155,10 @@ function TimezoneForm({ item }: { item: StringSetting }) {
             value={value}
             onChange={(e) => {
               setValue(e.target.value);
-              setSaved(false);
+              request.reset();
             }}
             readOnly={readOnly}
-            disabled={readOnly}
+            disabled={readOnly || busy}
             autoComplete="off"
             spellCheck={false}
             placeholder="Europe/Berlin"
@@ -187,7 +175,7 @@ function TimezoneForm({ item }: { item: StringSetting }) {
 }
 
 export function SettingsPage() {
-  const q = useQuery({ queryKey: ["settings"], queryFn: () => ok(api.GET("/api/v1/settings")) });
+  const q = useQuery({ queryKey: queryKeys.settings, queryFn: () => ok(api.GET("/api/v1/settings")) });
   const { hash } = useLocation();
   const loaded = Boolean(q.data);
   // A link such as /settings#metadata-sources (from a refused-key message) lands on that section.

@@ -1,3 +1,5 @@
+import { useFormRequest } from "@/lib/form-request";
+import { queryKeys } from "@/lib/api/query-keys";
 import { useRef, useState, type ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Alert } from "@/components/ui/alert";
@@ -205,8 +207,8 @@ export function AiNewEntryReview({
   const fields = c ? offeredNewEntryFields(c) : [];
   const [use, setUse] = useState<Record<string, boolean>>(() => Object.fromEntries(fields.map((f) => [f, true])));
   const [text, setText] = useState<Record<string, string>>(() => Object.fromEntries(fields.filter((f) => SCALAR_FIELDS.includes(f)).map((f) => [f, c ? suggestedText(c, f) : ""])));
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
+  const request = useFormRequest();
+  const { error, busy } = request;
   const declineKey = useRef(new SubmissionKey());
   // A photo sent with the request is kept on the new entry only if the person ticks the box (I21; spec §5).
   const photo = a.source.kind === "UPLOAD";
@@ -215,17 +217,15 @@ export function AiNewEntryReview({
 
   async function decline() {
     if (!c) return onClose();
-    setBusy(true);
-    setError(null);
+    request.begin();
     try {
       await metadata.decline(c.id, declineKey.current.for({ decline: c.id }));
       declineKey.current.reset();
-      await qc.invalidateQueries({ queryKey: ["candidates"] });
+      await qc.invalidateQueries({ queryKey: queryKeys.candidates.all });
+      request.succeed();
       onClose();
     } catch (e) {
-      setError(e instanceof ApiError ? e.message : NETWORK_ERROR_MESSAGE);
-    } finally {
-      setBusy(false);
+      request.fail(e instanceof ApiError ? e.message : NETWORK_ERROR_MESSAGE);
     }
   }
 

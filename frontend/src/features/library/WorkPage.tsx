@@ -1,3 +1,4 @@
+import { queryKeys } from "@/lib/api/query-keys";
 import { tapLink } from "@/lib/utils";
 import { useState, type FormEvent } from "react";
 import { Link, useParams } from "react-router";
@@ -67,8 +68,8 @@ function WorkEditForm({ work, onClose, onReload }: { work: WorkDetail; onClose: 
     if (Object.keys(body).length === 0) return onClose();
     void save({ rev: work.revision, body }, async (idem) => {
       await m2.patchWork(work.id, work.revision, body, idem);
-      await qc.invalidateQueries({ queryKey: ["work", work.id] });
-      void qc.invalidateQueries({ queryKey: ["library"] });
+      await qc.invalidateQueries({ queryKey: queryKeys.work.detail(work.id) });
+      void qc.invalidateQueries({ queryKey: queryKeys.library.all });
     });
   }
 
@@ -199,7 +200,7 @@ function ReleaseCard({ work, release }: { work: WorkDetail; release: ReleaseSumm
 export function WorkPage() {
   const { id = "" } = useParams();
   const qc = useQueryClient();
-  const q = useQuery({ queryKey: ["work", id], queryFn: () => m2.getWork(id), retry: false });
+  const q = useQuery({ queryKey: queryKeys.work.detail(id), queryFn: () => m2.getWork(id), retry: false });
   const ref = useReferenceData();
   const [editing, setEditing] = useState(false);
   const { canWriteCatalog } = useAuth();
@@ -305,8 +306,8 @@ export function WorkPage() {
         identifiers={w.identifiers}
         workType={w.type}
         onChanged={() => {
-          void qc.invalidateQueries({ queryKey: ["work", w.id] });
-          void qc.invalidateQueries({ queryKey: ["library"] });
+          void qc.invalidateQueries({ queryKey: queryKeys.work.detail(w.id) });
+          void qc.invalidateQueries({ queryKey: queryKeys.library.all });
         }}
       />
     </article>

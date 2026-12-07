@@ -1,4 +1,6 @@
-import { useId, useMemo, useRef, useState } from "react";
+import { useDecisionDialog } from "@/components/use-decision-dialog";
+import { queryKeys } from "@/lib/api/query-keys";
+import { useId, useMemo, useReducer, useRef, useState } from "react";
 import { Link, useParams } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError, NETWORK_ERROR_MESSAGE, SubmissionKey } from "@/lib/api/client";
@@ -307,11 +309,13 @@ function DecisionPanel({ view, onConflict }: { view: ProposalView; onConflict: (
   const [note, setNote] = useState("");
   const [breakGlass, setBreakGlass] = useState(false);
   const [acknowledged, setAcknowledged] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [failure, setFailure] = useState<Failure | null>(null);
-  const [dialog, setDialog] = useState<"reject" | "withdraw" | null>(null);
-  const [reason, setReason] = useState("");
-  const [reasonError, setReasonError] = useState<string | undefined>();
+  type Approval = { status: "idle" | "submitting" } | { status: "error"; failure: Failure };
+  const [approval, setApproval] = useReducer((_: Approval, next: Approval) => next, { status: "idle" });
+  const { state: modal, dispatch } = useDecisionDialog<"reject" | "withdraw", Failure>();
+  const dialog = modal.kind;
+  const failure = approval.status === "error" ? approval.failure : null;
+  const dialogFailure = modal.kind !== "closed" && modal.request.status === "error" ? modal.request.failure : null;
+  const busy = approval.status === "submitting" || (modal.kind !== "closed" && modal.request.status === "submitting");
   const breakGlassId = useId();
   const ackId = useId();
 
@@ -324,24 +328,28 @@ function DecisionPanel({ view, onConflict }: { view: ProposalView; onConflict: (
   const gone = deletedBases(view);
 
   async function act(fn: () => Promise<unknown>): Promise<boolean> {
-    setBusy(true);
-    setFailure(null);
+    if (busy) return false;
+    if (dialog === "closed") setApproval({ status: "submitting" });
+    else dispatch({ type: "submit" });
     try {
       await fn();
       keys.current.reset();
-      await qc.invalidateQueries({ predicate: (q) => q.queryKey[0] !== "me" });
+      await qc.invalidateQueries({ predicate: (q) => q.queryKey[0] !== queryKeys.me[0] });
+      if (dialog === "closed") setApproval({ status: "idle" });
       return true;
     } catch (e) {
       if (e instanceof ApiError && e.status === 409) {
         // Never retried: reload what is there now and make the reviewer choose again.
         keys.current.reset();
+        if (dialog === "closed") setApproval({ status: "idle" });
+        else dispatch({ type: "success" });
         await onConflict(conflictText(e));
       } else {
-        setFailure(toFailure(e));
+        if (dialog === "closed") setApproval({ status: "error", failure: toFailure(e) });
+        else dispatch({ type: "error", failure: toFailure(e) });
       }
       return false;
-    } finally {
-      setBusy(false);
+
     }
   }
 
@@ -357,16 +365,17 @@ function DecisionPanel({ view, onConflict }: { view: ProposalView; onConflict: (
       seen_revisions: seenRevisions(view),
     };
     if (body.break_glass && !trimmed) {
-      setFailure({ message: "Approving your own proposal needs a note saying why.", noteError: "Say why you are approving your own proposal." });
+      setApproval({ status: "error", failure: { message: "Approving your own proposal needs a note saying why.", noteError: "Say why you are approving your own proposal." } });
       return;
     }
     await act(() => proposalsApi.approve(view.id, view.revision, body, keys.current.for({ a: "approve", id: view.id, rev: view.revision, body })));
   }
 
   async function rejectOrWithdraw(kind: "reject" | "withdraw") {
-    const text = reason.trim() || null;
+    if (modal.kind !== kind) return;
+    const text = modal.reason.trim() || null;
     if (kind === "reject" && !text) {
-      setReasonError("Say why, so the agent and its sponsor know.");
+      dispatch({ type: "error", failure: { message: "Say why, so the agent and its sponsor know.", noteError: "Say why, so the agent and its sponsor know." } });
       return;
     }
     const ok = await act(() =>
@@ -374,13 +383,10 @@ function DecisionPanel({ view, onConflict }: { view: ProposalView; onConflict: (
         ? proposalsApi.reject(view.id, view.revision, text, keys.current.for({ a: kind, id: view.id, rev: view.revision, text }))
         : proposalsApi.withdraw(view.id, view.revision, text, keys.current.for({ a: kind, id: view.id, rev: view.revision, text })),
     );
-    if (ok) setDialog(null);
+    if (ok) dispatch({ type: "success" });
   }
 
-  const closeDialog = () => {
-    setDialog(null);
-    setReasonError(undefined);
-  };
+  const closeDialog = () => dispatch({ type: "close" });
 
   return (
     <>
@@ -468,12 +474,12 @@ function DecisionPanel({ view, onConflict }: { view: ProposalView; onConflict: (
               </Button>
             )}
             {view.can_decide && !own && (
-              <Button type="button" variant="outline" disabled={busy} onClick={() => setDialog("reject")}>
+              <Button type="button" variant="outline" disabled={busy} onClick={() => dispatch({ type: "open", kind: "reject" })}>
                 Reject
               </Button>
             )}
             {view.can_withdraw && (
-              <Button type="button" variant="outline" disabled={busy} onClick={() => setDialog("withdraw")}>
+              <Button type="button" variant="outline" disabled={busy} onClick={() => dispatch({ type: "open", kind: "withdraw" })}>
                 Withdraw
               </Button>
             )}
@@ -482,17 +488,17 @@ function DecisionPanel({ view, onConflict }: { view: ProposalView; onConflict: (
         </section>
       )}
 
-      <Dialog open={dialog !== null} onClose={closeDialog} title={dialog === "reject" ? "Reject this proposal?" : "Withdraw this proposal?"}>
+      <Dialog open={dialog !== "closed"} onClose={closeDialog} title={dialog === "reject" ? "Reject this proposal?" : "Withdraw this proposal?"}>
         <p className="text-sm">{dialog === "reject" ? "Nothing changes in the catalog. The submitter sees your reason." : "Nothing changes in the catalog, and it leaves the review queue."}</p>
-        {failure && <Alert variant="danger">{failure.message}</Alert>}
-        <Field label={dialog === "reject" ? "Reason" : "Reason (optional)"} error={reasonError}>
-          {(p) => <Textarea {...p} value={reason} onChange={(e) => setReason(e.target.value)} maxLength={2000} />}
+        {dialogFailure && !dialogFailure.noteError && <Alert variant="danger">{dialogFailure.message}</Alert>}
+        <Field label={dialog === "reject" ? "Reason" : "Reason (optional)"} error={dialogFailure?.noteError}>
+          {(p) => <Textarea {...p} value={modal.kind === "closed" ? "" : modal.reason} disabled={busy} onChange={(e) => dispatch({ type: "edit", reason: e.target.value })} maxLength={2000} />}
         </Field>
         <div className="flex flex-wrap gap-2">
-          <Button type="button" variant={dialog === "reject" ? "danger" : "default"} disabled={busy} onClick={() => dialog && void rejectOrWithdraw(dialog)}>
+          <Button type="button" variant={dialog === "reject" ? "danger" : "default"} disabled={busy} onClick={() => dialog !== "closed" && void rejectOrWithdraw(dialog)}>
             {dialog === "reject" ? "Reject proposal" : "Withdraw proposal"}
           </Button>
-          <Button type="button" variant="outline" onClick={closeDialog}>
+          <Button type="button" variant="outline" disabled={busy} onClick={closeDialog}>
             Cancel
           </Button>
         </div>
@@ -552,7 +558,7 @@ function Summary({ view }: { view: ProposalView }) {
 
 export function ReviewPage() {
   const { id = "" } = useParams();
-  const q = useQuery({ queryKey: ["proposals", "one", id], queryFn: () => proposalsApi.get(id), retry: false });
+  const q = useQuery({ queryKey: queryKeys.proposals.detail(id), queryFn: () => proposalsApi.get(id), retry: false });
   const [notice, setNotice] = useState<string | null>(null);
   // Bumped after a 409 so the decision panel (choices, edits) starts over on the reloaded proposal.
   const [round, setRound] = useState(0);

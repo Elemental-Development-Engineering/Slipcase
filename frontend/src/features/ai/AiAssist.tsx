@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useReducer, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { Camera } from "lucide-react";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -84,7 +84,22 @@ function PhotoPreview({ file }: { file: File }) {
   );
 }
 
-type Phase = { type: "gate" } | { type: "running"; id: string } | { type: "failed"; analysis: AiAnalysis | null; message: string } | { type: "done"; analysis: AiAnalysis };
+type Phase =
+  | { type: "editing" | "sending" }
+  | { type: "send_error"; message: string }
+  | { type: "running"; id: string; warnings: Warning[] }
+  | { type: "failed"; analysis: AiAnalysis | null; message: string; warnings: Warning[] }
+  | { type: "done"; analysis: AiAnalysis; warnings: Warning[] };
+
+function advance(current: Phase, next: Phase) {
+  switch (next.type) {
+    case "editing": return current.type === "sending" || current.type === "failed" || current.type === "send_error" ? next : current;
+    case "sending": return current.type === "editing" || current.type === "send_error" ? next : current;
+    case "send_error":
+    case "running": return current.type === "sending" ? next : current;
+    default: return current.type === "running" ? next : current;
+  }
+}
 
 export function WarningsBlock({ warnings }: { warnings: Warning[] }) {
   if (warnings.length === 0) return null;
@@ -156,14 +171,13 @@ export function AiAssist({
   renderResult: (analysis: AiAnalysis) => ReactNode;
 }) {
   const { status, enabled, usable } = useAiStatus();
-  const [phase, setPhase] = useState<Phase>({ type: "gate" });
+  const [phase, setPhase] = useReducer(advance, { type: "editing" });
   const [ack, setAck] = useState(false);
   const [description, setDescription] = useState("");
   const [hint, setHint] = useState<WorkType | "">(workTypeHint ?? "");
   const [imageKind, setImageKind] = useState<AiImageKind>("COVER");
-  const [error, setError] = useState<string | null>(null);
-  const [warnings, setWarnings] = useState<Warning[]>([]);
-  const [busy, setBusy] = useState(false);
+  const busy = phase.type === "sending";
+  const error = phase.type === "send_error" ? phase.message : null;
   const keys = useRef(new SubmissionKey());
 
   // A photo is only offered while the server allows photo transfer; otherwise this is a description.
@@ -179,17 +193,17 @@ export function AiAssist({
       try {
         const a = await ai.get(phase.id);
         if (stop) return;
-        if (a.state === "SUCCEEDED") return setPhase({ type: "done", analysis: a });
+        if (a.state === "SUCCEEDED") return setPhase({ type: "done", warnings: phase.warnings, analysis: a });
         if (a.state === "FAILED" || a.state === "CANCELLED") {
-          return setPhase({ type: "failed", analysis: a, message: a.error ? failureMessage(a.error.code) : "The AI analysis was cancelled." });
+          return setPhase({ type: "failed", warnings: phase.warnings, analysis: a, message: a.error ? failureMessage(a.error.code) : "The AI analysis was cancelled." });
         }
       } catch (e) {
         if (stop) return;
-        if (e instanceof ApiError && (e.status === 404 || e.status === 403)) return setPhase({ type: "failed", analysis: null, message: "That analysis can no longer be read." });
+        if (e instanceof ApiError && (e.status === 404 || e.status === 403)) return setPhase({ type: "failed", warnings: phase.warnings, analysis: null, message: "That analysis can no longer be read." });
         // A lost response: keep polling.
       }
       if (Date.now() - began > AI_POLL.maxMs) {
-        return setPhase({ type: "failed", analysis: null, message: "The AI model is taking too long, so this screen stopped waiting. Nothing was applied." });
+        return setPhase({ type: "failed", warnings: phase.warnings, analysis: null, message: "The AI model is taking too long, so this screen stopped waiting. Nothing was applied." });
       }
       timer = setTimeout(() => void tick(), AI_POLL.interval);
     };
@@ -236,26 +250,22 @@ export function AiAssist({
   async function send(e: FormEvent) {
     e.preventDefault();
     // The explicit confirmation is the only way to a request: no box, no POST.
-    if (!ack || !ready) return;
-    setBusy(true);
-    setError(null);
+    if (!ack || !ready || (phase.type !== "editing" && phase.type !== "send_error")) return;
+    setPhase({ type: "sending" });
     try {
       const res = await post();
-      if (!res) return;
+      if (!res) return setPhase({ type: "editing" });
       keys.current.reset();
-      setWarnings(res.warnings);
-      setPhase({ type: "running", id: res.analysis.id });
+      setPhase({ type: "running", id: res.analysis.id, warnings: res.warnings });
     } catch (err) {
-      setError(describeSendError(err));
-    } finally {
-      setBusy(false);
+      setPhase({ type: "send_error", message: describeSendError(err) });
     }
   }
 
   if (phase.type === "running") {
     return (
       <div className="flex flex-col gap-3" data-testid="ai-running">
-        <WarningsBlock warnings={warnings} />
+        <WarningsBlock warnings={phase.warnings} />
         <p role="status" className="text-sm">
           Waiting for the AI model to read your {asText ? "description" : "photo"}… This can take up to a minute.
         </p>
@@ -267,7 +277,7 @@ export function AiAssist({
           onClick={() => {
             keys.current.reset();
             setAck(false);
-            setPhase({ type: "failed", analysis: null, message: "You stopped waiting. Nothing was applied." });
+            setPhase({ type: "failed", warnings: phase.warnings, analysis: null, message: "You stopped waiting. Nothing was applied." });
           }}
         >
           Stop waiting
@@ -280,7 +290,7 @@ export function AiAssist({
     const serverMessage = phase.analysis?.error?.message;
     return (
       <div className="flex flex-col gap-3" data-testid="ai-failed">
-        <WarningsBlock warnings={warnings} />
+        <WarningsBlock warnings={phase.warnings} />
         <Alert variant="danger">
           <p className="font-medium">{phase.message}</p>
           {serverMessage && <p className="mt-1">{serverMessage}</p>}
@@ -295,8 +305,7 @@ export function AiAssist({
             variant="outline"
             onClick={() => {
               setAck(false);
-              setError(null);
-              setPhase({ type: "gate" });
+              setPhase({ type: "editing" });
             }}
           >
             Try again
@@ -309,7 +318,7 @@ export function AiAssist({
   if (phase.type === "done") {
     return (
       <div className="flex flex-col gap-3" data-testid="ai-done">
-        <WarningsBlock warnings={warnings} />
+        <WarningsBlock warnings={phase.warnings} />
         {renderResult(phase.analysis)}
       </div>
     );
@@ -317,7 +326,7 @@ export function AiAssist({
 
   const what = asText ? "text" : "photo";
   return (
-    <form onSubmit={(e) => void send(e)} className="flex flex-col gap-3" aria-label="Ask AI" data-testid="ai-gate">
+    <form onChangeCapture={() => { if (phase.type === "send_error") setPhase({ type: "editing" }); }} onSubmit={(e) => void send(e)} className="flex flex-col gap-3" aria-label="Ask AI" data-testid="ai-gate">
       {photoBlocked && (
         <Alert data-testid="ai-no-images">This server does not send photos to an AI model. You can describe the item in words instead.</Alert>
       )}
@@ -328,7 +337,7 @@ export function AiAssist({
           <p className="text-sm">The AI model reads this photo to suggest details for a new entry. It is not added to your catalog unless you choose to keep it when you save. If you don't keep it, the server deletes it within about a day.</p>
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="ai-image-kind">This photo shows</Label>
-            <Select id="ai-image-kind" value={imageKind} onChange={(e) => setImageKind(e.target.value as AiImageKind)}>
+            <Select disabled={busy} id="ai-image-kind" value={imageKind} onChange={(e) => setImageKind(e.target.value as AiImageKind)}>
               {IMAGE_KINDS.map((k) => (
                 <option key={k.value} value={k.value}>
                   {k.label}
@@ -338,7 +347,7 @@ export function AiAssist({
           </div>
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="ai-photo-type">Kind of item (optional hint)</Label>
-            <Select id="ai-photo-type" value={hint} onChange={(e) => setHint(e.target.value as WorkType | "")}>
+            <Select disabled={busy} id="ai-photo-type" value={hint} onChange={(e) => setHint(e.target.value as WorkType | "")}>
               <option value="">Not sure</option>
               {WORK_TYPES.map((t) => (
                 <option key={t.value} value={t.value}>
@@ -355,6 +364,7 @@ export function AiAssist({
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="ai-description">Describe it</Label>
             <Textarea
+              disabled={busy}
               id="ai-description"
               value={description}
               maxLength={2000}
@@ -365,7 +375,7 @@ export function AiAssist({
           </div>
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="ai-type">Kind of item (optional hint)</Label>
-            <Select id="ai-type" value={hint} onChange={(e) => setHint(e.target.value as WorkType | "")}>
+            <Select disabled={busy} id="ai-type" value={hint} onChange={(e) => setHint(e.target.value as WorkType | "")}>
               <option value="">Not sure</option>
               {WORK_TYPES.map((t) => (
                 <option key={t.value} value={t.value}>
@@ -377,7 +387,7 @@ export function AiAssist({
         </>
       )}
       <label className="flex min-h-11 items-start gap-2 text-sm">
-        <input type="checkbox" className="mt-1 size-5" checked={ack} onChange={(e) => setAck(e.target.checked)} />
+        <input disabled={busy} type="checkbox" className="mt-1 size-5" checked={ack} onChange={(e) => setAck(e.target.checked)} />
         <span>
           I understand, and I want to send this {what} to {status.endpoint_host ?? "the AI server"}
         </span>

@@ -1,4 +1,5 @@
-import { useId, useRef, useState } from "react";
+import { queryKeys } from "@/lib/api/query-keys";
+import { useId, useReducer, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Lock } from "lucide-react";
 import { Alert } from "@/components/ui/alert";
@@ -79,13 +80,15 @@ export function CandidateCard({
   const uid = useId();
   const workId = c.matched_work_id ?? target.workId;
   const releaseId = c.matched_release_id ?? target.releaseId;
-  const work = useQuery({ queryKey: ["work", workId], queryFn: () => m2.getWork(workId!), enabled: !!workId, retry: false });
-  const release = useQuery({ queryKey: ["release", releaseId], queryFn: () => m2.getRelease(releaseId!), enabled: !!releaseId, retry: false });
+  const work = useQuery({ queryKey: queryKeys.work.detail(workId), queryFn: () => m2.getWork(workId!), enabled: !!workId, retry: false });
+  const release = useQuery({ queryKey: queryKeys.release.detail(releaseId), queryFn: () => m2.getRelease(releaseId!), enabled: !!releaseId, retry: false });
   const [picked, setPicked] = useState<Record<string, boolean>>({});
   /** The person's text per editable field (absent: untouched, the suggestion is used). */
   const [edits, setEdits] = useState<Record<string, string>>({});
-  const [busy, setBusy] = useState(false);
-  const [alert, setAlert] = useState<{ kind: "conflict" | "danger" | "warning"; text: string } | null>(null);
+  type Action = { kind: "idle" | "submitting" } | { kind: "conflict" | "danger" | "warning"; text: string };
+  const [action, setAction] = useReducer((_: Action, next: Action) => next, { kind: "idle" });
+  const busy = action.kind === "submitting";
+  const alert = "text" in action ? action : null;
   const acceptKey = useRef(new SubmissionKey());
   const declineKey = useRef(new SubmissionKey());
 
@@ -127,10 +130,10 @@ export function CandidateCard({
 
   async function refresh() {
     await Promise.all([
-      qc.invalidateQueries({ queryKey: ["work"] }),
-      qc.invalidateQueries({ queryKey: ["release"] }),
-      qc.invalidateQueries({ queryKey: ["candidates"] }),
-      qc.invalidateQueries({ queryKey: ["library"] }),
+      qc.invalidateQueries({ queryKey: queryKeys.work.all }),
+      qc.invalidateQueries({ queryKey: queryKeys.release.all }),
+      qc.invalidateQueries({ queryKey: queryKeys.candidates.all }),
+      qc.invalidateQueries({ queryKey: queryKeys.library.all }),
     ]);
   }
 
@@ -142,8 +145,8 @@ export function CandidateCard({
       { workId: target.workId, releaseId: target.releaseId },
     );
     if (!body) return;
-    setBusy(true);
-    setAlert(null);
+    if (busy) return;
+    setAction({ kind: "submitting" });
     try {
       const res = await metadata.accept(c.id, body, acceptKey.current.for(body));
       acceptKey.current.reset();
@@ -151,42 +154,43 @@ export function CandidateCard({
       const applied = res.applied.map(fieldLabel).join(", ");
       const downgraded = res.warnings.some((w) => w.code === "AI_VALUE_DOWNGRADED_VERIFIED");
       const summary = res.applied.length ? `Applied ${applied} from ${providerName(c.provider)}.` : "Nothing needed changing.";
+      setAction({ kind: "idle" });
       onDecided?.(downgraded ? `${summary} This entry is now marked Needs verification.` : summary);
     } catch (e) {
-      if (!(e instanceof ApiError)) return setAlert({ kind: "danger", text: NETWORK_ERROR_MESSAGE });
+      if (!(e instanceof ApiError)) return setAction({ kind: "danger", text: NETWORK_ERROR_MESSAGE });
       if (e.isConflict || e.isPreconditionRequired) {
         // Refetch so the preview shows what is there now; the user reviews and accepts again.
         await refresh();
         setPicked({});
-        setAlert({ kind: "conflict", text: "This item changed since you opened it. The latest values are shown below; review them and accept again." });
+        setEdits({});
+        setAction({ kind: "conflict", text: "This item changed since you opened it. The latest values are shown below; review them and accept again." });
       } else if (e.code === "CANDIDATE_NOT_OPEN") {
         await refresh();
-        setAlert({ kind: "warning", text: "This suggestion was already used, declined or has expired." });
+        setAction({ kind: "warning", text: "This suggestion was already used, declined or has expired." });
       } else if (e.fieldIssues.some((i) => i.code === "user_confirmed_field") || e.code === "user_confirmed_field") {
         await refresh();
-        setAlert({ kind: "warning", text: "A field you confirmed is protected. Tick “Overwrite my confirmed value” for it if you want to replace it." });
+        setAction({ kind: "warning", text: "A field you confirmed is protected. Tick “Overwrite my confirmed value” for it if you want to replace it." });
       } else if (e.fieldIssues.length > 0) {
-        setAlert({ kind: "danger", text: e.fieldIssues.map((i) => i.message).join(" ") });
+        setAction({ kind: "danger", text: e.fieldIssues.map((i) => i.message).join(" ") });
       } else {
-        setAlert({ kind: "danger", text: e.hint ? `${e.message} ${e.hint}` : e.message });
+        setAction({ kind: "danger", text: e.hint ? `${e.message} ${e.hint}` : e.message });
       }
-    } finally {
-      setBusy(false);
+
     }
   }
 
   async function decline() {
-    setBusy(true);
-    setAlert(null);
+    if (busy) return;
+    setAction({ kind: "submitting" });
     try {
       await metadata.decline(c.id, declineKey.current.for({ decline: c.id }));
       declineKey.current.reset();
-      await qc.invalidateQueries({ queryKey: ["candidates"] });
+      await qc.invalidateQueries({ queryKey: queryKeys.candidates.all });
+      setAction({ kind: "idle" });
       onDecided?.("Suggestion declined. Nothing was changed.");
     } catch (e) {
-      setAlert({ kind: "danger", text: e instanceof ApiError ? e.message : NETWORK_ERROR_MESSAGE });
-    } finally {
-      setBusy(false);
+      setAction({ kind: "danger", text: e instanceof ApiError ? e.message : NETWORK_ERROR_MESSAGE });
+
     }
   }
 

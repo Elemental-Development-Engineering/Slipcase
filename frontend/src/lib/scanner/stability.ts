@@ -7,71 +7,51 @@ export interface StabilityOptions {
   cooldownMs?: number;
 }
 
-/**
- * Pure decode-stability gate (M3-03). Feed it one entry per frame (the first hit or null).
- * It emits a code only after N identical consecutive reads, then stays latched until
- * `continue()`, and ignores the same code while it is still in view / within the cooldown.
- */
-export class StabilityGate {
-  private candidate = "";
-  private count = 0;
-  private latched = false;
-  private lastEmitted = "";
-  private lastSeenAt = Number.NEGATIVE_INFINITY;
-  private readonly stableReads: number;
-  private readonly cooldownMs: number;
+type LastRead = { code: string; at: number };
+type Gate =
+  | { status: "idle" }
+  | { status: "accumulating"; code: string; count: number; last: LastRead | null }
+  | { status: "latched"; last: LastRead | null }
+  | { status: "cooldown"; last: LastRead };
 
-  constructor(opts: StabilityOptions = {}) {
-    this.stableReads = Math.max(1, opts.stableReads ?? 2);
-    this.cooldownMs = opts.cooldownMs ?? 2000;
+function released(last: LastRead | null): Gate {
+  return last ? { status: "cooldown", last } : { status: "idle" };
+}
+
+function frame(state: Gate, hit: Hit | null, now: number, required: number, cooldown: number): Gate {
+  const last = state.status === "idle" ? null : state.last;
+  if (state.status === "latched") {
+    return last && last.code === hit?.rawValue ? { status: "latched", last: { ...last, at: now } } : state;
   }
+  if (!hit) return released(last);
+  if (last?.code === hit.rawValue && now - last.at < cooldown) return { status: "cooldown", last: { ...last, at: now } };
+  const count = state.status === "accumulating" && state.code === hit.rawValue ? state.count + 1 : 1;
+  return count >= required
+    ? { status: "latched", last: { code: hit.rawValue, at: now } }
+    : { status: "accumulating", code: hit.rawValue, count, last };
+}
+
+export class StabilityGate {
+  private state: Gate = { status: "idle" };
+  constructor(private readonly opts: StabilityOptions = {}) {}
 
   push(hit: Hit | null, now: number): Hit | null {
-    if (this.latched) {
-      if (hit && hit.rawValue === this.lastEmitted) this.lastSeenAt = now;
-      return null;
-    }
-    if (!hit) {
-      this.candidate = "";
-      this.count = 0;
-      return null;
-    }
-    if (hit.rawValue === this.lastEmitted && now - this.lastSeenAt < this.cooldownMs) {
-      this.lastSeenAt = now; // still in view: keep suppressing
-      return null;
-    }
-    this.count = hit.rawValue === this.candidate ? this.count + 1 : 1;
-    this.candidate = hit.rawValue;
-    if (this.count < this.stableReads) return null;
-    this.latched = true;
-    this.lastEmitted = hit.rawValue;
-    this.lastSeenAt = now;
-    this.candidate = "";
-    this.count = 0;
-    return hit;
+    const previous = this.state;
+    this.state = frame(previous, hit, now, this.opts.stableReads ?? 2, this.opts.cooldownMs ?? 2000);
+    return previous.status !== "latched" && this.state.status === "latched" ? hit : null;
   }
 
-  /** The caller finished handling the emitted code; detection may fire again. */
-  continue(): void {
-    this.latched = false;
-    this.candidate = "";
-    this.count = 0;
+  continue() {
+    this.state = released(this.state.status === "idle" ? null : this.state.last);
   }
 
-  /** Stop emitting until `continue()`: another input (typed, photo) now owns the current item. */
-  latch(): void {
-    this.latched = true;
-    this.candidate = "";
-    this.count = 0;
+  latch() {
+    this.state = { status: "latched", last: this.state.status === "idle" ? null : this.state.last };
   }
 
-  /** Clear candidate progress (e.g. after pause/resume) without forgetting the cooldown. */
-  reset(): void {
-    this.candidate = "";
-    this.count = 0;
+  reset() {
+    if (this.state.status === "accumulating") this.state = released(this.state.last);
   }
 
-  get isLatched(): boolean {
-    return this.latched;
-  }
+  get isLatched() { return this.state.status === "latched"; }
 }

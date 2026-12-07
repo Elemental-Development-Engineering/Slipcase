@@ -1,3 +1,5 @@
+import { queryKeys } from "@/lib/api/query-keys";
+import { safeHttpUrl } from "@/lib/safe-http-url";
 import { tapLink } from "@/lib/utils";
 import { useState, type FormEvent } from "react";
 import { Link, useParams } from "react-router";
@@ -19,7 +21,9 @@ import { FailureView, FormActions } from "@/features/library/form-bits";
 function useInvalidatePlaces() {
   const qc = useQueryClient();
   return () => {
-    for (const key of ["locations", "location", "providers", "provider", "reference-data", "work", "release", "holding", "library"]) void qc.invalidateQueries({ queryKey: [key] });
+    const affected = [queryKeys.locations, queryKeys.location.all, queryKeys.providers, queryKeys.provider.all,
+      queryKeys.reference, queryKeys.work.all, queryKeys.release.all, queryKeys.holding.all, queryKeys.library.all];
+    for (const queryKey of affected) void qc.invalidateQueries({ queryKey });
   };
 }
 
@@ -127,7 +131,7 @@ function LocationEditForm({ loc, onClose, onReload }: { loc: LocationDetail; onC
 
 export function LocationPage() {
   const { id = "" } = useParams();
-  const q = useQuery({ queryKey: ["location", id], queryFn: () => m2.getLocation(id), retry: false });
+  const q = useQuery({ queryKey: queryKeys.location.detail(id), queryFn: () => m2.getLocation(id), retry: false });
   const [editing, setEditing] = useState(false);
   const { canWriteCatalog } = useAuth();
   if (q.isPending) return <p className="text-sm text-muted-foreground">Loading…</p>;
@@ -271,7 +275,7 @@ function ProviderEditForm({ provider, onClose, onReload }: { provider: DigitalPr
 
 export function ProviderPage() {
   const { id = "" } = useParams();
-  const q = useQuery({ queryKey: ["provider", id], queryFn: () => m2.getProvider(id), retry: false });
+  const q = useQuery({ queryKey: queryKeys.provider.detail(id), queryFn: () => m2.getProvider(id), retry: false });
   const [editing, setEditing] = useState(false);
   const { canWriteCatalog } = useAuth();
   if (q.isPending) return <p className="text-sm text-muted-foreground">Loading…</p>;
@@ -280,6 +284,7 @@ export function ProviderPage() {
     return <Alert variant="danger">{notFound ? "That provider was not found." : "Could not load this provider."} <Link className={tapLink} to="/library">Back to the library</Link></Alert>;
   }
   const p = q.data;
+  const website = safeHttpUrl(p.website_url);
   return (
     <article className="flex flex-col gap-6">
       <header className="flex items-start justify-between gap-2">
@@ -290,9 +295,9 @@ export function ProviderPage() {
           </p>
           {p.website_url && (
             <p className="mt-1 text-sm">
-              <a className={tapLink} href={p.website_url} rel="noopener noreferrer">
+              {website ? <a className={tapLink} href={website} rel="noopener noreferrer">
                 {p.website_url}
-              </a>
+              </a> : p.website_url}
             </p>
           )}
           {p.notes && <p className="mt-2 max-w-prose text-sm">{p.notes}</p>}

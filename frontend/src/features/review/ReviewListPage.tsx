@@ -1,3 +1,4 @@
+import { queryKeys } from "@/lib/api/query-keys";
 import { useId } from "react";
 import { Link } from "react-router";
 import { useQuery } from "@tanstack/react-query";
@@ -22,7 +23,7 @@ const FILTERS = [
 ] as const;
 const LIMIT = 50;
 
-export const proposalsKey = (status: string, offset: number) => ["proposals", "list", status, offset] as const;
+export const proposalsKey = queryKeys.proposals.list;
 
 function Row({ p }: { p: ProposalSummary }) {
   const title = [...new Set(p.commands.map(commandLabel))].join(", ") || "Proposal";

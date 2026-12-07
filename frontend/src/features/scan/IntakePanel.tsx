@@ -1,5 +1,7 @@
+import { queryKeys } from "@/lib/api/query-keys";
+import { useSubmission, type DuplicateMatch } from "@/features/library/submission";
 import { tapLink } from "@/lib/utils";
-import { useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useReducer, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { Link } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { CheckCircle2, CircleHelp, CopyPlus, PackageSearch, PackageX, Sparkles } from "lucide-react";
@@ -7,7 +9,7 @@ import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Input, Select } from "@/components/ui/input";
 import { Field, issuesToMap } from "@/components/field";
-import { api, ApiError, NETWORK_ERROR_MESSAGE, SubmissionKey, ok } from "@/lib/api/client";
+import { api, ApiError, SubmissionKey, ok } from "@/lib/api/client";
 import { useAuth } from "@/features/auth/auth";
 import { METADATA_SOURCES } from "@/features/metadata/provider-errors";
 import { intake, type IntakeCommitRequest, type IntakeCommitResponse, type MediaHint, type ResolveMatch, type ResolveResult } from "@/lib/api/intake";
@@ -27,7 +29,7 @@ import { AiAssist, AiPhotoButton, photoAllowed, type AiSource } from "@/features
 import { PHOTO_GONE_CODES, aiSuggestedState } from "@/features/ai/ai-model";
 import { AiResult } from "@/features/ai/AiReview";
 import { useAiStatus } from "@/features/ai/useAiStatus";
-import { getDefaults, setDefaults, type Outcome } from "./session";
+import { getDefaults, setDefaults, type ScanOutcome } from "./session";
 
 const DISC_SCHEMES = new Set(["UPC_A", "UPC_E", "EAN_13", "EAN_8", "GTIN_14"]);
 
@@ -41,7 +43,7 @@ const isDisc = (result: ResolveResult | null, hint: MediaHint | null) => result 
  */
 function DiscAdvice() {
   const { isAdmin } = useAuth();
-  const q = useQuery({ queryKey: ["settings"], queryFn: () => ok(api.GET("/api/v1/settings")), enabled: isAdmin, retry: false });
+  const q = useQuery({ queryKey: queryKeys.settings, queryFn: () => ok(api.GET("/api/v1/settings")), enabled: isAdmin, retry: false });
   const tmdb = q.data?.providers.find((p) => p.name === "tmdb");
   const settings = (
     <Link className={tapLink} to={METADATA_SOURCES}>
@@ -63,21 +65,7 @@ function DiscAdvice() {
 }
 
 /** What the panel tells the scan page when the item is finished (the camera then resumes). */
-export interface Finished {
-  outcome: Outcome;
-  title: string | null;
-  link?: string;
-  /** The title's page, for a disc (where Find metadata is). */
-  titleLink?: string;
-  detail?: string;
-  retry?: { body: IntakeCommitRequest; key: string };
-}
-
-interface DuplicateMatch {
-  release_id: string;
-  work_ids?: string[];
-  owned_count?: number;
-}
+export type Finished = ScanOutcome;
 
 const releasePath = (m: ResolveMatch) => `/releases/${m.release_id}`;
 
@@ -163,7 +151,7 @@ type Step =
 
 /** The four match states plus the confirmation view. Nothing is saved until the user confirms. */
 export function IntakePanel({ scan, hint, result, onFinished, onRescan }: PanelProps) {
-  const [step, setStep] = useState<Step>({ type: "choose" });
+  const [step, setStep] = useReducer((current: Step, next: Step) => current.type === "confirm" && next.type !== "choose" ? current : next, { type: "choose" });
   const aiStatus = useAiStatus();
   const releases = result.matches.filter((m) => m.kind === "RELEASE" && m.release_id);
   const works = result.matches.filter((m) => m.kind === "WORK");
@@ -375,8 +363,8 @@ export function InvalidCodePanel({
   onFinished: (f: Finished) => void;
   onRescan: () => void;
 }) {
-  const [keep, setKeep] = useState(false);
-  if (keep) {
+  const [view, show] = useReducer((_: "invalid" | "confirm", next: "invalid" | "confirm") => next, "invalid");
+  if (view === "confirm") {
     return (
       <ConfirmAdd
         target={{ kind: "new" }}
@@ -384,7 +372,7 @@ export function InvalidCodePanel({
         hint={hint}
         result={null}
         acceptInvalid
-        onCancel={() => setKeep(false)}
+        onCancel={() => show("invalid")}
         onFinished={onFinished}
       />
     );
@@ -415,7 +403,7 @@ export function InvalidCodePanel({
           Rescan
         </Button>
         {expected && (
-          <Button type="button" variant="outline" onClick={() => setKeep(true)}>
+          <Button type="button" variant="outline" onClick={() => show("confirm")}>
             Keep as unverified code
           </Button>
         )}
@@ -516,11 +504,9 @@ function ConfirmAdd({
     const f = initialForm(defaultWorkType(hint, result), getDefaults());
     return initialCandidate ? { ...f, title: candidateTitleText(initialCandidate), edition: candidateEditionText(initialCandidate) } : f;
   });
-  const [errors, setErrors] = useState<Record<string, string>>({});
-  const [formErrors, setFormErrors] = useState<string[]>([]);
-  const [duplicates, setDuplicates] = useState<DuplicateMatch[] | null>(null);
-  const [networkFailure, setNetworkFailure] = useState<{ body: IntakeCommitRequest; key: string } | null>(null);
-  const [busy, setBusy] = useState(false);
+  const { state: submission, dispatch, edit, invalid, busy, errors, formErrors, duplicates } =
+    useSubmission<void, { body: IntakeCommitRequest; key: string }>();
+  const networkFailure = submission.status === "network_error" ? submission.retry : null;
   const keys = useRef(new SubmissionKey());
   const [keepPhoto, setKeepPhoto] = useState(keepPhotoByDefault);
 
@@ -530,20 +516,19 @@ function ConfirmAdd({
     const t = opts.target ?? target;
     const built = buildCommit({ target: t, scan, hint, form, acceptInvalid, acknowledge: opts.acknowledge === true, candidate: t.kind === "new" ? candidate : null, choices, ...(candidate && suggestedState && { state: suggestedState }) });
     if (photoAnalysisId && keepPhoto && t.kind !== "release") built.body = { ...built.body, attach_analysis_image: photoAnalysisId };
-    setErrors(built.errors);
-    setFormErrors([]);
-    if (Object.keys(built.errors).length) return;
+    if (busy) return;
+    if (Object.keys(built.errors).length) return invalid(built.errors);
     const idem = keys.current.for(built.body);
-    setBusy(true);
-    setNetworkFailure(null);
+    dispatch({ status: "submitting" });
     try {
       const res: IntakeCommitResponse = await intake.commit(built.body, idem);
       keys.current.reset();
       setDefaults(defaultsFrom(form, t.kind !== "release", getDefaults()));
-      void qc.invalidateQueries({ queryKey: ["library"] });
-      void qc.invalidateQueries({ queryKey: ["work"] });
-      void qc.invalidateQueries({ queryKey: ["release"] });
+      void qc.invalidateQueries({ queryKey: queryKeys.library.all });
+      void qc.invalidateQueries({ queryKey: queryKeys.work.all });
+      void qc.invalidateQueries({ queryKey: queryKeys.release.all });
       const title = res.work?.title ?? (t.kind === "new" ? form.title.trim() : t.label);
+      dispatch({ status: "submitted", result: undefined });
       onFinished({
         outcome: res.created.release ? "added" : "copy",
         title: title || scan.raw_code,
@@ -553,27 +538,23 @@ function ConfirmAdd({
       });
     } catch (err) {
       if (!(err instanceof ApiError)) {
-        setFormErrors([NETWORK_ERROR_MESSAGE]);
-        setNetworkFailure({ body: built.body, key: idem["Idempotency-Key"] });
+        dispatch({ status: "network_error", retry: { body: built.body, key: idem["Idempotency-Key"] } });
         return;
       }
       if (err.code === "POSSIBLE_DUPLICATE") {
-        setDuplicates(Array.isArray(err.details["matches"]) ? (err.details["matches"] as DuplicateMatch[]) : []);
+        dispatch({ status: "duplicate_warning", matches: Array.isArray(err.details["matches"]) ? (err.details["matches"] as DuplicateMatch[]) : [] });
       } else if (keepPhoto && err.fieldIssues.some((i) => (PHOTO_GONE_CODES as readonly string[]).includes(i.code))) {
         setKeepPhoto(false);
-        setFormErrors(["The photo from the AI analysis can no longer be kept. Nothing was saved. Save again without it, then add a photo on the edition's page."]);
+        invalid({}, ["The photo from the AI analysis can no longer be kept. Nothing was saved. Save again without it, then add a photo on the edition's page."]);
       } else if (err.code === "CANDIDATE_NOT_OPEN" && candidate) {
         setCandidate(null);
-        setFormErrors(["That suggestion was already used or has expired. Nothing was saved. Check the details and save again to add it by hand."]);
+        invalid({}, ["That suggestion was already used or has expired. Nothing was saved. Check the details and save again to add it by hand."]);
       } else if (err.code === "VALIDATION_FAILED") {
         const map = issuesToMap(err.fieldIssues);
-        setErrors(map);
-        setFormErrors(err.fieldIssues.length ? [] : [err.message]);
+        invalid(map, err.fieldIssues.length ? [] : [err.message]);
       } else {
-        setFormErrors([err.hint ? `${err.message} ${err.hint}` : err.message]);
+        invalid({}, [err.hint ? `${err.message} ${err.hint}` : err.message]);
       }
-    } finally {
-      setBusy(false);
     }
   }
 
@@ -587,7 +568,8 @@ function ConfirmAdd({
   const holdingErrors = scoped(errors, "holding");
 
   return (
-    <form onSubmit={onSubmit} noValidate className="flex flex-col gap-4" aria-label="Confirm add" data-testid="confirm-add">
+    <form onChangeCapture={edit} onSubmit={onSubmit} noValidate className="flex flex-col gap-4" aria-label="Confirm add" data-testid="confirm-add">
+      <fieldset disabled={busy} className="contents">
       <h2 className="text-base font-semibold">{heading}</h2>
       <p className="text-sm text-muted-foreground">
         Scanned code <code>{scan.raw_code}</code>
@@ -677,7 +659,7 @@ function ConfirmAdd({
           </Field>
           <div className="flex flex-col gap-2">
             <p className="text-sm font-medium">Formats</p>
-            <FormatsEditor rows={form.formats} onChange={(formats) => setForm({ ...form, formats })} formats={ref.data?.media_formats ?? []} />
+            <FormatsEditor rows={form.formats} onChange={(formats) => { edit(); setForm({ ...form, formats }); }} formats={ref.data?.media_formats ?? []} />
             <ErrorList errors={errors} prefix="release.formats" />
           </div>
         </>
@@ -694,6 +676,7 @@ function ConfirmAdd({
           Skip
         </Button>
       </div>
+      </fieldset>
     </form>
   );
 }

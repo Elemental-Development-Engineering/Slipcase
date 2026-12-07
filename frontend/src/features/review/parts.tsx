@@ -1,3 +1,4 @@
+import { queryKeys } from "@/lib/api/query-keys";
 import { useQuery } from "@tanstack/react-query";
 import { ApiError } from "@/lib/api/client";
 import { images, variantSrc } from "@/lib/api/images";
@@ -31,7 +32,7 @@ export function Value({ value, className }: { value: unknown; className?: string
 
 /** One evidence photo: the 320 px variant, linking to the 1200 px one. Unknown ids stay text. */
 function EvidenceImage({ id, n }: { id: string; n: number }) {
-  const q = useQuery({ queryKey: ["image", id], queryFn: () => images.get(id), retry: false });
+  const q = useQuery({ queryKey: queryKeys.image.detail(id), queryFn: () => images.get(id), retry: false });
   const small = q.data ? variantSrc(q.data, 320) : undefined;
   const large = q.data ? (variantSrc(q.data, 1200) ?? small) : undefined;
   if (q.isPending) return <li className="text-sm text-muted-foreground">Loading photo {n}…</li>;

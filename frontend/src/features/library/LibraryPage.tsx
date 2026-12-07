@@ -1,3 +1,4 @@
+import { queryKeys } from "@/lib/api/query-keys";
 import { useEffect, useState } from "react";
 import { Link } from "react-router";
 import { useUrlParams } from "@/lib/url-params";
@@ -203,42 +204,20 @@ export function LibraryPage() {
   const profiles = me?.effective_scopes.includes("activity:read") ? me.profiles : [];
   const [params, setParams] = useUrlParams();
   const urlQ = params.get("q") ?? "";
-  const [q, setQ] = useState(urlQ);
-  const term = useDebounced(q.trim(), 250);
+  const term = useDebounced(urlQ.trim(), 250);
   const ref = useReferenceData();
-  const series = useQuery({ queryKey: ["series-groups"], queryFn: () => m2.listSeriesGroups(), retry: false });
-  const [creator, setCreator] = useState(params.get("creator") ?? "");
-  const [identifier, setIdentifier] = useState(params.get("identifier") ?? "");
-  const [yearFrom, setYearFrom] = useState(params.get("year_from") ?? "");
-  const [yearTo, setYearTo] = useState(params.get("year_to") ?? "");
-  const yearFromTerm = useDebounced(yearFrom, 350);
-  const yearToTerm = useDebounced(yearTo, 350);
-  const creatorTerm = useDebounced(creator.trim(), 350);
-  const identifierTerm = useDebounced(identifier.trim(), 350);
-
+  const series = useQuery({ queryKey: queryKeys.series, queryFn: () => m2.listSeriesGroups(), retry: false });
+  const creator = params.get("creator") ?? "";
+  const identifier = params.get("identifier") ?? "";
+  const yearFrom = params.get("year_from") ?? "";
+  const yearTo = params.get("year_to") ?? "";
+  const textFilters = {
+    creator: useDebounced(creator.trim(), 350),
+    identifier: useDebounced(identifier.trim(), 350),
+    year_from: useDebounced(yearFrom, 350),
+    year_to: useDebounced(yearTo, 350),
+  };
   const update = (change: Parameters<typeof applyFilterChange>[1]) => setParams((cur) => applyFilterChange(cur, change), { replace: true });
-
-  // Text inputs write to the URL after a short pause (keeps history clean while typing).
-  useEffect(() => {
-    if (term !== urlQ) update({ q: term });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [term]);
-  useEffect(() => {
-    if (creatorTerm !== (params.get("creator") ?? "")) update({ creator: creatorTerm });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [creatorTerm]);
-  useEffect(() => {
-    if (yearFromTerm !== (params.get("year_from") ?? "")) update({ year_from: yearFromTerm });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [yearFromTerm]);
-  useEffect(() => {
-    if (yearToTerm !== (params.get("year_to") ?? "")) update({ year_to: yearToTerm });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [yearToTerm]);
-  useEffect(() => {
-    if (identifierTerm !== (params.get("identifier") ?? "")) update({ identifier: identifierTerm });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [identifierTerm]);
 
   const view = params.get("view") === "table" ? "table" : "grid";
   const offset = Math.max(0, Number(params.get("offset") ?? 0) || 0);
@@ -246,18 +225,18 @@ export function LibraryPage() {
   const sortParam = (params.get("sort") ?? "") as SearchSort | "";
 
   const searchParams: SearchParams = { limit: PAGE_SIZE, offset };
-  if (urlQ) searchParams.q = urlQ;
+  if (term) searchParams.q = term;
   for (const k of FILTER_KEYS) {
-    const v = params.get(k);
+    const v = k === "creator" || k === "identifier" || k === "year_from" || k === "year_to" ? textFilters[k] : params.get(k);
     if (!v) continue;
     const yearKey = k === "year_from" || k === "year_to";
     if (yearKey && !/^\d{1,4}$/.test(v)) continue;
     (searchParams as Record<string, unknown>)[k] = yearKey ? Number(v) : v;
   }
-  if (sortParam && (sortParam !== "relevance" || urlQ)) searchParams.sort = sortParam;
+  if (sortParam && (sortParam !== "relevance" || term)) searchParams.sort = sortParam;
 
   const query = useQuery({
-    queryKey: ["library", searchParams],
+    queryKey: queryKeys.library.search(searchParams),
     placeholderData: keepPreviousData,
     queryFn: () => m2.searchWorks(searchParams),
     retry: false,
@@ -272,11 +251,6 @@ export function LibraryPage() {
   const providers = ref.data?.digital_providers ?? [];
 
   const clearAll = () => {
-    setQ("");
-    setCreator("");
-    setIdentifier("");
-    setYearFrom("");
-    setYearTo("");
     setParams(() => new URLSearchParams(view === "table" ? { view: "table" } : {}), { replace: true });
   };
 
@@ -291,8 +265,8 @@ export function LibraryPage() {
           role="searchbox"
           aria-label="Search the library"
           placeholder="Search titles, creators, series, codes"
-          value={q}
-          onChange={(e) => setQ(e.target.value)}
+          value={urlQ}
+          onChange={(e) => update({ q: e.target.value })}
           maxLength={200}
         />
         <div className="flex gap-1" role="group" aria-label="View">
@@ -385,11 +359,11 @@ export function LibraryPage() {
             )}
             <label className="flex flex-col gap-1 text-sm">
               <span className="font-medium">Creator</span>
-              <Input value={creator} onChange={(e) => setCreator(e.target.value)} maxLength={200} />
+              <Input value={creator} onChange={(e) => update({ creator: e.target.value })} maxLength={200} />
             </label>
             <label className="flex flex-col gap-1 text-sm">
               <span className="font-medium">Identifier (barcode, ISBN, ID)</span>
-              <Input value={identifier} onChange={(e) => setIdentifier(e.target.value)} maxLength={64} />
+              <Input value={identifier} onChange={(e) => update({ identifier: e.target.value })} maxLength={64} />
             </label>
           </div>
           {formats.length > 0 && (
@@ -401,11 +375,11 @@ export function LibraryPage() {
           <div className="flex flex-wrap items-end gap-3">
             <label className="flex flex-col gap-1 text-sm">
               <span className="font-medium">Year from</span>
-              <Input className="w-28" inputMode="numeric" maxLength={4} value={yearFrom} onChange={(e) => setYearFrom(e.target.value.replace(/\D/g, ""))} />
+              <Input className="w-28" inputMode="numeric" maxLength={4} value={yearFrom} onChange={(e) => update({ year_from: e.target.value.replace(/\D/g, "") })} />
             </label>
             <label className="flex flex-col gap-1 text-sm">
               <span className="font-medium">Year to</span>
-              <Input className="w-28" inputMode="numeric" maxLength={4} value={yearTo} onChange={(e) => setYearTo(e.target.value.replace(/\D/g, ""))} />
+              <Input className="w-28" inputMode="numeric" maxLength={4} value={yearTo} onChange={(e) => update({ year_to: e.target.value.replace(/\D/g, "") })} />
             </label>
           </div>
           <CheckGroup

@@ -1,3 +1,4 @@
+import type { ImageView } from "@/lib/api/images";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -117,7 +118,7 @@ describe("outbound notice gate (M7-06)", () => {
   });
 
   it("offers only the description when image transfer is disabled", async () => {
-    const image = {
+    const image: ImageView = {
       id: "i1", owner: { kind: "RELEASE", id: "r1" }, role: "COVER", is_primary: true, position: 0, mime_type: "image/jpeg", width: 1, height: 1, byte_size: 1, sha256: "x",
       source: "USER_UPLOAD", provider: null, attribution: null, source_url: null,
       variants: [{ size: 320, width: 320, height: 480, mime_type: "image/webp", byte_size: 1, url: "/api/v1/images/i1/variant/320" }],
@@ -343,7 +344,7 @@ describe("candidate preview and confirmation (M7-05)", () => {
 
 describe("existing item (photo): accept with overwrite", () => {
   it("warns before an AI value replaces a person's value and sends overwrite_confirmed", async () => {
-    const image = {
+    const image: ImageView = {
       id: "i1", owner: { kind: "RELEASE", id: "r1" }, role: "COVER", is_primary: true, position: 0, mime_type: "image/jpeg", width: 1, height: 1, byte_size: 1, sha256: "x",
       source: "USER_UPLOAD", provider: null, attribution: null, source_url: null,
       variants: [{ size: 320, width: 320, height: 480, mime_type: "image/webp", byte_size: 1, url: "/api/v1/images/i1/variant/320" }],
@@ -388,7 +389,7 @@ describe("existing item (photo): accept with overwrite", () => {
 
 describe("existing Verified item: accepting AI values (I22)", () => {
   async function review(verified: boolean, source: "AI" | "PROVIDER" = "AI", extra: Record<string, unknown> = {}) {
-    const image = {
+    const image: ImageView = {
       id: "i1", owner: { kind: "RELEASE", id: "r1" }, role: "COVER", is_primary: true, position: 0, mime_type: "image/jpeg", width: 1, height: 1, byte_size: 1, sha256: "x",
       source: "USER_UPLOAD", provider: null, attribution: null, source_url: null,
       variants: [{ size: 320, width: 320, height: 480, mime_type: "image/webp", byte_size: 1, url: "/api/v1/images/i1/variant/320" }],

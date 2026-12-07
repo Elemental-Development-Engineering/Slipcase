@@ -94,6 +94,20 @@ describe("first-run setup", () => {
     expect(posts[1]?.headers.get("Idempotency-Key")).toBeNull();
   });
 
+  it("recovers a session outage after setup without creating the account again", async () => {
+    const api = setupRoutes();
+    const user = userEvent.setup();
+    renderApp("/setup");
+    await fillSetup(user);
+    api.set("GET /api/v1/auth/me", apiError(500, "UNAVAILABLE", "Unavailable"));
+    await user.click(screen.getByRole("button", { name: "Create account" }));
+    await screen.findByText(/Could not reach the server/);
+    api.set("GET /api/v1/auth/me", { body: meBody });
+    await user.click(screen.getByRole("button", { name: "Retry" }));
+    await screen.findByRole("heading", { name: "You are set up" });
+    expect(api.callsTo("POST /api/v1/setup")).toHaveLength(1);
+  });
+
   it("asks for confirmation on base_url_origin_mismatch and resubmits with confirm_origin_change", async () => {
     let first = true;
     const api = setupRoutes(() => {

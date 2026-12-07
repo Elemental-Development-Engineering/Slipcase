@@ -1,8 +1,9 @@
+import { uploadImage, variantSrc } from "@/lib/api/images";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { PHOTO_POLL } from "@/features/images/PhotoPanel";
-import type { Schemas } from "@/lib/api/client";
+import { isHostBlocked, resetHostBlocked, setCsrfToken, type Schemas } from "@/lib/api/client";
 import { apiError, loggedIn, mockApi, renderApp } from "./helpers";
 import { noImages, releaseDetail } from "./fixtures";
 import { candidatePage, jobView } from "./fixtures-m4";
@@ -38,9 +39,9 @@ class FakeXHR {
   send(f: FormData) {
     this.form = f;
     FakeXHR.all.push(this);
-    setTimeout(() => FakeXHR.script(this), 0);
+    queueMicrotask(() => FakeXHR.script(this));
   }
-  abort() {}
+  abort = vi.fn(() => this.onabort?.());
   reply(status: number, body: unknown, headers: Record<string, string> = {}) {
     this.status = status;
     this.responseText = JSON.stringify(body);
@@ -105,7 +106,60 @@ async function open() {
   return screen.findByRole("region", { name: "Photos" });
 }
 
+describe("image transport", () => {
+  const fields = { owner: { kind: "WORK", id: "w1" }, role: "COVER", is_primary: false, position: 0 } as const;
+
+  it("refreshes CSRF once and replays the same upload with its original key", async () => {
+    setCsrfToken("expired");
+    const api = mockApi({ "GET /api/v1/auth/me": { body: { csrf_token: "fresh" } } });
+    FakeXHR.script = (x) => x.reply(403, { error: { code: "CSRF_FAILED" } });
+    await expect(uploadImage(jpeg(), fields, "one-upload", () => {})).rejects.toMatchObject({ code: "CSRF_FAILED" });
+    expect(FakeXHR.all.map((x) => x.headers["X-CSRF-Token"])).toEqual(["expired", "fresh"]);
+    expect(FakeXHR.all.map((x) => x.headers["Idempotency-Key"])).toEqual(["one-upload", "one-upload"]);
+    expect(api.callsTo("GET /api/v1/auth/me")).toHaveLength(1);
+  });
+
+  it("publishes host rejection and skips already-aborted requests", async () => {
+    resetHostBlocked();
+    FakeXHR.script = (x) => x.reply(400, { error: { code: "HOST_NOT_ALLOWED" } });
+    await expect(uploadImage(jpeg(), fields, "key", () => {})).rejects.toMatchObject({ status: 400 });
+    expect(isHostBlocked()).toBe(true);
+    resetHostBlocked();
+    await expect(uploadImage(jpeg(), fields, "key", () => {}, AbortSignal.abort())).rejects.toMatchObject({ name: "AbortError" });
+    expect(FakeXHR.all).toHaveLength(1);
+  });
+
+  it.each(["javascript:void(0)", "//example.com/image", location.origin + "//example.com/image"])("rejects unsafe variant URL %s", (url) => {
+    expect(variantSrc({ variants: [{ ...imageView().variants[0]!, url }] }, 320)).toBeUndefined();
+  });
+});
+
 describe("phone photos", () => {
+  it("aborts the active upload and discards queued files on unmount", async () => {
+    mockApi(base());
+    const { unmount } = renderApp("/releases/r1");
+    const picker = await screen.findByTestId("photo-input-library");
+    await userEvent.upload(picker, [jpeg("first.jpg"), jpeg("second.jpg")]);
+    await screen.findByText("Queued…");
+    unmount();
+    expect(FakeXHR.all).toHaveLength(1);
+    expect(FakeXHR.all[0]!.abort).toHaveBeenCalledTimes(1);
+  });
+
+  it("queues a lost response only once when retry is pressed twice", async () => {
+    mockApi(base());
+    FakeXHR.script = (xhr) => { if (FakeXHR.all.length === 1) xhr.onerror?.(); };
+    const panel = await open();
+    await userEvent.upload(within(panel).getByTestId("photo-input-library"), jpeg());
+    const retry = await within(panel).findByRole("button", { name: "Try again" });
+    act(() => { fireEvent.click(retry); fireEvent.click(retry); });
+    await waitFor(() => expect(FakeXHR.all).toHaveLength(2));
+    await act(async () => FakeXHR.all[1]!.reply(201, imageView()));
+    await screen.findByText(/Photo added/);
+    expect(FakeXHR.all).toHaveLength(2);
+    expect(FakeXHR.all[1]!.headers["Idempotency-Key"]).toBe(FakeXHR.all[0]!.headers["Idempotency-Key"]);
+  });
+
   it("offers camera capture and library pick for images", async () => {
     mockApi(base());
     const panel = await open();
@@ -119,6 +173,7 @@ describe("phone photos", () => {
 
   it("uploads with role, owner, progress and an idempotency key, then shows a pending state until the 320 variant exists", async () => {
     let polls = 0;
+    let finishUpload!: () => void;
     let uploaded = false;
     const api = mockApi({
       ...base(),
@@ -132,10 +187,10 @@ describe("phone photos", () => {
     });
     FakeXHR.script = (x) => {
       x.upload.onprogress?.({ lengthComputable: true, loaded: 50, total: 100 });
-      setTimeout(() => {
+      finishUpload = () => {
         uploaded = true;
         x.reply(201, imageView({ variants: [], variants_job_id: "job1", is_primary: true }));
-      }, 30);
+      };
     };
     const user = userEvent.setup();
     const panel = await open();
@@ -144,6 +199,7 @@ describe("phone photos", () => {
     await user.upload(within(panel).getByTestId("photo-input-camera"), jpeg());
 
     expect(await within(panel).findByRole("progressbar", { name: /Uploading cover.jpg/ })).toHaveAttribute("value", "0.5");
+    await act(async () => finishUpload());
     expect(await within(panel).findByText("Preparing preview…")).toBeInTheDocument();
     const x = FakeXHR.all[0]!;
     expect(x.method).toBe("POST");
@@ -310,7 +366,12 @@ describe("photo management", () => {
     // Only the cover_id photo carries the Main badge.
     expect(within(within(panel).getAllByTestId("photo")[0]!).getByText("Main")).toBeInTheDocument();
     expect(within(within(panel).getAllByTestId("photo")[1]!).queryByText("Main")).not.toBeInTheDocument();
-    await new Promise((r) => setTimeout(r, 40));
+    vi.useFakeTimers();
+    try {
+      await act(() => vi.advanceTimersByTimeAsync(PHOTO_POLL.first * 2));
+    } finally {
+      vi.useRealTimers();
+    }
     expect(api.calls.filter((c) => c.path.startsWith("/api/v1/images/"))).toHaveLength(0);
   });
 
@@ -464,6 +525,22 @@ describe("photo management", () => {
     expect(api.callsTo("PATCH /api/v1/images/i3")[0]!.body).toEqual({ position: 0 });
     expect(api.callsTo("PATCH /api/v1/images/i2")[0]!.body).toEqual({ position: 1 });
     expect(api.callsTo("PATCH /api/v1/images/i1")).toHaveLength(0);
+  });
+
+  it("refetches the release after a partially applied reorder", async () => {
+    const api = seed();
+    const route = "GET /api/v1/releases/r1";
+    api.set(route, { body: releaseDetail({ images: noImages([img("i2", 5), img("i3", 9)]) }) });
+    api.set("PATCH /api/v1/images/i3", { body: img("i3", 0) });
+    api.set("PATCH /api/v1/images/i2", apiError(503, "MAINTENANCE_IN_PROGRESS", "maintenance"));
+    const panel = await open();
+    const earlier = await within(panel).findByRole("button", { name: "Move photo 2 earlier" });
+    const reads = api.callsTo(route).length;
+    await userEvent.click(earlier);
+    expect(await within(panel).findByTestId("photo-notice")).toHaveTextContent(/maintenance/);
+    expect(api.callsTo("PATCH /api/v1/images/i3")).toHaveLength(1);
+    expect(api.callsTo("PATCH /api/v1/images/i2")).toHaveLength(1);
+    expect(api.callsTo(route).length).toBeGreaterThan(reads);
   });
 
   it("patches only the photos whose position changes", async () => {

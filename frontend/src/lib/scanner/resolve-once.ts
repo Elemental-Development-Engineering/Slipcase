@@ -1,4 +1,4 @@
-import { useCallback, useRef } from "react";
+import { useCallback, useState } from "react";
 
 /**
  * At most one in-flight task per key (M3-03). A repeat call for a key already in flight
@@ -27,8 +27,6 @@ export class ResolveOnce<T> {
 }
 
 export function useResolveOnce<T>() {
-  const ref = useRef<ResolveOnce<T> | null>(null);
-  ref.current ??= new ResolveOnce<T>();
-  const guard = ref.current;
+  const [guard] = useState(() => new ResolveOnce<T>());
   return useCallback((key: string, task: () => Promise<T>) => guard.run(key, task), [guard]);
 }

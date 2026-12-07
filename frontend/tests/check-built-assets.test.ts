@@ -31,7 +31,7 @@ describe("check-built-assets (security.md section 10)", () => {
       "index.html": '<script type="module" src="/assets/a.js"></script><link rel="stylesheet" href="/assets/a.css">',
       "assets/a.css": "a{background:url(/assets/x.png)} b{background:url(data:image/png;base64,AAAA)}",
       "assets/a.js":
-        'const m="https://react.dev/errors/1";const ns="http://www.w3.org/2000/svg";const b=new URL(p,"http://localhost");import("./b.js");fetch("/api/v1/x");',
+        'const keySignup="https://www.themoviedb.org/settings/api";const m="https://react.dev/errors/1";const ns="http://www.w3.org/2000/svg";const b=new URL(p,"http://localhost");import("./b.js");fetch("/api/v1/x");',
     });
     expect(r.code).toBe(0);
   });
@@ -44,6 +44,8 @@ describe("check-built-assets (security.md section 10)", () => {
     ["js import()", { "a.js": 'import("https://esm.example.com/m.js")' }, "https://esm.example.com/m.js"],
     ["js static import", { "a.js": 'import x from "https://esm.example.com/m.js";' }, "https://esm.example.com/m.js"],
     ["js fetch", { "a.js": 'fetch("https://api.example.com/t")' }, "https://api.example.com/t"],
+    ["TMDB signup used as a resource", { "a.js": 'fetch("https://www.themoviedb.org/settings/api")' }, "https://www.themoviedb.org/settings/api"],
+    ["another TMDB settings path", { "a.js": 'const u="https://www.themoviedb.org/settings/api/other"' }, "https://www.themoviedb.org/settings/api/other"],
     ["js new URL", { "a.js": 'new URL("https://x.example.com/a")' }, "https://x.example.com/a"],
     ["js embedded script tag", { "a.js": 'd.innerHTML=\'<script src="https://t.example.com/a.js"><\\/script>\'' }, "https://t.example.com/a.js"],
     ["non-allowlisted literal", { "a.js": 'const u="https://tracker.example.com/pixel"' }, "https://tracker.example.com/pixel"],

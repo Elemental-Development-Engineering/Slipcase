@@ -332,6 +332,28 @@ describe("invalid and unverifiable codes", () => {
 });
 
 describe("commit failures", () => {
+  it("drops duplicate actions when the draft changes or validation fails", async () => {
+    const route = "POST /api/v1/intake/commit";
+    const api = mockApi({ ...loggedIn, "POST /api/v1/intake/resolve": resolved({}), [route]: apiError(409, "POSSIBLE_DUPLICATE", "Duplicate", { matches: [{ release_id: "r7" }] }) });
+    const user = userEvent.setup();
+    renderApp("/scan");
+    await enter(user, "9780000000026");
+    await user.click(await screen.findByRole("button", { name: "Create manually" }));
+    const title = await screen.findByLabelText("Title");
+    await user.type(title, "First");
+    const save = screen.getByRole("button", { name: "Add this copy" });
+    await user.click(save);
+    await screen.findByRole("link", { name: "Open the existing edition" });
+    await user.type(title, " edition");
+    expect(screen.queryByRole("link", { name: "Open the existing edition" })).not.toBeInTheDocument();
+    await user.click(save);
+    await screen.findByRole("link", { name: "Open the existing edition" });
+    api.set(route, apiError(422, "VALIDATION_FAILED", "Please review the title."));
+    await user.click(save);
+    await screen.findByText("Please review the title.");
+    expect(screen.queryByRole("link", { name: "Open the existing edition" })).not.toBeInTheDocument();
+  });
+
   it("POSSIBLE_DUPLICATE: add a copy to the existing release, or acknowledge a different edition", async () => {
     const dup = apiError(409, "POSSIBLE_DUPLICATE", "Another edition has this code.", { matches: [{ release_id: "r7", owned_count: 1 }] });
     let n = 0;

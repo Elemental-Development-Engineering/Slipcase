@@ -1,3 +1,4 @@
+import { queryKeys } from "@/lib/api/query-keys";
 import { tapLink } from "@/lib/utils";
 import { useState, type FormEvent } from "react";
 import { Link, useParams } from "react-router";
@@ -83,9 +84,9 @@ function ReleaseEditForm({ release, onClose, onReload }: { release: ReleaseDetai
     if (Object.keys(body).length === 0) return onClose();
     void save({ rev: release.revision, body }, async (idem) => {
       await m2.patchRelease(release.id, release.revision, body, idem);
-      await qc.invalidateQueries({ queryKey: ["release", release.id] });
-      void qc.invalidateQueries({ queryKey: ["work"] });
-      void qc.invalidateQueries({ queryKey: ["library"] });
+      await qc.invalidateQueries({ queryKey: queryKeys.release.detail(release.id) });
+      void qc.invalidateQueries({ queryKey: queryKeys.work.all });
+      void qc.invalidateQueries({ queryKey: queryKeys.library.all });
     });
   }
 
@@ -145,7 +146,7 @@ function ReleaseEditForm({ release, onClose, onReload }: { release: ReleaseDetai
 export function ReleasePage() {
   const { id = "" } = useParams();
   const qc = useQueryClient();
-  const q = useQuery({ queryKey: ["release", id], queryFn: () => m2.getRelease(id), retry: false });
+  const q = useQuery({ queryKey: queryKeys.release.detail(id), queryFn: () => m2.getRelease(id), retry: false });
   const [editing, setEditing] = useState(false);
   const [adding, setAdding] = useState(false);
   const { canWriteCatalog } = useAuth();
@@ -253,8 +254,8 @@ export function ReleasePage() {
         revision={r.revision}
         identifiers={r.identifiers}
         onChanged={() => {
-          void qc.invalidateQueries({ queryKey: ["release", r.id] });
-          void qc.invalidateQueries({ queryKey: ["work"] });
+          void qc.invalidateQueries({ queryKey: queryKeys.release.detail(r.id) });
+          void qc.invalidateQueries({ queryKey: queryKeys.work.all });
         }}
       />
     </article>
