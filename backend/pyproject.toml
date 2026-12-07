@@ -1,0 +1,77 @@
+[project]
+name = "accession"
+version = "1.0.0-rc.3"
+description = "Accession — self-hosted catalog for books, films and TV. Every copy, accounted for."
+
+license = "MIT"
+requires-python = ">=3.12"
+dependencies = [
+  "fastapi>=0.162,<0.163",
+  "pydantic>=2.14,<3",
+  "pydantic-settings>=2.8,<3",
+  "sqlalchemy>=2.1,<2.2",
+  "alembic>=1.20,<2",
+  "uvicorn[standard]>=0.54,<0.55",
+  "argon2-cffi>=25.1,<26",
+  "httpx>=0.28,<0.29",
+  # Exact pin (ADR-0009 §1): upgrades are deliberate, after the MCP interop tests pass.
+  "mcp==2.3.0",
+  "pillow>=13,<14",
+  # Decode-only HEIC/HEIF (LGPL libheif + libde265; no GPL x265 encoder, unlike pillow-heif).
+  "pi-heif>=1.4,<2",
+  "python-multipart>=0.0.20",
+  # Automatic HTTPS (ADR-0014): makes the self-signed certificate. Was already in the lock
+  # (mcp -> pyjwt[crypto]); direct now because the app imports it.
+  "cryptography>=50,<51",
+  # QR codes for `accession-admin qr` (the installer's setup link). Pure Python, BSD-3-Clause.
+  "segno>=1.6,<2",
+]
+
+[dependency-groups]
+dev = [
+  "pytest>=9.2,<10",
+  "pytest-asyncio>=1.2",
+  "ruff>=0.17,<0.18",
+  "mypy>=2.4,<3",
+  "python-barcode>=0.16,<0.17",
+]
+
+[project.scripts]
+accession-admin = "accession.admin.entry:main"
+
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["accession"]
+
+[tool.hatch.build.targets.wheel.force-include]
+# Alembic scripts ship inside the wheel; accession.db.migrations finds either location.
+"migrations" = "accession/_migrations"
+# The agent guide (api-contract §8.22); the Dockerfile copies docs/agent-guide.md to /docs.
+"../docs/agent-guide.md" = "accession/_docs/agent-guide.md"
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "S", "SIM", "RUF", "ASYNC"]
+ignore = ["S101"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S", "B"]
+"migrations/**" = ["E501"]
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+plugins = ["pydantic.mypy"]
+packages = ["accession"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+addopts = "-ra"

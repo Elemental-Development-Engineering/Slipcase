@@ -1,0 +1,30 @@
+#!/bin/sh
+# Stub `wget` for scripts/test_install_sh.py: translates to the curl stub (kept off PATH as
+# _curl) so both fetchers see the same fake release and app. GitHub's redirect from
+# releases/latest to the tag page is answered as a 302 with a Location header (-S).
+S="$STUB_STATE"
+printf 'wget %s\n' "$*" >>"$S/calls"
+if [ "$1" = --help ]; then
+    [ -f "$S/busybox_wget" ] && { echo "Usage: wget [-cqS] [-O FILE] [-T SEC] URL"; exit 0; }
+    echo "       --max-redirect=NUM          maximum redirections allowed per page"
+    exit 0
+fi
+out=""
+url=""
+while [ $# -gt 0 ]; do
+    case "$1" in
+        -O) out="$2"; shift ;;
+        -T) shift ;;
+        -*) ;;
+        *) url="$1" ;;
+    esac
+    shift
+done
+case "$url" in
+    https://github.com/*/releases/latest)
+        tag="$(cat "$S/latest_tag" 2>/dev/null || echo v1.0.0-rc.1)"
+        printf '  HTTP/1.1 302 Found\n  Location: %s/tag/%s\n0 redirections exceeded.\n' "${url%/latest}" "$tag" >&2
+        exit 8 ;;
+esac
+if [ "$out" = - ]; then exec "$STUB_BIN/_curl" -fsS "$url"; fi
+exec "$STUB_BIN/_curl" -fsS -o "$out" "$url"

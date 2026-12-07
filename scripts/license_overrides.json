@@ -1,0 +1,8 @@
+[
+  {
+    "ecosystem": "python",
+    "name": "pi-heif",
+    "license": "BSD-3-Clause AND LGPL-3.0-or-later",
+    "reason": "M4 R1-10: the trove classifier 'GNU Lesser General Public License v3 (LGPLv3)' is ambiguous (only/or-later). pi-heif's own code is BSD-3-Clause (LICENSE.txt; PyPI license field); its binary wheels are LGPL because of the bundled libheif and libde265 (LICENSES_bundled.txt; both COPYING files: LGPL-3.0, 'or any later version'). Those two libraries are listed separately via BUNDLED_NATIVE in scripts/licenses.py."
+  }
+]

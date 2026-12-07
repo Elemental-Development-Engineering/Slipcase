@@ -1,0 +1,34 @@
+# Contributors: build the image from source and run it with the same hardening as compose.yaml.
+#   docker compose -f compose.dev.yaml up --build
+# Data lives in ./.dev-data (created on first run; chown it to DEV_UID:DEV_GID, see `make build`).
+services:
+  accession:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        VERSION: 1.0.0-rc.3
+    image: accession:dev
+    container_name: accession-dev
+    user: "${DEV_UID:-1000}:${DEV_GID:-1000}"
+    env_file:
+      - path: .env
+        required: false
+    ports:
+      - "127.0.0.1:8080:8080"
+    volumes:
+      - ./.dev-data/data:/data
+      - ./.dev-data/backups:/backups
+    read_only: true
+    tmpfs:
+      - /tmp:rw,nosuid,nodev,size=128m
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    healthcheck:
+      test: ["CMD", "python", "-m", "accession.healthcheck"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s

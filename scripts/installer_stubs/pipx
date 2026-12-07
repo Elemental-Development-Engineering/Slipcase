@@ -1,0 +1,15 @@
+#!/bin/sh
+# Stub `pipx` for scripts/test_install_sh.py: `pipx install|uninstall` for an agent's account.
+# It must be offline: the helper passes the wheel directory through PIP_NO_INDEX/PIP_FIND_LINKS.
+printf 'pipx %s (PIP_NO_INDEX=%s)\n' "$*" "${PIP_NO_INDEX:-}" >>"$STUB_STATE/calls"
+case "$1" in
+    install)
+        if [ "${PIP_NO_INDEX:-}" != 1 ] || [ ! -d "${PIP_FIND_LINKS:-/nonexistent}" ]; then
+            echo "pipx stub: not offline" >&2
+            exit 1
+        fi
+        mkdir -p "$HOME/.local/bin"
+        cp "$STUB_BIN/_accessionctl" "$HOME/.local/bin/accessionctl" ;;
+    uninstall) rm -f "$HOME/.local/bin/accessionctl" ;;
+esac
+exit 0

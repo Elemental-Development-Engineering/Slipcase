@@ -1,0 +1,39 @@
+{
+  "_fixture_note": "synthetic",
+  "_request": "GET /search.json?q=isbn:9781000000207",
+  "_http_status": 200,
+  "_note": "Two different works both claim the same ISBN: candidates must not be merged.",
+  "numFound": 2,
+  "start": 0,
+  "numFoundExact": true,
+  "num_found": 2,
+  "q": "isbn:9781000000207",
+  "offset": null,
+  "docs": [
+    {
+      "key": "/works/OL90001W",
+      "title": "The Lantern Cartographer",
+      "author_name": [
+        "Mira Okonkwo-Hale"
+      ],
+      "first_publish_year": 2011,
+      "edition_count": 2,
+      "isbn": [
+        "9781000000207",
+        "9781000000108"
+      ]
+    },
+    {
+      "key": "/works/OL90003W",
+      "title": "Lanterns and Maps (Study Guide)",
+      "author_name": [
+        "Unknown Compiler"
+      ],
+      "first_publish_year": 2015,
+      "edition_count": 1,
+      "isbn": [
+        "9781000000207"
+      ]
+    }
+  ]
+}

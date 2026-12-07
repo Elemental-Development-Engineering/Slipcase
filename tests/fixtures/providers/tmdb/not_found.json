@@ -1,0 +1,8 @@
+{
+  "_fixture_note": "synthetic",
+  "_request": "GET /3/movie/999999999",
+  "_http_status": 404,
+  "success": false,
+  "status_code": 34,
+  "status_message": "The resource you requested could not be found."
+}

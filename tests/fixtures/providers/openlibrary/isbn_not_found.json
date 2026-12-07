@@ -1,0 +1,7 @@
+{
+  "_fixture_note": "synthetic",
+  "_request": "GET /isbn/9781000000504.json",
+  "_http_status": 404,
+  "error": "notfound",
+  "key": "/isbn/9781000000504"
+}

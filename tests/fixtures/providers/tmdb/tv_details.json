@@ -1,0 +1,151 @@
+{
+  "_fixture_note": "synthetic",
+  "_request": "GET /3/tv/90101",
+  "_http_status": 200,
+  "_note": "Season/episode counts are TMDB's view of the show, not what a release contains.",
+  "adult": false,
+  "backdrop_path": null,
+  "created_by": [
+    {
+      "id": 9101,
+      "name": "Greta Lindqvist",
+      "gender": 1,
+      "profile_path": null
+    }
+  ],
+  "episode_run_time": [
+    44
+  ],
+  "first_air_date": "1993-09-20",
+  "genres": [
+    {
+      "id": 18,
+      "name": "Drama"
+    }
+  ],
+  "homepage": "",
+  "id": 90101,
+  "in_production": false,
+  "languages": [
+    "en"
+  ],
+  "last_air_date": "2002-05-18",
+  "name": "Station Nine",
+  "number_of_episodes": 198,
+  "number_of_seasons": 9,
+  "origin_country": [
+    "US"
+  ],
+  "original_language": "en",
+  "original_name": "Station Nine",
+  "overview": "A fictional series for tests.",
+  "popularity": 8.8,
+  "poster_path": "/synthetic_tv_poster.jpg",
+  "seasons": [
+    {
+      "air_date": "1993-01-01",
+      "episode_count": 4,
+      "id": 9010000,
+      "name": "Specials",
+      "overview": "",
+      "poster_path": null,
+      "season_number": 0,
+      "vote_average": 0.0
+    },
+    {
+      "air_date": "1993-09-20",
+      "episode_count": 22,
+      "id": 9010001,
+      "name": "Season 1",
+      "overview": "",
+      "poster_path": null,
+      "season_number": 1,
+      "vote_average": 8.0
+    },
+    {
+      "air_date": "1994-09-20",
+      "episode_count": 22,
+      "id": 9010002,
+      "name": "Season 2",
+      "overview": "",
+      "poster_path": null,
+      "season_number": 2,
+      "vote_average": 8.0
+    },
+    {
+      "air_date": "1995-09-20",
+      "episode_count": 22,
+      "id": 9010003,
+      "name": "Season 3",
+      "overview": "",
+      "poster_path": null,
+      "season_number": 3,
+      "vote_average": 8.0
+    },
+    {
+      "air_date": "1996-09-20",
+      "episode_count": 22,
+      "id": 9010004,
+      "name": "Season 4",
+      "overview": "",
+      "poster_path": null,
+      "season_number": 4,
+      "vote_average": 8.0
+    },
+    {
+      "air_date": "1997-09-20",
+      "episode_count": 22,
+      "id": 9010005,
+      "name": "Season 5",
+      "overview": "",
+      "poster_path": null,
+      "season_number": 5,
+      "vote_average": 8.0
+    },
+    {
+      "air_date": "1998-09-20",
+      "episode_count": 22,
+      "id": 9010006,
+      "name": "Season 6",
+      "overview": "",
+      "poster_path": null,
+      "season_number": 6,
+      "vote_average": 8.0
+    },
+    {
+      "air_date": "1999-09-20",
+      "episode_count": 22,
+      "id": 9010007,
+      "name": "Season 7",
+      "overview": "",
+      "poster_path": null,
+      "season_number": 7,
+      "vote_average": 8.0
+    },
+    {
+      "air_date": "2000-09-20",
+      "episode_count": 22,
+      "id": 9010008,
+      "name": "Season 8",
+      "overview": "",
+      "poster_path": null,
+      "season_number": 8,
+      "vote_average": 8.0
+    },
+    {
+      "air_date": "2001-09-20",
+      "episode_count": 22,
+      "id": 9010009,
+      "name": "Season 9",
+      "overview": "",
+      "poster_path": null,
+      "season_number": 9,
+      "vote_average": 8.0
+    }
+  ],
+  "status": "Ended",
+  "tagline": "",
+  "type": "Scripted",
+  "vote_average": 8.0,
+  "vote_count": 512
+}

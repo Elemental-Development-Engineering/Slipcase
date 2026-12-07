@@ -1,0 +1,27 @@
+{
+  "_fixture_note": "synthetic",
+  "_request": "GET /search.json?q=borrowed+atlas",
+  "_http_status": 200,
+  "_note": "Work-level hit only; the scanned ISBN is not among the listed ISBNs.",
+  "numFound": 1,
+  "start": 0,
+  "numFoundExact": true,
+  "num_found": 1,
+  "q": "borrowed atlas",
+  "offset": null,
+  "docs": [
+    {
+      "key": "/works/OL90002W",
+      "title": "The Borrowed Atlas",
+      "author_name": [
+        "Tobias Wren"
+      ],
+      "first_publish_year": 2003,
+      "edition_count": 2,
+      "isbn": [
+        "9780000002083",
+        "0000002087"
+      ]
+    }
+  ]
+}

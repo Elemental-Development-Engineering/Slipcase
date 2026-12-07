@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Accession scanner spike</title>
+</head>
+<body>
+  <main>
+    <h1>Accession scanner spike</h1>
+    <p class="warn" id="insecure" hidden>
+      Live camera scanning needs HTTPS, so use the photo button or type the code instead.
+    </p>
+
+    <fieldset>
+      <legend>Decoder</legend>
+      <label><input type="radio" name="backend" value="a" checked /> A: barcode-detector (native / zxing-wasm)</label>
+      <label><input type="radio" name="backend" value="b" /> B: @zxing/browser</label>
+      <label><input type="checkbox" id="force-wasm" /> A: force wasm polyfill (ignore native)</label>
+    </fieldset>
+
+    <div id="viewfinder">
+      <video id="video" playsinline muted></video>
+      <div id="reticle"></div>
+    </div>
+    <div class="row">
+      <button id="btn-start">Start camera</button>
+      <button id="btn-continue" disabled>Continue</button>
+      <button id="btn-stop" disabled>Stop</button>
+      <button id="btn-torch" hidden>Torch</button>
+    </div>
+
+    <div class="row">
+      <label class="btn">Take / upload barcode photo
+        <input id="file" type="file" accept="image/*" capture="environment" hidden />
+      </label>
+    </div>
+    <form id="manual" class="row">
+      <input id="manual-code" inputmode="numeric" placeholder="Type code" autocomplete="off" />
+      <button type="submit">Use code</button>
+    </form>
+
+    <table>
+      <tr><th>Decoder in use</th><td id="s-decoder">-</td></tr>
+      <tr><th>Native BarcodeDetector</th><td id="s-native">-</td></tr>
+      <tr><th>Last result</th><td id="s-result">-</td></tr>
+      <tr><th>Symbology</th><td id="s-symbology">-</td></tr>
+      <tr><th>Source</th><td id="s-source">-</td></tr>
+      <tr><th>Decode time</th><td id="s-time">-</td></tr>
+      <tr><th>Scan count</th><td id="s-count">0</td></tr>
+    </table>
+
+    <h2>Log</h2>
+    <pre id="log"></pre>
+  </main>
+  <script type="module" src="/src/main.ts"></script>
+</body>
+</html>

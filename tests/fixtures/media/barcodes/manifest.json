@@ -1,0 +1,135 @@
+[
+  {
+    "file": "isbn13-978.png",
+    "expectedRawValue": "9780998877662",
+    "expectedSymbology": "ean_13",
+    "notes": "ISBN-13, 978 prefix",
+    "degradation": null
+  },
+  {
+    "file": "isbn13-978-rotate10.png",
+    "expectedRawValue": "9780998877662",
+    "expectedSymbology": "ean_13",
+    "notes": "ISBN-13, 978 prefix; rotated ~10 degrees",
+    "degradation": "rotate10"
+  },
+  {
+    "file": "isbn13-978-lowcontrast.png",
+    "expectedRawValue": "9780998877662",
+    "expectedSymbology": "ean_13",
+    "notes": "ISBN-13, 978 prefix; low contrast (25%)",
+    "degradation": "lowcontrast"
+  },
+  {
+    "file": "isbn13-978-blur.png",
+    "expectedRawValue": "9780998877662",
+    "expectedSymbology": "ean_13",
+    "notes": "ISBN-13, 978 prefix; gaussian blur radius 1.5",
+    "degradation": "blur"
+  },
+  {
+    "file": "isbn13-978-small.png",
+    "expectedRawValue": "9780998877662",
+    "expectedSymbology": "ean_13",
+    "notes": "ISBN-13, 978 prefix; downscaled to 200px wide",
+    "degradation": "small"
+  },
+  {
+    "file": "isbn13-979.png",
+    "expectedRawValue": "9798887766553",
+    "expectedSymbology": "ean_13",
+    "notes": "ISBN-13, 979 prefix",
+    "degradation": null
+  },
+  {
+    "file": "isbn13-978-addon5.png",
+    "expectedRawValue": "9781555666774",
+    "expectedSymbology": "ean_13",
+    "notes": "EAN-13 book barcode with EAN-5 add-on (51995); add-on must NOT be merged into rawValue",
+    "degradation": null
+  },
+  {
+    "file": "upca-disc.png",
+    "expectedRawValue": "781234509872",
+    "expectedSymbology": "upc_a",
+    "notes": "UPC-A, disc-style",
+    "degradation": null
+  },
+  {
+    "file": "upca-disc-rotate10.png",
+    "expectedRawValue": "781234509872",
+    "expectedSymbology": "upc_a",
+    "notes": "UPC-A, disc-style; rotated ~10 degrees",
+    "degradation": "rotate10"
+  },
+  {
+    "file": "upca-disc-lowcontrast.png",
+    "expectedRawValue": "781234509872",
+    "expectedSymbology": "upc_a",
+    "notes": "UPC-A, disc-style; low contrast (25%)",
+    "degradation": "lowcontrast"
+  },
+  {
+    "file": "upca-disc-blur.png",
+    "expectedRawValue": "781234509872",
+    "expectedSymbology": "upc_a",
+    "notes": "UPC-A, disc-style; gaussian blur radius 1.5",
+    "degradation": "blur"
+  },
+  {
+    "file": "upca-disc-small.png",
+    "expectedRawValue": "781234509872",
+    "expectedSymbology": "upc_a",
+    "notes": "UPC-A, disc-style; downscaled to 200px wide",
+    "degradation": "small"
+  },
+  {
+    "file": "upce.png",
+    "expectedRawValue": "01234558",
+    "expectedSymbology": "upc_e",
+    "notes": "UPC-E (8 digits incl. number system 0 and check); decoders may expand to UPC-A",
+    "degradation": null
+  },
+  {
+    "file": "upce-rotate10.png",
+    "expectedRawValue": "01234558",
+    "expectedSymbology": "upc_e",
+    "notes": "UPC-E (8 digits incl. number system 0 and check); decoders may expand to UPC-A; rotated ~10 degrees",
+    "degradation": "rotate10"
+  },
+  {
+    "file": "upce-lowcontrast.png",
+    "expectedRawValue": "01234558",
+    "expectedSymbology": "upc_e",
+    "notes": "UPC-E (8 digits incl. number system 0 and check); decoders may expand to UPC-A; low contrast (25%)",
+    "degradation": "lowcontrast"
+  },
+  {
+    "file": "upce-blur.png",
+    "expectedRawValue": "01234558",
+    "expectedSymbology": "upc_e",
+    "notes": "UPC-E (8 digits incl. number system 0 and check); decoders may expand to UPC-A; gaussian blur radius 1.5",
+    "degradation": "blur"
+  },
+  {
+    "file": "upce-small.png",
+    "expectedRawValue": "01234558",
+    "expectedSymbology": "upc_e",
+    "notes": "UPC-E (8 digits incl. number system 0 and check); decoders may expand to UPC-A; downscaled to 200px wide",
+    "degradation": "small"
+  },
+  {
+    "file": "ean8.png",
+    "expectedRawValue": "96385074",
+    "expectedSymbology": "ean_8",
+    "notes": "EAN-8",
+    "degradation": null
+  },
+  {
+    "file": "mass-market-cover-upca.png",
+    "expectedRawValue": "072244668810",
+    "expectedSymbology": "upc_a",
+    "notes": "Mass-market paperback cover UPC (plain UPC-A)",
+    "degradation": null
+  }
+]

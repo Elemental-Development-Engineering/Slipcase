@@ -1,0 +1,85 @@
+#!/bin/sh
+# Stub of `accession-admin tokens ...` for scripts/test_install_sh.py (run by the docker stub).
+# Tokens live in $STUB_STATE/tokens as name|status|scopes|secret|last_used|sponsor lines.
+S="$STUB_STATE"
+T="$S/tokens"
+touch "$T"
+st() { if [ -f "$S/$1" ]; then cat "$S/$1"; else printf '%s\n' "$2"; fi; }
+new_secret() {
+    n=$(($(st token_seq 0) + 1))
+    echo "$n" >"$S/token_seq"
+    printf 'acc_stubtoken%04d_SECRETSECRET%04d\n' "$n" "$n"
+}
+active() { awk -F'|' -v n="$1" '$1 == n && $2 == "ACTIVE"' "$T"; }
+act="$1"
+shift
+case "$act" in
+    create)
+        name=""
+        scopes=""
+        sponsor=""
+        only=0
+        while [ $# -gt 0 ]; do
+            case "$1" in
+                --name) name="$2"; shift ;;
+                --scope) scopes="${scopes:+$scopes,}$2"; shift ;;
+                --sponsor) sponsor="$2"; shift ;;
+                --description) shift ;;
+                --token-only) only=1 ;;
+            esac
+            shift
+        done
+        if [ -z "$sponsor" ] && [ -f "$S/two_admins" ]; then
+            echo "error: pass --sponsor USERNAME (there is not exactly one active admin)" >&2
+            exit 1
+        fi
+        if [ -f "$S/create_fails" ]; then echo "error: scopes: the sponsor does not hold catalog:write" >&2; exit 1; fi
+        if [ -n "$(active "$name")" ]; then echo "error: name: an active token named $name exists" >&2; exit 1; fi
+        tok="$(new_secret)"
+        echo "$name|ACTIVE|$scopes|$tok|never|${sponsor:-ada}" >>"$T"
+        echo "agent:$name  id=t$(st token_seq 0)  scopes=$scopes" >&2
+        if [ "$only" = 1 ]; then echo "$tok"; else echo "token (shown once):"; echo "$tok"; fi ;;
+    rotate)
+        name="$1"
+        [ -n "$(active "$name")" ] || { echo "error: no token '$name'" >&2; exit 1; }
+        tok="$(new_secret)"
+        awk -F'|' -v OFS='|' -v n="$name" -v t="$tok" '$1 == n && $2 == "ACTIVE" { $4 = t } { print }' "$T" >"$T.new"
+        mv "$T.new" "$T"
+        echo "agent:$name rotated" >&2
+        echo "$tok" ;;
+    revoke)
+        name="$1"
+        [ -n "$(active "$name")" ] || { echo "error: no token '$name'" >&2; exit 1; }
+        awk -F'|' -v OFS='|' -v n="$name" '$1 == n && $2 == "ACTIVE" { $2 = "REVOKED" } { print }' "$T" >"$T.new"
+        mv "$T.new" "$T"
+        echo "agent:$name (t1) REVOKED at 2026-12-05T10:00:00Z" ;;
+    scopes)
+        name="$1"
+        [ -n "$(active "$name")" ] || { echo "error: no token '$name'" >&2; exit 1; }
+        [ "${2:-}" = --set ] || { echo "stub: scopes needs --set" >&2; exit 2; }
+        if [ -f "$S/scopes_fails" ]; then echo "error: scopes: the sponsor does not hold catalog:write" >&2; exit 1; fi
+        awk -F'|' -v OFS='|' -v n="$name" -v sc="$3" '$1 == n && $2 == "ACTIVE" { $3 = sc } { print }' "$T" >"$T.new"
+        mv "$T.new" "$T"
+        echo "agent:$name  id=t1  scopes=$3"
+        if [ -f "$S/sponsor_limits" ]; then echo "effective (limited by the sponsor): catalog:read"; fi ;;
+    list)
+        if [ ! -s "$T" ]; then echo "no agent tokens"; exit 0; fi
+        awk -F'|' '{ printf "id%d  pub%d  agent:%s  %s  sponsor=%s  scopes=%s  expires=never  last_used=%s\n", NR, NR, $1, $2, $6, $3, $5 }' "$T" ;;
+    snippet)
+        name="$1"
+        shift
+        url="http://configured.example"
+        while [ $# -gt 0 ]; do
+            case "$1" in --agent-url) url="$2"; shift ;; esac
+            shift
+        done
+        [ -n "$(active "$name")" ] || { echo "error: no token '$name'" >&2; exit 1; }
+        # The tool list follows the scopes, like the real snippet's tools.include.
+        sc="$(active "$name" | awk -F'|' '{ print $3 }')"
+        tools="catalog_search"
+        case ",$sc," in *,proposals:write,*) tools="$tools, catalog_propose_change" ;; esac
+        case ",$sc," in *,catalog:write,*) tools="$tools, catalog_update_work" ;; esac
+        # shellcheck disable=SC2016  # ${ACCESSION_TOKEN} is literal text in the snippet
+        printf 'mcp_servers:\n  accession:\n    url: "%s/mcp"\n    headers: { Authorization: "Bearer ${ACCESSION_TOKEN}" }\n    tools:\n      include: [%s]\n' "$url" "$tools" ;;
+esac
+exit 0

@@ -1,0 +1,61 @@
+#!/bin/sh
+# Stub `tailscale` for scripts/test_install_sh.py. $STUB_STATE/ts_mode: running (default),
+# needs_root (serve is refused unless run through the sudo stub) or stopped (logged out).
+# `serve status` prints $STUB_STATE/ts_serve, which `serve --bg` and `serve ... off` edit.
+S="$STUB_STATE"
+printf 'tailscale %s\n' "$*" >>"$S/calls"
+mode="$(cat "$S/ts_mode" 2>/dev/null || echo running)"
+host=garage-agent.tail1234.ts.net
+case "$1" in
+    status)
+        [ "${2:-}" = --json ] || exit 0
+        if [ "$mode" = stopped ]; then
+            printf '{\n  "Version": "1.76.1",\n  "BackendState": "NeedsLogin",\n  "CertDomains": null\n}\n'
+            exit 0
+        fi
+        cat <<EOF
+{
+  "Version": "1.76.1",
+  "BackendState": "Running",
+  "Self": {
+    "ID": "n1",
+    "DNSName": "$host.",
+    "TailscaleIPs": [
+      "100.101.102.103"
+    ]
+  },
+  "MagicDNSSuffix": "tail1234.ts.net",
+  "CertDomains": [
+    "$host"
+  ]
+}
+EOF
+        exit 0 ;;
+    serve)
+        shift
+        if [ "$1" = status ]; then cat "$S/ts_serve" 2>/dev/null; exit 0; fi
+        # ts_hang: `serve --bg` waits, as it does when Serve is not enabled for the tailnet.
+        case "$*" in *--bg*) [ -f "$S/ts_hang" ] && exec sleep 30 ;; esac
+        if [ "$mode" = needs_root ] && [ -z "${SUDO_STUB:-}" ]; then
+            echo "sending serve config: Access denied: serve config denied" >&2
+            exit 1
+        fi
+        port=443
+        target=""
+        for a in "$@"; do
+            case "$a" in
+                --bg) ;;
+                --https=*) port="${a#--https=}" ;;
+                *) target="$a" ;;
+            esac
+        done
+        if [ "$port" = 443 ]; then u="https://$host"; else u="https://$host:$port"; fi
+        if [ "$target" = off ]; then
+            awk -v u="$u" 'BEGIN { RS = ""; ORS = "\n\n" } $1 != u' "$S/ts_serve" >"$S/ts_serve.new" 2>/dev/null
+            mv "$S/ts_serve.new" "$S/ts_serve"
+        else
+            printf '%s (tailnet only)\n|-- / proxy %s\n\n' "$u" "$target" >>"$S/ts_serve"
+        fi
+        exit 0 ;;
+esac
+exit 0

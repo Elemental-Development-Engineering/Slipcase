@@ -1,0 +1,42 @@
+{
+  "_fixture_note": "synthetic",
+  "_request": "GET /works/OL90001W.json",
+  "_http_status": 200,
+  "key": "/works/OL90001W",
+  "type": {
+    "key": "/type/work"
+  },
+  "title": "The Lantern Cartographer",
+  "authors": [
+    {
+      "author": {
+        "key": "/authors/OL90001A"
+      },
+      "type": {
+        "key": "/type/author_role"
+      }
+    }
+  ],
+  "description": {
+    "type": "/type/text",
+    "value": "A fictional novel used only for tests."
+  },
+  "subjects": [
+    "Fiction",
+    "Maps"
+  ],
+  "covers": [
+    9000001
+  ],
+  "first_publish_date": "2011",
+  "latest_revision": 2,
+  "revision": 2,
+  "created": {
+    "type": "/type/datetime",
+    "value": "2026-01-05T12:00:00.000000"
+  },
+  "last_modified": {
+    "type": "/type/datetime",
+    "value": "2026-01-05T12:00:00.000000"
+  }
+}

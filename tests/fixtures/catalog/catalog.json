@@ -1,0 +1,2737 @@
+{
+  "_fixture_note": "synthetic",
+  "_comment": "Fictional titles, people and codes. Rows follow the storage contract in docs/domain-model.md (section 4 tables and columns, section 3 enums, section 6 identifier canonical form), so a test-DB factory can insert them as they are. Booleans are 0/1; JSON columns hold native JSON. Check digits are valid unless an entry is INVALID_CHECKSUM. users.password_hash is null (the factory sets a test hash); agent_tokens.secret_sha256 is the SHA-256 of a fake string, not a real secret. scan_inputs are input-form cases for classify(), not stored rows.",
+  "_scenarios": {
+    "two_isbn_releases_one_book_and_two_copies": {
+      "description": "Two ISBN Releases of one Book Work; two physical copies of one edition.",
+      "work_ids": [
+        "5219cb79-63bf-4387-b55b-91ef576a8e14"
+      ],
+      "release_ids": [
+        "c42f58f4-2497-4b2c-9a44-9f547018da2b",
+        "10ca850d-3581-4a2c-8a3a-2c1526195e01"
+      ],
+      "holding_ids": [
+        "b7b188db-5d80-4c13-bafc-11e23b45dde6",
+        "00e1c42a-602a-47a2-a4e0-31b4eb39772c"
+      ],
+      "scan_input_ids": [
+        "9962c157-8529-4de0-99ba-d5ffa1731cef",
+        "aec5467c-f20a-4d29-8de3-8c380f813f78"
+      ]
+    },
+    "book_read_twice_by_a_once_by_b_plus_unowned_read": {
+      "description": "Person A completed a book twice, Person B once; an unowned Work was read.",
+      "work_ids": [
+        "5219cb79-63bf-4387-b55b-91ef576a8e14",
+        "d155de4a-9ea2-4add-9d0d-e916a9e1384f"
+      ],
+      "person_ids": [
+        "bfd112fa-1663-41d2-b6b2-59b7ff3cad03",
+        "d5dc1093-c940-4faf-81b5-8c8dd7fc1aeb"
+      ],
+      "activity_session_ids": [
+        "70dc79a0-4152-47e5-8f4b-d4a08ec8536f",
+        "04a346ed-7efc-4175-90b6-61e8beeaa83b",
+        "b679eb48-3ec3-4fc1-be79-1624bf0c1dfa",
+        "0b612fa8-021e-4157-87f9-52aac22909ae"
+      ]
+    },
+    "film_dvd_bluray_uhd_and_digital_license_and_file": {
+      "description": "One Film Work: DVD, Blu-ray, UHD releases; storefront license and owned file.",
+      "work_ids": [
+        "b60a236f-0ff6-4553-9625-5da8de2ae969"
+      ],
+      "release_ids": [
+        "3f1e8858-3972-49ff-b446-3a534762a9f6",
+        "e793af02-7be3-4ba0-8b1b-e902149f3e0e",
+        "74dfaf08-5fd7-4595-81be-07ecd31072ee",
+        "a56b7b96-00a4-4e28-bf86-45d5caf03ba5",
+        "deeb8253-17d0-4b37-9f9d-7fbc15f935d7"
+      ],
+      "holding_ids": [
+        "e5b42a76-9e41-45f2-87f8-76ed88e51ea2",
+        "c9d24a2b-ba24-4a47-a987-280186437340",
+        "fc0219aa-4c45-47f5-b3a4-5c4255371ae4",
+        "4f08496f-17dc-4a14-85ac-0881e6d0b152",
+        "7d7cafc5-65d6-438e-be94-314337d9c318"
+      ]
+    },
+    "dvd_bluray_combo_one_release_one_holding": {
+      "description": "One physical DVD/Blu-ray combo Release with a single Holding.",
+      "work_ids": [
+        "44fa3e01-8c5b-4ad9-8222-3d351fc2945f"
+      ],
+      "release_ids": [
+        "8e14258c-fd84-4007-9af8-f94d0ae69d2d"
+      ],
+      "holding_ids": [
+        "ad8f09cf-56ba-4e98-838a-acfc4fa15d7f"
+      ]
+    },
+    "trilogy_one_release_three_film_works": {
+      "description": "One Release contains three Film Works; one Holding for the one box.",
+      "work_ids": [
+        "118ef23e-9319-4dc9-ab2a-fd253735dc69",
+        "00d4df6d-5963-4c71-93f2-79b9878c6f31",
+        "da24f8f9-05f3-4e81-acde-a88a621e412a"
+      ],
+      "release_ids": [
+        "052886f1-b9f1-4a34-bda5-3ca954bff17b"
+      ],
+      "holding_ids": [
+        "8e8b1116-878c-4379-b5b3-a4f2cf09eb59"
+      ]
+    },
+    "tv_seasons_packages_specials_and_unknown_coverage": {
+      "description": "TV Work: seasons 1-5 package, 6-9 package, specials (0), unknown/partial coverage.",
+      "work_ids": [
+        "d073923a-eb77-48fa-85da-341472119479"
+      ],
+      "release_ids": [
+        "90f20bbf-71f5-44b2-a91a-ac10d3d8fd44",
+        "69a63c1f-7a5e-4d1b-91c8-58209d2a1cef",
+        "211c6b98-6105-4c58-a84f-e72ac4ade4d1",
+        "6fb26810-afb8-445c-88fd-5d32a8ff6563"
+      ],
+      "release_season_coverage_ids": [
+        "e56ca2b1-f514-4eb6-af4a-11c7bef624a9",
+        "613d7777-df41-419c-851c-9148a77603f6",
+        "9ac03047-d2a9-45c3-86ef-4aa17a3a24ed",
+        "9624f948-c8c9-47c0-a106-984534388e44",
+        "be8a084c-fde6-4138-a47d-cd9177f6d32d",
+        "5be6e6b1-3ba7-45cd-9dd4-3bfa590e9331",
+        "13d84fba-350b-4163-b9ea-04a72de063b9",
+        "67c859cc-b6b1-4811-949d-b0f240e6cab4",
+        "4baa6a1f-4683-4dfa-8679-74568c5a333b",
+        "80e1954e-ea8b-46f2-bae9-976fd3722416",
+        "263ac47b-7179-49b5-bf1b-af8bd0ed5b6b"
+      ]
+    },
+    "unknown_valid_upc_and_invalid_code": {
+      "description": "Scan inputs: a valid UPC with no local match, and a bad check digit.",
+      "scan_input_ids": [
+        "a74a4e6c-9b8c-4a63-9330-1e46aa30cf43",
+        "0f226d4a-9e0d-401c-862d-9b48f178821d"
+      ],
+      "identifier_ids": [
+        "01c58f87-dc8f-47d5-b57e-d24d899a3bba"
+      ]
+    },
+    "two_candidates_collide_on_one_identifier": {
+      "description": "Two Releases of different Works carry the same UPC; lookup returns both. Provider payload version: tests/fixtures/providers/openlibrary/search_conflicting.json.",
+      "release_ids": [
+        "dd849054-a14c-4553-9af9-bb898f61f010",
+        "957a9ff3-7d2c-4c7a-8da1-27fb2ff2c81a"
+      ],
+      "identifier_ids": [
+        "e6e0a93d-af85-48c2-bde7-54601286955a",
+        "b08aac45-2c8b-457d-8983-ab307734c13b"
+      ],
+      "scan_input_ids": [
+        "79ad6f80-745d-46a9-af27-6a6f8e1dc758"
+      ]
+    },
+    "mass_market_paperback_cover_upc_plus_inside_isbn": {
+      "description": "One Release carries a cover UPC-A and an inside-cover ISBN-13.",
+      "release_ids": [
+        "da64b10f-a2a8-4bb1-b5af-dbad01094a18"
+      ],
+      "identifier_ids": [
+        "d8d19811-7544-4a30-8a6d-7719f6070d8c",
+        "3dec0142-9f75-4da2-b203-aabe5088b24b"
+      ],
+      "scan_input_ids": [
+        "85f5f09e-6e53-4ef0-9310-ac59af9eca1d"
+      ]
+    },
+    "book_barcode_with_ean5_addon": {
+      "description": "ISBN scan with an EAN-5 add-on kept as evidence, never in the identifier.",
+      "release_ids": [
+        "10ca850d-3581-4a2c-8a3a-2c1526195e01"
+      ],
+      "identifier_ids": [
+        "debd9544-1f13-4591-b837-436b8821fe64"
+      ],
+      "scan_input_ids": [
+        "99e24c2c-10ba-435f-8ce0-d9d583676541"
+      ]
+    },
+    "isbn_979": {
+      "description": "A 979-prefix ISBN-13 (no ISBN-10 equivalent).",
+      "release_ids": [
+        "ea83bfd6-01dd-446e-840b-e38fdbac77b2"
+      ],
+      "identifier_ids": [
+        "d1373b4c-5740-4346-91d1-ac742d4b0eb8"
+      ],
+      "scan_input_ids": [
+        "43a07f88-4e61-42da-9b70-7acfd35ddb68"
+      ]
+    },
+    "agent_token_with_disabled_sponsor": {
+      "description": "Agent token whose sponsoring user is disabled (metadata only, no secrets).",
+      "agent_token_ids": [
+        "06026600-9fc4-43f8-ba4a-6574e5079654"
+      ],
+      "user_ids": [
+        "57ca0e46-cbe9-4a93-82f1-5e4b638ef0a5"
+      ]
+    },
+    "locations_hierarchy_and_digital_providers": {
+      "description": "Four-level location tree and two digital providers.",
+      "location_ids": [
+        "c581bfe3-4472-45ee-b5ff-c2e07238bbef",
+        "ae324156-7b7d-4bf0-aa29-0901fc76b493",
+        "338b1819-0a27-4552-912a-d7e7714292ca",
+        "2ca6511e-d858-48a7-a314-e5f98b626dee"
+      ],
+      "digital_provider_ids": [
+        "b5d2dee5-6da6-4a30-af8b-625d4076de0b",
+        "7cbd20b3-7f84-474b-90d2-d298462f8116"
+      ]
+    },
+    "upc_e_gtin14_and_upca_ean13_equivalence": {
+      "description": "UPC-E expansion, GTIN-14 carton code and EAN-13 form of a UPC-A all resolve.",
+      "scan_input_ids": [
+        "5e64dd16-ead5-4eb0-886d-9d9ba061d556",
+        "f5fef58f-efb0-42cf-be79-408bc5f2ae8a",
+        "4f347fff-ecdf-4842-8cfc-30c9496d7aa5",
+        "84103b32-7ffd-44ae-848b-312e47854d3a"
+      ],
+      "identifier_ids": [
+        "3960a86c-047b-4049-92be-a3a0a284238d"
+      ]
+    },
+    "agent_stale_update": {
+      "description": "A catalog-write agent PATCHes a Holding with a stale If-Match after a human edit: 409 REVISION_CONFLICT with the current state, nothing written, no audit row (M1-07).",
+      "agent_token_ids": [
+        "3b6f1d2e-8c4a-4f7e-9a2b-5d0c7e1f4a63"
+      ],
+      "user_ids": [
+        "8c37bddd-3ab0-4816-a725-754c7045fb04"
+      ],
+      "holding_ids": [
+        "f28b0f84-54fe-4a0b-9426-84ea22bf9152"
+      ]
+    },
+    "unauthorized_write": {
+      "description": "A read-only agent token (catalog:read + proposals:write) tries every mutating catalog route: 403 INSUFFICIENT_SCOPE, nothing written, no audit row (M1-07, spec scenario 15).",
+      "agent_token_ids": [
+        "02c21244-15e3-4d77-a1fa-ea3205591fec"
+      ],
+      "release_ids": [
+        "10ca850d-3581-4a2c-8a3a-2c1526195e01"
+      ],
+      "holding_ids": [
+        "f28b0f84-54fe-4a0b-9426-84ea22bf9152"
+      ]
+    },
+    "duplicate_idempotency": {
+      "description": "A human adds a second copy of the paperback twice with one Idempotency-Key: one Holding, the retry replays the same id; the key with another payload gives 409 IDEMPOTENCY_MISMATCH (M1-07).",
+      "user_ids": [
+        "8c37bddd-3ab0-4816-a725-754c7045fb04"
+      ],
+      "release_ids": [
+        "10ca850d-3581-4a2c-8a3a-2c1526195e01"
+      ]
+    },
+    "dry_run_requires_review": {
+      "description": "An editor-sponsored catalog-write agent dry-runs a second copy of the VERIFIED paperback without identifier evidence: 200 with requires_review true, reasons [UNVERIFIED_RELEASE_MAPPING] and a ready-to-submit review.proposal; the same request with the scanned ISBN as evidence needs no review. Nothing is written (M6-04, api-contract §13.2).",
+      "agent_token_ids": [
+        "3b6f1d2e-8c4a-4f7e-9a2b-5d0c7e1f4a63"
+      ],
+      "release_ids": [
+        "10ca850d-3581-4a2c-8a3a-2c1526195e01"
+      ],
+      "identifier_ids": [
+        "debd9544-1f13-4591-b837-436b8821fe64"
+      ]
+    },
+    "pending_proposal_approval": {
+      "description": "A catalog-read + proposals:write agent (malcador_demo) proposes a notes change to the paperback copy at revision 1; its sponsor editor_demo (can_review) approves it, and the change is applied as the reviewer with the proposal id on the audit row. If a human edits the copy first, approval is 409 REVISION_CONFLICT and the proposal stays PENDING until the reviewer approves against the record as it is now, naming its revision in seen_revisions (M6-05, api-contract §13.5).",
+      "agent_token_ids": [
+        "02c21244-15e3-4d77-a1fa-ea3205591fec"
+      ],
+      "user_ids": [
+        "8c37bddd-3ab0-4816-a725-754c7045fb04"
+      ],
+      "holding_ids": [
+        "f28b0f84-54fe-4a0b-9426-84ea22bf9152"
+      ]
+    }
+  },
+  "people": [
+    {
+      "id": "bfd112fa-1663-41d2-b6b2-59b7ff3cad03",
+      "display_name": "Avery Quill",
+      "notes": null,
+      "is_active": 1,
+      "created_at": "2026-01-05T12:00:00Z",
+      "updated_at": "2026-01-05T12:00:00Z"
+    },
+    {
+      "id": "d5dc1093-c940-4faf-81b5-8c8dd7fc1aeb",
+      "display_name": "Blake Marlowe",
+      "notes": null,
+      "is_active": 1,
+      "created_at": "2026-01-05T12:00:00Z",
+      "updated_at": "2026-01-05T12:00:00Z"
+    },
+    {
+      "id": "1bd74023-9547-48fc-9d75-7791307949cd",
+      "display_name": "Casey Thorn (profile only, no login)",
+      "notes": null,
+      "is_active": 1,
+      "created_at": "2026-01-05T12:00:00Z",
+      "updated_at": "2026-01-05T12:00:00Z"
+    }
+  ],
+  "users": [
+    {
+      "id": "54b5f983-9109-46f6-81d0-7399b176743a",
+      "username": "admin_demo",
+      "display_name": "Admin (demo)",
+      "password_hash": null,
+      "role": "admin",
+      "can_review": 0,
+      "person_id": "bfd112fa-1663-41d2-b6b2-59b7ff3cad03",
+      "is_active": 1,
+      "password_changed_at": null,
+      "last_login_at": null,
+      "created_at": "2026-01-05T12:00:00Z",
+      "updated_at": "2026-01-05T12:00:00Z"
+    },
+    {
+      "id": "8c37bddd-3ab0-4816-a725-754c7045fb04",
+      "username": "editor_demo",
+      "display_name": "Editor (demo)",
+      "password_hash": null,
+      "role": "editor",
+      "can_review": 1,
+      "person_id": "d5dc1093-c940-4faf-81b5-8c8dd7fc1aeb",
+      "is_active": 1,
+      "password_changed_at": null,
+      "last_login_at": null,
+      "created_at": "2026-01-05T12:00:00Z",
+      "updated_at": "2026-01-05T12:00:00Z"
+    },
+    {
+      "id": "57ca0e46-cbe9-4a93-82f1-5e4b638ef0a5",
+      "username": "viewer_disabled",
+      "display_name": "Viewer (disabled demo)",
+      "password_hash": null,
+      "role": "viewer",
+      "can_review": 0,
+      "person_id": "1bd74023-9547-48fc-9d75-7791307949cd",
+      "is_active": 0,
+      "password_changed_at": null,
+      "last_login_at": null,
+      "created_at": "2026-01-05T12:00:00Z",
+      "updated_at": "2026-01-05T12:00:00Z"
+    }
+  ],
+  "user_person_access": [
+    {
+      "user_id": "54b5f983-9109-46f6-81d0-7399b176743a",
+      "person_id": "bfd112fa-1663-41d2-b6b2-59b7ff3cad03",
+      "permission": "edit",
+      "granted_by_actor": "user:admin_demo",
+      "created_at": "2026-01-05T12:00:00Z"
+    },
+    {
+      "user_id": "8c37bddd-3ab0-4816-a725-754c7045fb04",
+      "person_id": "d5dc1093-c940-4faf-81b5-8c8dd7fc1aeb",
+      "permission": "edit",
+      "granted_by_actor": "user:admin_demo",
+      "created_at": "2026-01-05T12:00:00Z"
+    },
+    {
+      "user_id": "57ca0e46-cbe9-4a93-82f1-5e4b638ef0a5",
+      "person_id": "1bd74023-9547-48fc-9d75-7791307949cd",
+      "permission": "edit",
+      "granted_by_actor": "user:admin_demo",
+      "created_at": "2026-01-05T12:00:00Z"
+    }
+  ],
+  "locations": [
+    {
+      "id": "c581bfe3-4472-45ee-b5ff-c2e07238bbef",
+      "name": "Fictional House",
+      "parent_id": null,
+      "sort_order": 0,
+      "notes": null,
+      "revision": 1,
+      "created_at": "2026-01-05T12:00:00Z",
+      "updated_at": "2026-01-05T12:00:00Z"
+    },
+    {
+      "id": "ae324156-7b7d-4bf0-aa29-0901fc76b493",
+      "name": "Living Room",
+      "parent_id": "c581bfe3-4472-45ee-b5ff-c2e07238bbef",
+      "sort_order": 0,
+      "notes": null,
+      "revision": 1,
+      "created_at": "2026-01-05T12:00:00Z",
+      "updated_at": "2026-01-05T12:00:00Z"
+    },
+    {
+      "id": "338b1819-0a27-4552-912a-d7e7714292ca",
+      "name": "Bookcase A",
+      "parent_id": "ae324156-7b7d-4bf0-aa29-0901fc76b493",
+      "sort_order": 0,
+      "notes": null,
+      "revision": 1,
+      "created_at": "2026-01-05T12:00:00Z",
+      "updated_at": "2026-01-05T12:00:00Z"
+    },
+    {
+      "id": "2ca6511e-d858-48a7-a314-e5f98b626dee",
+      "name": "Shelf 1",
+      "parent_id": "338b1819-0a27-4552-912a-d7e7714292ca",
+      "sort_order": 0,
+      "notes": null,
+      "revision": 1,
+      "created_at": "2026-01-05T12:00:00Z",
+      "updated_at": "2026-01-05T12:00:00Z"
+    },
+    {
+      "id": "b70ddfc3-150e-4243-a034-6a27027b0b7b",
+      "name": "Shelf 2",
+      "parent_id": "338b1819-0a27-4552-912a-d7e7714292ca",
+      "sort_order": 1,
+      "notes": null,
+      "revision": 1,
+      "created_at": "2026-01-05T12:00:00Z",
+      "updated_at": "2026-01-05T12:00:00Z"
+    },
+    {
+      "id": "6eff0b9f-4d9c-4c0d-964c-7afbe72978c6",
+      "name": "Office",
+      "parent_id": "c581bfe3-4472-45ee-b5ff-c2e07238bbef",
+      "sort_order": 1,
+      "notes": null,
+      "revision": 1,
+      "created_at": "2026-01-05T12:00:00Z",
+      "updated_at": "2026-01-05T12:00:00Z"
+    },
+    {
+      "id": "4293e712-28b8-4450-8599-b99178efe767",
+      "name": "Media Cabinet",
+      "parent_id": "6eff0b9f-4d9c-4c0d-964c-7afbe72978c6",
+      "sort_order": 0,
+      "notes": null,
+      "revision": 1,
+      "created_at": "2026-01-05T12:00:00Z",
+      "updated_at": "2026-01-05T12:00:00Z"
+    }
+  ],
+  "digital_providers": [
+    {
+      "id": "b5d2dee5-6da6-4a30-af8b-625d4076de0b",
+      "label": "Fictional Storefront",
+      "kind": "STOREFRONT",
+      "website_url": "https://store.example.invalid",
+      "notes": null,
+      "revision": 1,
+      "created_at": "2026-01-05T12:00:00Z",
+      "updated_at": "2026-01-05T12:00:00Z"
+    },
+    {
+      "id": "7cbd20b3-7f84-474b-90d2-d298462f8116",
+      "label": "Home NAS (local files)",
+      "kind": "LOCAL_STORAGE",
+      "website_url": null,
+      "notes": null,
+      "revision": 1,
+      "created_at": "2026-01-05T12:00:00Z",
+      "updated_at": "2026-01-05T12:00:00Z"
+    }
+  ],
+  "works": [
+    {
+      "id": "5219cb79-63bf-4387-b55b-91ef576a8e14",
+      "type": "BOOK",
+      "title": "The Lantern Cartographer",
+      "sort_title": "Lantern Cartographer, The",
+      "description": "Fictional novel. One Work, two ISBN Releases.",
+      "original_year": 2011,
+      "primary_language": "en",
+      "metadata_state": "VERIFIED",
+      "field_provenance": null,
+      "revision": 1,
+      "created_by_actor": "user:admin_demo",
+      "modified_by_actor": "user:admin_demo",
+      "created_at": "2026-01-05T12:00:00Z",
+      "updated_at": "2026-01-05T12:00:00Z"
+    },
+    {
+      "id": "a192e6cd-127a-48b6-8b58-7bb043631fcd",
+      "type": "BOOK",
+      "title": "Night Freight",
+      "sort_title": "Night Freight",
+      "description": "Fictional mass-market paperback (cover UPC plus inside ISBN).",
+      "original_year": 1988,
+      "primary_language": "en",
+      "metadata_state": "VERIFIED",
+      "field_provenance": null,
+      "revision": 1,
+      "created_by_actor": "user:admin_demo",
+      "modified_by_actor": "user:admin_demo",
+      "created_at": "2026-01-05T12:00:00Z",
+      "updated_at": "2026-01-05T12:00:00Z"
+    },
+    {
+      "id": "e710c48f-4381-4e4c-b20e-e6b0fe8f3ffd",
+      "type": "BOOK",
+      "title": "Les Marées Lentes",
+      "sort_title": "Marees Lentes, Les",
+      "description": "Fictional French novel with a 979-prefix ISBN.",
+      "original_year": 2019,
+      "primary_language": "fr",
+      "metadata_state": "VERIFIED",
+      "field_provenance": null,
+      "revision": 1,
+      "created_by_actor": "user:admin_demo",
+      "modified_by_actor": "user:admin_demo",
+      "created_at": "2026-01-05T12:00:00Z",
+      "updated_at": "2026-01-05T12:00:00Z"
+    },
+    {
+      "id": "d155de4a-9ea2-4add-9d0d-e916a9e1384f",
+      "type": "BOOK",
+      "title": "The Borrowed Atlas",
+      "sort_title": "Borrowed Atlas, The",
+      "description": "Fictional library book; read but never owned.",
+      "original_year": 2003,
+      "primary_language": "en",
+      "metadata_state": "PROVISIONAL",
+      "field_provenance": null,
+      "revision": 1,
+      "created_by_actor": "user:admin_demo",
+      "modified_by_actor": "user:admin_demo",
+      "created_at": "2026-01-05T12:00:00Z",
+      "updated_at": "2026-01-05T12:00:00Z"
+    },
+    {
+      "id": "b60a236f-0ff6-4553-9625-5da8de2ae969",
+      "type": "FILM",
+      "title": "Glass Harbor",
+      "sort_title": "Glass Harbor",
+      "description": "Fictional film on DVD, Blu-ray, UHD, storefront license and local file.",
+      "original_year": 1999,
+      "primary_language": "en",
+      "metadata_state": "VERIFIED",
+      "field_provenance": null,
+      "revision": 1,
+      "created_by_actor": "user:admin_demo",
+      "modified_by_actor": "user:admin_demo",
+      "created_at": "2026-01-05T12:00:00Z",
+      "updated_at": "2026-01-05T12:00:00Z"
+    },
+    {
+      "id": "44fa3e01-8c5b-4ad9-8222-3d351fc2945f",
+      "type": "FILM",
+      "title": "The Copper Orchard",
+      "sort_title": "Copper Orchard, The",
+      "description": "Fictional film; one DVD/Blu-ray combo Release.",
+      "original_year": 2005,
+      "primary_language": "en",
+      "metadata_state": "VERIFIED",
+      "field_provenance": null,
+      "revision": 1,
+      "created_by_actor": "user:admin_demo",
+      "modified_by_actor": "user:admin_demo",
+      "created_at": "2026-01-05T12:00:00Z",
+      "updated_at": "2026-01-05T12:00:00Z"
+    },
+    {
+      "id": "118ef23e-9319-4dc9-ab2a-fd253735dc69",
+      "type": "FILM",
+      "title": "Ember Gate: Ignition",
+      "sort_title": "Ember Gate 1 Ignition",
+      "description": "Fictional trilogy part 1.",
+      "original_year": 2010,
+      "primary_language": "en",
+      "metadata_state": "VERIFIED",
+      "field_provenance": null,
+      "revision": 1,
+      "created_by_actor": "user:admin_demo",
+      "modified_by_actor": "user:admin_demo",
+      "created_at": "2026-01-05T12:00:00Z",
+      "updated_at": "2026-01-05T12:00:00Z"
+    },
+    {
+      "id": "00d4df6d-5963-4c71-93f2-79b9878c6f31",
+      "type": "FILM",
+      "title": "Ember Gate: Ashfall",
+      "sort_title": "Ember Gate 2 Ashfall",
+      "description": "Fictional trilogy part 2.",
+      "original_year": 2012,
+      "primary_language": "en",
+      "metadata_state": "VERIFIED",
+      "field_provenance": null,
+      "revision": 1,
+      "created_by_actor": "user:admin_demo",
+      "modified_by_actor": "user:admin_demo",
+      "created_at": "2026-01-05T12:00:00Z",
+      "updated_at": "2026-01-05T12:00:00Z"
+    },
+    {
+      "id": "da24f8f9-05f3-4e81-acde-a88a621e412a",
+      "type": "FILM",
+      "title": "Ember Gate: Dawnline",
+      "sort_title": "Ember Gate 3 Dawnline",
+      "description": "Fictional trilogy part 3.",
+      "original_year": 2014,
+      "primary_language": "en",
+      "metadata_state": "VERIFIED",
+      "field_provenance": null,
+      "revision": 1,
+      "created_by_actor": "user:admin_demo",
+      "modified_by_actor": "user:admin_demo",
+      "created_at": "2026-01-05T12:00:00Z",
+      "updated_at": "2026-01-05T12:00:00Z"
+    },
+    {
+      "id": "610b7f22-fdff-460d-b164-18ed060814fa",
+      "type": "FILM",
+      "title": "Paper Lanterns",
+      "sort_title": "Paper Lanterns",
+      "description": "Fictional film; shares a bad UPC with Salt Meridian.",
+      "original_year": 2001,
+      "primary_language": "en",
+      "metadata_state": "PROVISIONAL",
+      "field_provenance": null,
+      "revision": 1,
+      "created_by_actor": "user:admin_demo",
+      "modified_by_actor": "user:admin_demo",
+      "created_at": "2026-01-05T12:00:00Z",
+      "updated_at": "2026-01-05T12:00:00Z"
+    },
+    {
+      "id": "1c2c1f19-e963-4a5f-b3f1-52adb95a3c35",
+      "type": "FILM",
+      "title": "Salt Meridian",
+      "sort_title": "Salt Meridian",
+      "description": "Fictional film; shares a bad UPC with Paper Lanterns.",
+      "original_year": 2007,
+      "primary_language": "en",
+      "metadata_state": "PROVISIONAL",
+      "field_provenance": null,
+      "revision": 1,
+      "created_by_actor": "user:admin_demo",
+      "modified_by_actor": "user:admin_demo",
+      "created_at": "2026-01-05T12:00:00Z",
+      "updated_at": "2026-01-05T12:00:00Z"
+    },
+    {
+      "id": "d073923a-eb77-48fa-85da-341472119479",
+      "type": "TV_SERIES",
+      "title": "Station Nine",
+      "sort_title": "Station Nine",
+      "description": "Fictional nine-season TV series.",
+      "original_year": 1993,
+      "primary_language": "en",
+      "metadata_state": "VERIFIED",
+      "field_provenance": null,
+      "revision": 1,
+      "created_by_actor": "user:admin_demo",
+      "modified_by_actor": "user:admin_demo",
+      "created_at": "2026-01-05T12:00:00Z",
+      "updated_at": "2026-01-05T12:00:00Z"
+    }
+  ],
+  "work_creators": [
+    {
+      "id": "f624a799-e69e-4297-88f6-04657f661376",
+      "work_id": "5219cb79-63bf-4387-b55b-91ef576a8e14",
+      "name": "Mira Okonkwo-Hale",
+      "role": "AUTHOR",
+      "role_detail": null,
+      "position": 0,
+      "created_at": "2026-01-05T12:00:00Z"
+    },
+    {
+      "id": "0066f1ce-3011-4f66-ac82-447957a1372b",
+      "work_id": "a192e6cd-127a-48b6-8b58-7bb043631fcd",
+      "name": "Dale Brannigan",
+      "role": "AUTHOR",
+      "role_detail": null,
+      "position": 0,
+      "created_at": "2026-01-05T12:00:00Z"
+    },
+    {
+      "id": "10a13366-8f1b-4222-ae92-867504af511c",
+      "work_id": "e710c48f-4381-4e4c-b20e-e6b0fe8f3ffd",
+      "name": "Odile Fontaine-Vasseur",
+      "role": "AUTHOR",
+      "role_detail": null,
+      "position": 0,
+      "created_at": "2026-01-05T12:00:00Z"
+    },
+    {
+      "id": "13b4eff0-6dc6-4f90-8511-cf57ab9a4a81",
+      "work_id": "d155de4a-9ea2-4add-9d0d-e916a9e1384f",
+      "name": "Tobias Wren",
+      "role": "AUTHOR",
+      "role_detail": null,
+      "position": 0,
+      "created_at": "2026-01-05T12:00:00Z"
+    },
+    {
+      "id": "d6b7bc1d-e509-487b-854c-ab891bf42ca5",
+      "work_id": "b60a236f-0ff6-4553-9625-5da8de2ae969",
+      "name": "Ines Calloway",
+      "role": "DIRECTOR",
+      "role_detail": null,
+      "position": 0,
+      "created_at": "2026-01-05T12:00:00Z"
+    },
+    {
+      "id": "ccb44188-2aba-4e85-97e2-4d7212ad8cf9",
+      "work_id": "44fa3e01-8c5b-4ad9-8222-3d351fc2945f",
+      "name": "Ravi Dellacroix",
+      "role": "DIRECTOR",
+      "role_detail": null,
+      "position": 0,
+      "created_at": "2026-01-05T12:00:00Z"
+    },
+    {
+      "id": "293a69ce-2cab-4b4a-bdbf-853908aee55a",
+      "work_id": "118ef23e-9319-4dc9-ab2a-fd253735dc69",
+      "name": "Noor Halvorsen",
+      "role": "DIRECTOR",
+      "role_detail": null,
+      "position": 0,
+      "created_at": "2026-01-05T12:00:00Z"
+    },
+    {
+      "id": "782749a8-34b4-47bb-a0ba-acd452abfd0b",
+      "work_id": "00d4df6d-5963-4c71-93f2-79b9878c6f31",
+      "name": "Noor Halvorsen",
+      "role": "DIRECTOR",
+      "role_detail": null,
+      "position": 0,
+      "created_at": "2026-01-05T12:00:00Z"
+    },
+    {
+      "id": "d37b60ab-552d-42b1-b5f7-97e779390eda",
+      "work_id": "da24f8f9-05f3-4e81-acde-a88a621e412a",
+      "name": "Noor Halvorsen",
+      "role": "DIRECTOR",
+      "role_detail": null,
+      "position": 0,
+      "created_at": "2026-01-05T12:00:00Z"
+    },
+    {
+      "id": "066f39ea-758a-4fa3-b11f-3643b6d4bdac",
+      "work_id": "610b7f22-fdff-460d-b164-18ed060814fa",
+      "name": "Lena Ostrowski",
+      "role": "DIRECTOR",
+      "role_detail": null,
+      "position": 0,
+      "created_at": "2026-01-05T12:00:00Z"
+    },
+    {
+      "id": "a645237b-c88e-4546-9177-7dc737092761",
+      "work_id": "1c2c1f19-e963-4a5f-b3f1-52adb95a3c35",
+      "name": "Pavel Ndiaye",
+      "role": "DIRECTOR",
+      "role_detail": null,
+      "position": 0,
+      "created_at": "2026-01-05T12:00:00Z"
+    },
+    {
+      "id": "2569c308-b5f7-490d-965b-5bae525d4699",
+      "work_id": "d073923a-eb77-48fa-85da-341472119479",
+      "name": "Greta Lindqvist",
+      "role": "CREATOR",
+      "role_detail": null,
+      "position": 0,
+      "created_at": "2026-01-05T12:00:00Z"
+    },
+    {
+      "id": "d00ea7f7-bf2e-4ba1-b396-0b1d88ba4050",
+      "work_id": "d073923a-eb77-48fa-85da-341472119479",
+      "name": "Omar Bellweather",
+      "role": "CREATOR",
+      "role_detail": null,
+      "position": 1,
+      "created_at": "2026-01-05T12:00:00Z"
+    }
+  ],
+  "releases": [
+    {
+      "id": "c42f58f4-2497-4b2c-9a44-9f547018da2b",
+      "display_name": "The Lantern Cartographer (hardcover)",
+      "edition_name": "First edition",
+      "publisher_or_studio": "Fictional House Books",
+      "release_year": 2011,
+      "release_date": "2011-05-17",
+      "region_code": null,
+      "language": "en",
+      "packaging": "hardcover",
+      "cut": null,
+      "metadata_state": "VERIFIED",
+      "notes": null,
+      "field_provenance": null,
+      "revision": 1,
+      "created_by_actor": "user:admin_demo",
+      "modified_by_actor": "user:admin_demo",
+      "created_at": "2026-01-05T12:00:00Z",
+      "updated_at": "2026-01-05T12:00:00Z"
+    },
+    {
+      "id": "10ca850d-3581-4a2c-8a3a-2c1526195e01",
+      "display_name": "The Lantern Cartographer (paperback)",
+      "edition_name": "Trade paperback",
+      "publisher_or_studio": "Fictional House Books",
+      "release_year": 2013,
+      "release_date": null,
+      "region_code": null,
+      "language": "en",
+      "packaging": "paperback",
+      "cut": null,
+      "metadata_state": "VERIFIED",
+      "notes": null,
+      "field_provenance": null,
+      "revision": 1,
+      "created_by_actor": "user:admin_demo",
+      "modified_by_actor": "user:admin_demo",
+      "created_at": "2026-01-05T12:00:00Z",
+      "updated_at": "2026-01-05T12:00:00Z"
+    },
+    {
+      "id": "da64b10f-a2a8-4bb1-b5af-dbad01094a18",
+      "display_name": "Night Freight (mass market)",
+      "edition_name": "Mass-market paperback",
+      "publisher_or_studio": "Quickread Press",
+      "release_year": 1989,
+      "release_date": null,
+      "region_code": null,
+      "language": "en",
+      "packaging": "mass-market paperback",
+      "cut": null,
+      "metadata_state": "PROVISIONAL",
+      "notes": "Cover UPC scanned first; ISBN is inside the front cover.",
+      "field_provenance": null,
+      "revision": 1,
+      "created_by_actor": "user:admin_demo",
+      "modified_by_actor": "user:admin_demo",
+      "created_at": "2026-01-05T12:00:00Z",
+      "updated_at": "2026-01-05T12:00:00Z"
+    },
+    {
+      "id": "ea83bfd6-01dd-446e-840b-e38fdbac77b2",
+      "display_name": "Les Marées Lentes (poche)",
+      "edition_name": "Poche",
+      "publisher_or_studio": "Éditions du Fictif",
+      "release_year": 2020,
+      "release_date": null,
+      "region_code": null,
+      "language": "fr",
+      "packaging": "paperback",
+      "cut": null,
+      "metadata_state": "VERIFIED",
+      "notes": null,
+      "field_provenance": null,
+      "revision": 1,
+      "created_by_actor": "user:admin_demo",
+      "modified_by_actor": "user:admin_demo",
+      "created_at": "2026-01-05T12:00:00Z",
+      "updated_at": "2026-01-05T12:00:00Z"
+    },
+    {
+      "id": "3f1e8858-3972-49ff-b446-3a534762a9f6",
+      "display_name": "Glass Harbor (DVD)",
+      "edition_name": "Standard edition",
+      "publisher_or_studio": "Fictional Pictures",
+      "release_year": 2001,
+      "release_date": "2001-03-06",
+      "region_code": "1",
+      "language": "en",
+      "packaging": "keep case",
+      "cut": "THEATRICAL",
+      "metadata_state": "VERIFIED",
+      "notes": null,
+      "field_provenance": null,
+      "revision": 1,
+      "created_by_actor": "user:admin_demo",
+      "modified_by_actor": "user:admin_demo",
+      "created_at": "2026-01-05T12:00:00Z",
+      "updated_at": "2026-01-05T12:00:00Z"
+    },
+    {
+      "id": "e793af02-7be3-4ba0-8b1b-e902149f3e0e",
+      "display_name": "Glass Harbor (Blu-ray)",
+      "edition_name": "Anniversary edition",
+      "publisher_or_studio": "Fictional Pictures",
+      "release_year": 2010,
+      "release_date": null,
+      "region_code": "A",
+      "language": "en",
+      "packaging": "keep case",
+      "cut": "EXTENDED",
+      "metadata_state": "VERIFIED",
+      "notes": null,
+      "field_provenance": null,
+      "revision": 1,
+      "created_by_actor": "user:admin_demo",
+      "modified_by_actor": "user:admin_demo",
+      "created_at": "2026-01-05T12:00:00Z",
+      "updated_at": "2026-01-05T12:00:00Z"
+    },
+    {
+      "id": "74dfaf08-5fd7-4595-81be-07ecd31072ee",
+      "display_name": "Glass Harbor (4K UHD)",
+      "edition_name": "Remastered",
+      "publisher_or_studio": "Fictional Pictures",
+      "release_year": 2020,
+      "release_date": "2020-10-13",
+      "region_code": null,
+      "language": "en",
+      "packaging": "keep case",
+      "cut": "THEATRICAL",
+      "metadata_state": "VERIFIED",
+      "notes": null,
+      "field_provenance": null,
+      "revision": 1,
+      "created_by_actor": "user:admin_demo",
+      "modified_by_actor": "user:admin_demo",
+      "created_at": "2026-01-05T12:00:00Z",
+      "updated_at": "2026-01-05T12:00:00Z"
+    },
+    {
+      "id": "a56b7b96-00a4-4e28-bf86-45d5caf03ba5",
+      "display_name": "Glass Harbor (digital purchase)",
+      "edition_name": "HD digital",
+      "publisher_or_studio": "Fictional Pictures",
+      "release_year": 2016,
+      "release_date": null,
+      "region_code": null,
+      "language": "en",
+      "packaging": "digital",
+      "cut": "UNKNOWN",
+      "metadata_state": "VERIFIED",
+      "notes": null,
+      "field_provenance": null,
+      "revision": 1,
+      "created_by_actor": "user:admin_demo",
+      "modified_by_actor": "user:admin_demo",
+      "created_at": "2026-01-05T12:00:00Z",
+      "updated_at": "2026-01-05T12:00:00Z"
+    },
+    {
+      "id": "deeb8253-17d0-4b37-9f9d-7fbc15f935d7",
+      "display_name": "Glass Harbor (owned file)",
+      "edition_name": "Local file",
+      "publisher_or_studio": null,
+      "release_year": null,
+      "release_date": null,
+      "region_code": null,
+      "language": "en",
+      "packaging": "digital",
+      "cut": "UNKNOWN",
+      "metadata_state": "PROVISIONAL",
+      "notes": "Owned video file on the home NAS.",
+      "field_provenance": null,
+      "revision": 1,
+      "created_by_actor": "user:admin_demo",
+      "modified_by_actor": "user:admin_demo",
+      "created_at": "2026-01-05T12:00:00Z",
+      "updated_at": "2026-01-05T12:00:00Z"
+    },
+    {
+      "id": "8e14258c-fd84-4007-9af8-f94d0ae69d2d",
+      "display_name": "The Copper Orchard (DVD + Blu-ray combo)",
+      "edition_name": "Combo pack",
+      "publisher_or_studio": "Fictional Pictures",
+      "release_year": 2012,
+      "release_date": null,
+      "region_code": "1",
+      "language": "en",
+      "packaging": "combo keep case",
+      "cut": "THEATRICAL",
+      "metadata_state": "VERIFIED",
+      "notes": null,
+      "field_provenance": null,
+      "revision": 1,
+      "created_by_actor": "user:admin_demo",
+      "modified_by_actor": "user:admin_demo",
+      "created_at": "2026-01-05T12:00:00Z",
+      "updated_at": "2026-01-05T12:00:00Z"
+    },
+    {
+      "id": "052886f1-b9f1-4a34-bda5-3ca954bff17b",
+      "display_name": "Ember Gate Trilogy (4K box set)",
+      "edition_name": "Collector's box",
+      "publisher_or_studio": "Fictional Pictures",
+      "release_year": 2022,
+      "release_date": null,
+      "region_code": null,
+      "language": "en",
+      "packaging": "box set",
+      "cut": "THEATRICAL",
+      "metadata_state": "VERIFIED",
+      "notes": null,
+      "field_provenance": null,
+      "revision": 1,
+      "created_by_actor": "user:admin_demo",
+      "modified_by_actor": "user:admin_demo",
+      "created_at": "2026-01-05T12:00:00Z",
+      "updated_at": "2026-01-05T12:00:00Z"
+    },
+    {
+      "id": "90f20bbf-71f5-44b2-a91a-ac10d3d8fd44",
+      "display_name": "Station Nine: Seasons 1-5",
+      "edition_name": "Box set",
+      "publisher_or_studio": "Fictional Television",
+      "release_year": 2008,
+      "release_date": null,
+      "region_code": "1",
+      "language": "en",
+      "packaging": "box set",
+      "cut": null,
+      "metadata_state": "VERIFIED",
+      "notes": null,
+      "field_provenance": null,
+      "revision": 1,
+      "created_by_actor": "user:admin_demo",
+      "modified_by_actor": "user:admin_demo",
+      "created_at": "2026-01-05T12:00:00Z",
+      "updated_at": "2026-01-05T12:00:00Z"
+    },
+    {
+      "id": "69a63c1f-7a5e-4d1b-91c8-58209d2a1cef",
+      "display_name": "Station Nine: Seasons 6-9",
+      "edition_name": "Box set",
+      "publisher_or_studio": "Fictional Television",
+      "release_year": 2010,
+      "release_date": null,
+      "region_code": "1",
+      "language": "en",
+      "packaging": "box set",
+      "cut": null,
+      "metadata_state": "VERIFIED",
+      "notes": null,
+      "field_provenance": null,
+      "revision": 1,
+      "created_by_actor": "user:admin_demo",
+      "modified_by_actor": "user:admin_demo",
+      "created_at": "2026-01-05T12:00:00Z",
+      "updated_at": "2026-01-05T12:00:00Z"
+    },
+    {
+      "id": "211c6b98-6105-4c58-a84f-e72ac4ade4d1",
+      "display_name": "Station Nine: Specials",
+      "edition_name": "Bonus disc",
+      "publisher_or_studio": "Fictional Television",
+      "release_year": 2011,
+      "release_date": null,
+      "region_code": "1",
+      "language": "en",
+      "packaging": "single case",
+      "cut": null,
+      "metadata_state": "PROVISIONAL",
+      "notes": null,
+      "field_provenance": null,
+      "revision": 1,
+      "created_by_actor": "user:admin_demo",
+      "modified_by_actor": "user:admin_demo",
+      "created_at": "2026-01-05T12:00:00Z",
+      "updated_at": "2026-01-05T12:00:00Z"
+    },
+    {
+      "id": "6fb26810-afb8-445c-88fd-5d32a8ff6563",
+      "display_name": "Station Nine gift set (contents unlisted)",
+      "edition_name": null,
+      "publisher_or_studio": null,
+      "release_year": null,
+      "release_date": null,
+      "region_code": null,
+      "language": "en",
+      "packaging": "gift set",
+      "cut": null,
+      "metadata_state": "NEEDS_VERIFICATION",
+      "notes": "Seasons covered are not printed on the packaging.",
+      "field_provenance": null,
+      "revision": 1,
+      "created_by_actor": "user:admin_demo",
+      "modified_by_actor": "user:admin_demo",
+      "created_at": "2026-01-05T12:00:00Z",
+      "updated_at": "2026-01-05T12:00:00Z"
+    },
+    {
+      "id": "dd849054-a14c-4553-9af9-bb898f61f010",
+      "display_name": "Paper Lanterns (DVD)",
+      "edition_name": null,
+      "publisher_or_studio": "Fictional Pictures",
+      "release_year": 2003,
+      "release_date": null,
+      "region_code": "1",
+      "language": "en",
+      "packaging": "keep case",
+      "cut": null,
+      "metadata_state": "PROVISIONAL",
+      "notes": null,
+      "field_provenance": null,
+      "revision": 1,
+      "created_by_actor": "user:admin_demo",
+      "modified_by_actor": "user:admin_demo",
+      "created_at": "2026-01-05T12:00:00Z",
+      "updated_at": "2026-01-05T12:00:00Z"
+    },
+    {
+      "id": "957a9ff3-7d2c-4c7a-8da1-27fb2ff2c81a",
+      "display_name": "Salt Meridian (DVD)",
+      "edition_name": null,
+      "publisher_or_studio": "Fictional Pictures",
+      "release_year": 2009,
+      "release_date": null,
+      "region_code": "1",
+      "language": "en",
+      "packaging": "keep case",
+      "cut": null,
+      "metadata_state": "PROVISIONAL",
+      "notes": null,
+      "field_provenance": null,
+      "revision": 1,
+      "created_by_actor": "user:admin_demo",
+      "modified_by_actor": "user:admin_demo",
+      "created_at": "2026-01-05T12:00:00Z",
+      "updated_at": "2026-01-05T12:00:00Z"
+    }
+  ],
+  "release_contents": [
+    {
+      "id": "20ce8394-fc15-4551-b7cc-34e5a47b52f6",
+      "release_id": "c42f58f4-2497-4b2c-9a44-9f547018da2b",
+      "work_id": "5219cb79-63bf-4387-b55b-91ef576a8e14",
+      "sequence": 1,
+      "content_role": "MAIN",
+      "notes": null,
+      "all_seasons_known": null,
+      "created_at": "2026-01-05T12:00:00Z"
+    },
+    {
+      "id": "6cc6a289-4519-4376-9159-9dbf51248a0d",
+      "release_id": "10ca850d-3581-4a2c-8a3a-2c1526195e01",
+      "work_id": "5219cb79-63bf-4387-b55b-91ef576a8e14",
+      "sequence": 1,
+      "content_role": "MAIN",
+      "notes": null,
+      "all_seasons_known": null,
+      "created_at": "2026-01-05T12:00:00Z"
+    },
+    {
+      "id": "0c3fcd57-41cf-4a31-8b71-f1fb4ab92b99",
+      "release_id": "da64b10f-a2a8-4bb1-b5af-dbad01094a18",
+      "work_id": "a192e6cd-127a-48b6-8b58-7bb043631fcd",
+      "sequence": 1,
+      "content_role": "MAIN",
+      "notes": null,
+      "all_seasons_known": null,
+      "created_at": "2026-01-05T12:00:00Z"
+    },
+    {
+      "id": "0a6cd92b-6b65-435f-9b2d-4a0dacba4672",
+      "release_id": "ea83bfd6-01dd-446e-840b-e38fdbac77b2",
+      "work_id": "e710c48f-4381-4e4c-b20e-e6b0fe8f3ffd",
+      "sequence": 1,
+      "content_role": "MAIN",
+      "notes": null,
+      "all_seasons_known": null,
+      "created_at": "2026-01-05T12:00:00Z"
+    },
+    {
+      "id": "cd108b26-5542-4f41-974c-391efcb178d6",
+      "release_id": "3f1e8858-3972-49ff-b446-3a534762a9f6",
+      "work_id": "b60a236f-0ff6-4553-9625-5da8de2ae969",
+      "sequence": 1,
+      "content_role": "MAIN",
+      "notes": null,
+      "all_seasons_known": null,
+      "created_at": "2026-01-05T12:00:00Z"
+    },
+    {
+      "id": "8ee0cda8-f79f-4a56-a6ce-bede825af30a",
+      "release_id": "e793af02-7be3-4ba0-8b1b-e902149f3e0e",
+      "work_id": "b60a236f-0ff6-4553-9625-5da8de2ae969",
+      "sequence": 1,
+      "content_role": "MAIN",
+      "notes": null,
+      "all_seasons_known": null,
+      "created_at": "2026-01-05T12:00:00Z"
+    },
+    {
+      "id": "96a3455f-b2e7-46c3-b416-4b3f0c20507f",
+      "release_id": "74dfaf08-5fd7-4595-81be-07ecd31072ee",
+      "work_id": "b60a236f-0ff6-4553-9625-5da8de2ae969",
+      "sequence": 1,
+      "content_role": "MAIN",
+      "notes": null,
+      "all_seasons_known": null,
+      "created_at": "2026-01-05T12:00:00Z"
+    },
+    {
+      "id": "f33ac06a-5aaa-486e-986a-96c21e81b9c0",
+      "release_id": "a56b7b96-00a4-4e28-bf86-45d5caf03ba5",
+      "work_id": "b60a236f-0ff6-4553-9625-5da8de2ae969",
+      "sequence": 1,
+      "content_role": "MAIN",
+      "notes": null,
+      "all_seasons_known": null,
+      "created_at": "2026-01-05T12:00:00Z"
+    },
+    {
+      "id": "0e3d833b-9ce5-4b87-a23e-1eccf520dfee",
+      "release_id": "deeb8253-17d0-4b37-9f9d-7fbc15f935d7",
+      "work_id": "b60a236f-0ff6-4553-9625-5da8de2ae969",
+      "sequence": 1,
+      "content_role": "MAIN",
+      "notes": null,
+      "all_seasons_known": null,
+      "created_at": "2026-01-05T12:00:00Z"
+    },
+    {
+      "id": "56dbd153-d519-4817-8467-603b984942d7",
+      "release_id": "8e14258c-fd84-4007-9af8-f94d0ae69d2d",
+      "work_id": "44fa3e01-8c5b-4ad9-8222-3d351fc2945f",
+      "sequence": 1,
+      "content_role": "MAIN",
+      "notes": null,
+      "all_seasons_known": null,
+      "created_at": "2026-01-05T12:00:00Z"
+    },
+    {
+      "id": "7d2081a9-8b43-4bd0-815e-663c5349ccf9",
+      "release_id": "052886f1-b9f1-4a34-bda5-3ca954bff17b",
+      "work_id": "118ef23e-9319-4dc9-ab2a-fd253735dc69",
+      "sequence": 1,
+      "content_role": "MAIN",
+      "notes": null,
+      "all_seasons_known": null,
+      "created_at": "2026-01-05T12:00:00Z"
+    },
+    {
+      "id": "25bc7bc5-b8e3-4f2e-9fb2-fa668b558971",
+      "release_id": "052886f1-b9f1-4a34-bda5-3ca954bff17b",
+      "work_id": "00d4df6d-5963-4c71-93f2-79b9878c6f31",
+      "sequence": 2,
+      "content_role": "MAIN",
+      "notes": null,
+      "all_seasons_known": null,
+      "created_at": "2026-01-05T12:00:00Z"
+    },
+    {
+      "id": "33a5e51d-19ab-498c-a0da-27f2aa0eea87",
+      "release_id": "052886f1-b9f1-4a34-bda5-3ca954bff17b",
+      "work_id": "da24f8f9-05f3-4e81-acde-a88a621e412a",
+      "sequence": 3,
+      "content_role": "MAIN",
+      "notes": null,
+      "all_seasons_known": null,
+      "created_at": "2026-01-05T12:00:00Z"
+    },
+    {
+      "id": "e973795a-75c9-42c2-947f-5d6269dea8a4",
+      "release_id": "90f20bbf-71f5-44b2-a91a-ac10d3d8fd44",
+      "work_id": "d073923a-eb77-48fa-85da-341472119479",
+      "sequence": 1,
+      "content_role": "MAIN",
+      "notes": null,
+      "all_seasons_known": 1,
+      "created_at": "2026-01-05T12:00:00Z"
+    },
+    {
+      "id": "cee8d3a9-ebfd-41d1-8396-82a3339f4921",
+      "release_id": "69a63c1f-7a5e-4d1b-91c8-58209d2a1cef",
+      "work_id": "d073923a-eb77-48fa-85da-341472119479",
+      "sequence": 1,
+      "content_role": "MAIN",
+      "notes": null,
+      "all_seasons_known": 1,
+      "created_at": "2026-01-05T12:00:00Z"
+    },
+    {
+      "id": "64727e9d-b9ef-4231-89e0-468130776ee8",
+      "release_id": "211c6b98-6105-4c58-a84f-e72ac4ade4d1",
+      "work_id": "d073923a-eb77-48fa-85da-341472119479",
+      "sequence": 1,
+      "content_role": "MAIN",
+      "notes": null,
+      "all_seasons_known": 0,
+      "created_at": "2026-01-05T12:00:00Z"
+    },
+    {
+      "id": "fc86ef01-6697-47fd-b75b-b41c589d8211",
+      "release_id": "6fb26810-afb8-445c-88fd-5d32a8ff6563",
+      "work_id": "d073923a-eb77-48fa-85da-341472119479",
+      "sequence": 1,
+      "content_role": "MAIN",
+      "notes": null,
+      "all_seasons_known": 0,
+      "created_at": "2026-01-05T12:00:00Z"
+    },
+    {
+      "id": "8ceef0af-1735-461d-9134-5e859105a181",
+      "release_id": "dd849054-a14c-4553-9af9-bb898f61f010",
+      "work_id": "610b7f22-fdff-460d-b164-18ed060814fa",
+      "sequence": 1,
+      "content_role": "MAIN",
+      "notes": null,
+      "all_seasons_known": null,
+      "created_at": "2026-01-05T12:00:00Z"
+    },
+    {
+      "id": "4a96dcc8-5e4d-4d6c-95bc-c7b039b23c29",
+      "release_id": "957a9ff3-7d2c-4c7a-8da1-27fb2ff2c81a",
+      "work_id": "1c2c1f19-e963-4a5f-b3f1-52adb95a3c35",
+      "sequence": 1,
+      "content_role": "MAIN",
+      "notes": null,
+      "all_seasons_known": null,
+      "created_at": "2026-01-05T12:00:00Z"
+    }
+  ],
+  "release_formats": [
+    {
+      "id": "7d5344a7-a4d0-4eb0-a8c9-ab61ee769edd",
+      "release_id": "c42f58f4-2497-4b2c-9a44-9f547018da2b",
+      "format_code": "HARDCOVER",
+      "quantity": 1,
+      "description": null,
+      "technical_notes": null,
+      "position": 1,
+      "created_at": "2026-01-05T12:00:00Z"
+    },
+    {
+      "id": "83e72af1-356f-4930-b29b-1254c7902306",
+      "release_id": "10ca850d-3581-4a2c-8a3a-2c1526195e01",
+      "format_code": "PAPERBACK",
+      "quantity": 1,
+      "description": null,
+      "technical_notes": null,
+      "position": 1,
+      "created_at": "2026-01-05T12:00:00Z"
+    },
+    {
+      "id": "fbf75c75-c1b7-459a-b6fe-3356997ed1e2",
+      "release_id": "da64b10f-a2a8-4bb1-b5af-dbad01094a18",
+      "format_code": "MASS_MARKET_PAPERBACK",
+      "quantity": 1,
+      "description": null,
+      "technical_notes": null,
+      "position": 1,
+      "created_at": "2026-01-05T12:00:00Z"
+    },
+    {
+      "id": "9ba373cd-5bf5-4fb9-a968-db2bb00c72d6",
+      "release_id": "ea83bfd6-01dd-446e-840b-e38fdbac77b2",
+      "format_code": "PAPERBACK",
+      "quantity": 1,
+      "description": null,
+      "technical_notes": null,
+      "position": 1,
+      "created_at": "2026-01-05T12:00:00Z"
+    },
+    {
+      "id": "942fa525-822b-480f-9b65-41219b9f199d",
+      "release_id": "3f1e8858-3972-49ff-b446-3a534762a9f6",
+      "format_code": "DVD",
+      "quantity": 1,
+      "description": "Region 1",
+      "technical_notes": null,
+      "position": 1,
+      "created_at": "2026-01-05T12:00:00Z"
+    },
+    {
+      "id": "1ecb01ec-ca38-46ae-8a76-1130ccf135ad",
+      "release_id": "e793af02-7be3-4ba0-8b1b-e902149f3e0e",
+      "format_code": "BLU_RAY",
+      "quantity": 1,
+      "description": "Region A",
+      "technical_notes": null,
+      "position": 1,
+      "created_at": "2026-01-05T12:00:00Z"
+    },
+    {
+      "id": "f9553184-c38c-475b-aa2f-b660f714700b",
+      "release_id": "74dfaf08-5fd7-4595-81be-07ecd31072ee",
+      "format_code": "UHD_4K_BLURAY",
+      "quantity": 1,
+      "description": null,
+      "technical_notes": null,
+      "position": 1,
+      "created_at": "2026-01-05T12:00:00Z"
+    },
+    {
+      "id": "e87e2cac-b722-4560-ba45-57c28b005183",
+      "release_id": "a56b7b96-00a4-4e28-bf86-45d5caf03ba5",
+      "format_code": "DIGITAL_VIDEO_LICENSE",
+      "quantity": 1,
+      "description": null,
+      "technical_notes": null,
+      "position": 1,
+      "created_at": "2026-01-05T12:00:00Z"
+    },
+    {
+      "id": "9671e971-310d-4e6e-9bda-87795338f041",
+      "release_id": "deeb8253-17d0-4b37-9f9d-7fbc15f935d7",
+      "format_code": "DIGITAL_VIDEO_FILE",
+      "quantity": 1,
+      "description": null,
+      "technical_notes": null,
+      "position": 1,
+      "created_at": "2026-01-05T12:00:00Z"
+    },
+    {
+      "id": "d45e5767-dbe8-4d9e-a27d-5d436ee51443",
+      "release_id": "8e14258c-fd84-4007-9af8-f94d0ae69d2d",
+      "format_code": "DVD",
+      "quantity": 1,
+      "description": "Region 1",
+      "technical_notes": null,
+      "position": 1,
+      "created_at": "2026-01-05T12:00:00Z"
+    },
+    {
+      "id": "62d77525-b962-4aa6-8d56-965e10691ac5",
+      "release_id": "8e14258c-fd84-4007-9af8-f94d0ae69d2d",
+      "format_code": "BLU_RAY",
+      "quantity": 1,
+      "description": null,
+      "technical_notes": null,
+      "position": 2,
+      "created_at": "2026-01-05T12:00:00Z"
+    },
+    {
+      "id": "7ffd0d1d-27e8-49f6-a81a-59b2afe2404b",
+      "release_id": "052886f1-b9f1-4a34-bda5-3ca954bff17b",
+      "format_code": "UHD_4K_BLURAY",
+      "quantity": 3,
+      "description": "One disc per film",
+      "technical_notes": null,
+      "position": 1,
+      "created_at": "2026-01-05T12:00:00Z"
+    },
+    {
+      "id": "ceca2d5f-b50c-4827-b6f7-d2c0e4775170",
+      "release_id": "052886f1-b9f1-4a34-bda5-3ca954bff17b",
+      "format_code": "BLU_RAY",
+      "quantity": 1,
+      "description": "Bonus features disc",
+      "technical_notes": null,
+      "position": 2,
+      "created_at": "2026-01-05T12:00:00Z"
+    },
+    {
+      "id": "71b7ae2a-3a72-458d-9b31-2da082db95d8",
+      "release_id": "90f20bbf-71f5-44b2-a91a-ac10d3d8fd44",
+      "format_code": "DVD",
+      "quantity": null,
+      "description": "Disc count unverified",
+      "technical_notes": null,
+      "position": 1,
+      "created_at": "2026-01-05T12:00:00Z"
+    },
+    {
+      "id": "55afad3e-d315-4100-be74-c108348e4d8f",
+      "release_id": "69a63c1f-7a5e-4d1b-91c8-58209d2a1cef",
+      "format_code": "DVD",
+      "quantity": 24,
+      "description": null,
+      "technical_notes": null,
+      "position": 1,
+      "created_at": "2026-01-05T12:00:00Z"
+    },
+    {
+      "id": "25370cc4-793d-4f56-9540-e0239256e428",
+      "release_id": "211c6b98-6105-4c58-a84f-e72ac4ade4d1",
+      "format_code": "DVD",
+      "quantity": 1,
+      "description": null,
+      "technical_notes": null,
+      "position": 1,
+      "created_at": "2026-01-05T12:00:00Z"
+    },
+    {
+      "id": "fb86dcd1-d170-45b0-b067-111139dc0a6b",
+      "release_id": "dd849054-a14c-4553-9af9-bb898f61f010",
+      "format_code": "DVD",
+      "quantity": 1,
+      "description": null,
+      "technical_notes": null,
+      "position": 1,
+      "created_at": "2026-01-05T12:00:00Z"
+    },
+    {
+      "id": "0a392545-94bb-4484-9cef-260d65301724",
+      "release_id": "957a9ff3-7d2c-4c7a-8da1-27fb2ff2c81a",
+      "format_code": "DVD",
+      "quantity": 1,
+      "description": null,
+      "technical_notes": null,
+      "position": 1,
+      "created_at": "2026-01-05T12:00:00Z"
+    }
+  ],
+  "release_season_coverage": [
+    {
+      "id": "e56ca2b1-f514-4eb6-af4a-11c7bef624a9",
+      "release_content_id": "e973795a-75c9-42c2-947f-5d6269dea8a4",
+      "season_number": 1,
+      "coverage_status": "COMPLETE",
+      "verified": 1,
+      "episode_subset": null,
+      "notes": null,
+      "created_at": "2026-01-05T12:00:00Z"
+    },
+    {
+      "id": "613d7777-df41-419c-851c-9148a77603f6",
+      "release_content_id": "e973795a-75c9-42c2-947f-5d6269dea8a4",
+      "season_number": 2,
+      "coverage_status": "COMPLETE",
+      "verified": 1,
+      "episode_subset": null,
+      "notes": null,
+      "created_at": "2026-01-05T12:00:00Z"
+    },
+    {
+      "id": "9ac03047-d2a9-45c3-86ef-4aa17a3a24ed",
+      "release_content_id": "e973795a-75c9-42c2-947f-5d6269dea8a4",
+      "season_number": 3,
+      "coverage_status": "COMPLETE",
+      "verified": 1,
+      "episode_subset": null,
+      "notes": null,
+      "created_at": "2026-01-05T12:00:00Z"
+    },
+    {
+      "id": "9624f948-c8c9-47c0-a106-984534388e44",
+      "release_content_id": "e973795a-75c9-42c2-947f-5d6269dea8a4",
+      "season_number": 4,
+      "coverage_status": "COMPLETE",
+      "verified": 1,
+      "episode_subset": null,
+      "notes": null,
+      "created_at": "2026-01-05T12:00:00Z"
+    },
+    {
+      "id": "be8a084c-fde6-4138-a47d-cd9177f6d32d",
+      "release_content_id": "e973795a-75c9-42c2-947f-5d6269dea8a4",
+      "season_number": 5,
+      "coverage_status": "COMPLETE",
+      "verified": 1,
+      "episode_subset": null,
+      "notes": null,
+      "created_at": "2026-01-05T12:00:00Z"
+    },
+    {
+      "id": "5be6e6b1-3ba7-45cd-9dd4-3bfa590e9331",
+      "release_content_id": "cee8d3a9-ebfd-41d1-8396-82a3339f4921",
+      "season_number": 6,
+      "coverage_status": "COMPLETE",
+      "verified": 1,
+      "episode_subset": null,
+      "notes": null,
+      "created_at": "2026-01-05T12:00:00Z"
+    },
+    {
+      "id": "13d84fba-350b-4163-b9ea-04a72de063b9",
+      "release_content_id": "cee8d3a9-ebfd-41d1-8396-82a3339f4921",
+      "season_number": 7,
+      "coverage_status": "COMPLETE",
+      "verified": 1,
+      "episode_subset": null,
+      "notes": null,
+      "created_at": "2026-01-05T12:00:00Z"
+    },
+    {
+      "id": "67c859cc-b6b1-4811-949d-b0f240e6cab4",
+      "release_content_id": "cee8d3a9-ebfd-41d1-8396-82a3339f4921",
+      "season_number": 8,
+      "coverage_status": "COMPLETE",
+      "verified": 1,
+      "episode_subset": null,
+      "notes": null,
+      "created_at": "2026-01-05T12:00:00Z"
+    },
+    {
+      "id": "4baa6a1f-4683-4dfa-8679-74568c5a333b",
+      "release_content_id": "cee8d3a9-ebfd-41d1-8396-82a3339f4921",
+      "season_number": 9,
+      "coverage_status": "COMPLETE",
+      "verified": 1,
+      "episode_subset": null,
+      "notes": null,
+      "created_at": "2026-01-05T12:00:00Z"
+    },
+    {
+      "id": "80e1954e-ea8b-46f2-bae9-976fd3722416",
+      "release_content_id": "64727e9d-b9ef-4231-89e0-468130776ee8",
+      "season_number": 0,
+      "coverage_status": "PARTIAL",
+      "verified": 0,
+      "episode_subset": null,
+      "notes": "Specials: some episodes only; coverage unverified",
+      "created_at": "2026-01-05T12:00:00Z"
+    },
+    {
+      "id": "263ac47b-7179-49b5-bf1b-af8bd0ed5b6b",
+      "release_content_id": "fc86ef01-6697-47fd-b75b-b41c589d8211",
+      "season_number": 1,
+      "coverage_status": "UNKNOWN",
+      "verified": 0,
+      "episode_subset": null,
+      "notes": "Coverage unverified",
+      "created_at": "2026-01-05T12:00:00Z"
+    }
+  ],
+  "identifiers": [
+    {
+      "id": "28e11de8-04d1-4269-b81a-ab8ee34253ac",
+      "work_id": null,
+      "release_id": "c42f58f4-2497-4b2c-9a44-9f547018da2b",
+      "scheme": "ISBN_13",
+      "input_scheme": "ISBN_10",
+      "raw_value": "1-00-000010-9",
+      "normalized_value": "9781000000108",
+      "match_key": "09781000000108",
+      "symbology": null,
+      "source": "MANUAL_ENTRY",
+      "source_detail": null,
+      "custom_label": null,
+      "validation_state": "VALID",
+      "evidence": null,
+      "created_by_actor": "user:admin_demo",
+      "created_at": "2026-01-05T12:00:00Z"
+    },
+    {
+      "id": "debd9544-1f13-4591-b837-436b8821fe64",
+      "work_id": null,
+      "release_id": "10ca850d-3581-4a2c-8a3a-2c1526195e01",
+      "scheme": "ISBN_13",
+      "input_scheme": "ISBN_13",
+      "raw_value": "9781000000207",
+      "normalized_value": "9781000000207",
+      "match_key": "09781000000207",
+      "symbology": "EAN_13",
+      "source": "OPTICAL_SCAN",
+      "source_detail": null,
+      "custom_label": null,
+      "validation_state": "VALID",
+      "evidence": {
+        "addon": {
+          "symbology": "EAN_5",
+          "value": "51299"
+        }
+      },
+      "created_by_actor": "user:admin_demo",
+      "created_at": "2026-01-05T12:00:00Z"
+    },
+    {
+      "id": "d8d19811-7544-4a30-8a6d-7719f6070d8c",
+      "work_id": null,
+      "release_id": "da64b10f-a2a8-4bb1-b5af-dbad01094a18",
+      "scheme": "UPC_A",
+      "input_scheme": "UPC_A",
+      "raw_value": "0 77000 00010 1",
+      "normalized_value": "077000000101",
+      "match_key": "00077000000101",
+      "symbology": "UPC_A",
+      "source": "OPTICAL_SCAN",
+      "source_detail": null,
+      "custom_label": null,
+      "validation_state": "VALID",
+      "evidence": {
+        "location": "cover"
+      },
+      "created_by_actor": "user:admin_demo",
+      "created_at": "2026-01-05T12:00:00Z"
+    },
+    {
+      "id": "3dec0142-9f75-4da2-b203-aabe5088b24b",
+      "work_id": null,
+      "release_id": "da64b10f-a2a8-4bb1-b5af-dbad01094a18",
+      "scheme": "ISBN_13",
+      "input_scheme": "ISBN_13",
+      "raw_value": "9780000000309",
+      "normalized_value": "9780000000309",
+      "match_key": "09780000000309",
+      "symbology": "EAN_13",
+      "source": "OPTICAL_SCAN",
+      "source_detail": null,
+      "custom_label": null,
+      "validation_state": "VALID",
+      "evidence": {
+        "location": "inside front cover"
+      },
+      "created_by_actor": "user:admin_demo",
+      "created_at": "2026-01-05T12:00:00Z"
+    },
+    {
+      "id": "d1373b4c-5740-4346-91d1-ac742d4b0eb8",
+      "work_id": null,
+      "release_id": "ea83bfd6-01dd-446e-840b-e38fdbac77b2",
+      "scheme": "ISBN_13",
+      "input_scheme": "ISBN_13",
+      "raw_value": "979-1-00-000040-4",
+      "normalized_value": "9791000000404",
+      "match_key": "09791000000404",
+      "symbology": "EAN_13",
+      "source": "OPTICAL_SCAN",
+      "source_detail": null,
+      "custom_label": null,
+      "validation_state": "VALID",
+      "evidence": null,
+      "created_by_actor": "user:admin_demo",
+      "created_at": "2026-01-05T12:00:00Z"
+    },
+    {
+      "id": "f9950cb4-4e0a-463c-909a-f98464c0ae60",
+      "work_id": null,
+      "release_id": "3f1e8858-3972-49ff-b446-3a534762a9f6",
+      "scheme": "UPC_A",
+      "input_scheme": "UPC_E",
+      "raw_value": "08501103",
+      "normalized_value": "085000000113",
+      "match_key": "00085000000113",
+      "symbology": "UPC_E",
+      "source": "OPTICAL_SCAN",
+      "source_detail": null,
+      "custom_label": null,
+      "validation_state": "VALID",
+      "evidence": null,
+      "created_by_actor": "user:admin_demo",
+      "created_at": "2026-01-05T12:00:00Z"
+    },
+    {
+      "id": "24bac1ee-8da7-468b-8976-54e4c4edcedf",
+      "work_id": null,
+      "release_id": "e793af02-7be3-4ba0-8b1b-e902149f3e0e",
+      "scheme": "UPC_A",
+      "input_scheme": "EAN_13",
+      "raw_value": "0085000000229",
+      "normalized_value": "085000000229",
+      "match_key": "00085000000229",
+      "symbology": "EAN_13",
+      "source": "OPTICAL_SCAN",
+      "source_detail": null,
+      "custom_label": null,
+      "validation_state": "VALID",
+      "evidence": null,
+      "created_by_actor": "user:admin_demo",
+      "created_at": "2026-01-05T12:00:00Z"
+    },
+    {
+      "id": "bfc0031b-38e4-4d61-b572-900fa879bfba",
+      "work_id": null,
+      "release_id": "74dfaf08-5fd7-4595-81be-07ecd31072ee",
+      "scheme": "UPC_A",
+      "input_scheme": "UPC_A",
+      "raw_value": "085000000335",
+      "normalized_value": "085000000335",
+      "match_key": "00085000000335",
+      "symbology": "UPC_A",
+      "source": "OPTICAL_SCAN",
+      "source_detail": null,
+      "custom_label": null,
+      "validation_state": "VALID",
+      "evidence": null,
+      "created_by_actor": "user:admin_demo",
+      "created_at": "2026-01-05T12:00:00Z"
+    },
+    {
+      "id": "9ef80c01-bd41-4473-ae87-e9ea0718cae0",
+      "work_id": null,
+      "release_id": "8e14258c-fd84-4007-9af8-f94d0ae69d2d",
+      "scheme": "UPC_A",
+      "input_scheme": "UPC_A",
+      "raw_value": "085000000441",
+      "normalized_value": "085000000441",
+      "match_key": "00085000000441",
+      "symbology": "UPC_A",
+      "source": "OPTICAL_SCAN",
+      "source_detail": null,
+      "custom_label": null,
+      "validation_state": "VALID",
+      "evidence": null,
+      "created_by_actor": "user:admin_demo",
+      "created_at": "2026-01-05T12:00:00Z"
+    },
+    {
+      "id": "f8cb2f89-d7f4-40bd-8ef8-cf2bfad16244",
+      "work_id": null,
+      "release_id": "052886f1-b9f1-4a34-bda5-3ca954bff17b",
+      "scheme": "EAN_13",
+      "input_scheme": "EAN_13",
+      "raw_value": "5010000000554",
+      "normalized_value": "5010000000554",
+      "match_key": "05010000000554",
+      "symbology": "EAN_13",
+      "source": "OPTICAL_SCAN",
+      "source_detail": null,
+      "custom_label": null,
+      "validation_state": "VALID",
+      "evidence": null,
+      "created_by_actor": "user:admin_demo",
+      "created_at": "2026-01-05T12:00:00Z"
+    },
+    {
+      "id": "3960a86c-047b-4049-92be-a3a0a284238d",
+      "work_id": null,
+      "release_id": "052886f1-b9f1-4a34-bda5-3ca954bff17b",
+      "scheme": "GTIN_14",
+      "input_scheme": "GTIN_14",
+      "raw_value": "15010000000551",
+      "normalized_value": "15010000000551",
+      "match_key": "15010000000551",
+      "symbology": "ITF_14",
+      "source": "OPTICAL_SCAN",
+      "source_detail": null,
+      "custom_label": null,
+      "validation_state": "VALID",
+      "evidence": {
+        "location": "shipping carton"
+      },
+      "created_by_actor": "user:admin_demo",
+      "created_at": "2026-01-05T12:00:00Z"
+    },
+    {
+      "id": "f37a959c-d096-44d0-b188-39139d274e48",
+      "work_id": null,
+      "release_id": "90f20bbf-71f5-44b2-a91a-ac10d3d8fd44",
+      "scheme": "UPC_A",
+      "input_scheme": "UPC_A",
+      "raw_value": "086000000110",
+      "normalized_value": "086000000110",
+      "match_key": "00086000000110",
+      "symbology": "UPC_A",
+      "source": "OPTICAL_SCAN",
+      "source_detail": null,
+      "custom_label": null,
+      "validation_state": "VALID",
+      "evidence": null,
+      "created_by_actor": "user:admin_demo",
+      "created_at": "2026-01-05T12:00:00Z"
+    },
+    {
+      "id": "f457e9db-40a4-481f-955e-3a0e6466b4f3",
+      "work_id": null,
+      "release_id": "69a63c1f-7a5e-4d1b-91c8-58209d2a1cef",
+      "scheme": "UPC_A",
+      "input_scheme": "UPC_A",
+      "raw_value": "086000000226",
+      "normalized_value": "086000000226",
+      "match_key": "00086000000226",
+      "symbology": "UPC_A",
+      "source": "OPTICAL_SCAN",
+      "source_detail": null,
+      "custom_label": null,
+      "validation_state": "VALID",
+      "evidence": null,
+      "created_by_actor": "user:admin_demo",
+      "created_at": "2026-01-05T12:00:00Z"
+    },
+    {
+      "id": "197a9aec-ba74-4502-bf42-2736dad787e4",
+      "work_id": null,
+      "release_id": "211c6b98-6105-4c58-a84f-e72ac4ade4d1",
+      "scheme": "UPC_A",
+      "input_scheme": "UPC_A",
+      "raw_value": "086000000332",
+      "normalized_value": "086000000332",
+      "match_key": "00086000000332",
+      "symbology": "UPC_A",
+      "source": "OPTICAL_SCAN",
+      "source_detail": null,
+      "custom_label": null,
+      "validation_state": "VALID",
+      "evidence": null,
+      "created_by_actor": "user:admin_demo",
+      "created_at": "2026-01-05T12:00:00Z"
+    },
+    {
+      "id": "01c58f87-dc8f-47d5-b57e-d24d899a3bba",
+      "work_id": null,
+      "release_id": "6fb26810-afb8-445c-88fd-5d32a8ff6563",
+      "scheme": "CUSTOM",
+      "input_scheme": "UPC_A",
+      "raw_value": "0 12345 67890 3",
+      "normalized_value": "012345678903",
+      "match_key": null,
+      "symbology": "UPC_A",
+      "source": "OPTICAL_SCAN",
+      "source_detail": null,
+      "custom_label": null,
+      "validation_state": "INVALID_CHECKSUM",
+      "evidence": {
+        "confirmed_by": "user:editor_demo",
+        "note": "Saved unverified after check-digit failure"
+      },
+      "created_by_actor": "user:admin_demo",
+      "created_at": "2026-01-05T12:00:00Z"
+    },
+    {
+      "id": "e6e0a93d-af85-48c2-bde7-54601286955a",
+      "work_id": null,
+      "release_id": "dd849054-a14c-4553-9af9-bb898f61f010",
+      "scheme": "UPC_A",
+      "input_scheme": "UPC_A",
+      "raw_value": "087000000193",
+      "normalized_value": "087000000193",
+      "match_key": "00087000000193",
+      "symbology": null,
+      "source": "PROVIDER",
+      "source_detail": "fixture_alpha",
+      "custom_label": null,
+      "validation_state": "VALID",
+      "evidence": null,
+      "created_by_actor": "system:METADATA_FETCH",
+      "created_at": "2026-01-05T12:00:00Z"
+    },
+    {
+      "id": "b08aac45-2c8b-457d-8983-ab307734c13b",
+      "work_id": null,
+      "release_id": "957a9ff3-7d2c-4c7a-8da1-27fb2ff2c81a",
+      "scheme": "UPC_A",
+      "input_scheme": "UPC_A",
+      "raw_value": "087000000193",
+      "normalized_value": "087000000193",
+      "match_key": "00087000000193",
+      "symbology": null,
+      "source": "PROVIDER",
+      "source_detail": "fixture_beta",
+      "custom_label": null,
+      "validation_state": "VALID",
+      "evidence": null,
+      "created_by_actor": "system:METADATA_FETCH",
+      "created_at": "2026-01-05T12:00:00Z"
+    },
+    {
+      "id": "ef770af9-8250-4e7a-8903-bdd582820c52",
+      "work_id": "5219cb79-63bf-4387-b55b-91ef576a8e14",
+      "release_id": null,
+      "scheme": "OPEN_LIBRARY_WORK",
+      "input_scheme": "OPEN_LIBRARY_WORK",
+      "raw_value": "OL90001W",
+      "normalized_value": "OL90001W",
+      "match_key": null,
+      "symbology": null,
+      "source": "PROVIDER",
+      "source_detail": "openlibrary",
+      "custom_label": null,
+      "validation_state": "UNCHECKED",
+      "evidence": null,
+      "created_by_actor": "system:METADATA_FETCH",
+      "created_at": "2026-01-05T12:00:00Z"
+    },
+    {
+      "id": "f5cde476-6c7b-43c5-8ea8-45ad2fb9e1d1",
+      "work_id": null,
+      "release_id": "c42f58f4-2497-4b2c-9a44-9f547018da2b",
+      "scheme": "OPEN_LIBRARY_EDITION",
+      "input_scheme": "OPEN_LIBRARY_EDITION",
+      "raw_value": "OL90001M",
+      "normalized_value": "OL90001M",
+      "match_key": null,
+      "symbology": null,
+      "source": "PROVIDER",
+      "source_detail": "openlibrary",
+      "custom_label": null,
+      "validation_state": "UNCHECKED",
+      "evidence": null,
+      "created_by_actor": "system:METADATA_FETCH",
+      "created_at": "2026-01-05T12:00:00Z"
+    },
+    {
+      "id": "3ef4791f-62d2-49ac-a000-d24401aa633f",
+      "work_id": null,
+      "release_id": "10ca850d-3581-4a2c-8a3a-2c1526195e01",
+      "scheme": "GOOGLE_BOOKS_VOLUME",
+      "input_scheme": "GOOGLE_BOOKS_VOLUME",
+      "raw_value": "zYxW9AAAAcAAJ",
+      "normalized_value": "zYxW9AAAAcAAJ",
+      "match_key": null,
+      "symbology": null,
+      "source": "PROVIDER",
+      "source_detail": "googlebooks",
+      "custom_label": null,
+      "validation_state": "UNCHECKED",
+      "evidence": null,
+      "created_by_actor": "system:METADATA_FETCH",
+      "created_at": "2026-01-05T12:00:00Z"
+    },
+    {
+      "id": "2e2c5747-a849-4d05-9385-4702b0bf2994",
+      "work_id": "b60a236f-0ff6-4553-9625-5da8de2ae969",
+      "release_id": null,
+      "scheme": "TMDB_MOVIE",
+      "input_scheme": "TMDB_MOVIE",
+      "raw_value": "900001",
+      "normalized_value": "900001",
+      "match_key": null,
+      "symbology": null,
+      "source": "PROVIDER",
+      "source_detail": "tmdb",
+      "custom_label": null,
+      "validation_state": "UNCHECKED",
+      "evidence": null,
+      "created_by_actor": "system:METADATA_FETCH",
+      "created_at": "2026-01-05T12:00:00Z"
+    },
+    {
+      "id": "a7485f69-4312-4b0f-99b8-0536f8cb89eb",
+      "work_id": "d073923a-eb77-48fa-85da-341472119479",
+      "release_id": null,
+      "scheme": "TMDB_TV",
+      "input_scheme": "TMDB_TV",
+      "raw_value": "90101",
+      "normalized_value": "90101",
+      "match_key": null,
+      "symbology": null,
+      "source": "PROVIDER",
+      "source_detail": "tmdb",
+      "custom_label": null,
+      "validation_state": "UNCHECKED",
+      "evidence": null,
+      "created_by_actor": "system:METADATA_FETCH",
+      "created_at": "2026-01-05T12:00:00Z"
+    }
+  ],
+  "holdings": [
+    {
+      "id": "b7b188db-5d80-4c13-bafc-11e23b45dde6",
+      "release_id": "c42f58f4-2497-4b2c-9a44-9f547018da2b",
+      "ownership_kind": "PHYSICAL",
+      "owner_person_id": "bfd112fa-1663-41d2-b6b2-59b7ff3cad03",
+      "location_id": "2ca6511e-d858-48a7-a314-e5f98b626dee",
+      "digital_provider_id": null,
+      "status": "OWNED",
+      "condition": "GOOD",
+      "acquired_on": "2012-01-15",
+      "purchase_amount_minor": 2499,
+      "currency_code": "USD",
+      "notes": "Copy 1",
+      "revision": 1,
+      "created_by_actor": "user:admin_demo",
+      "modified_by_actor": "user:admin_demo",
+      "created_at": "2026-01-05T12:00:00Z",
+      "updated_at": "2026-01-05T12:00:00Z"
+    },
+    {
+      "id": "00e1c42a-602a-47a2-a4e0-31b4eb39772c",
+      "release_id": "c42f58f4-2497-4b2c-9a44-9f547018da2b",
+      "ownership_kind": "PHYSICAL",
+      "owner_person_id": "bfd112fa-1663-41d2-b6b2-59b7ff3cad03",
+      "location_id": "b70ddfc3-150e-4243-a034-6a27027b0b7b",
+      "digital_provider_id": null,
+      "status": "OWNED",
+      "condition": "FAIR",
+      "acquired_on": null,
+      "purchase_amount_minor": null,
+      "currency_code": null,
+      "notes": "Copy 2 (spare)",
+      "revision": 1,
+      "created_by_actor": "user:admin_demo",
+      "modified_by_actor": "user:admin_demo",
+      "created_at": "2026-01-05T12:00:00Z",
+      "updated_at": "2026-01-05T12:00:00Z"
+    },
+    {
+      "id": "f28b0f84-54fe-4a0b-9426-84ea22bf9152",
+      "release_id": "10ca850d-3581-4a2c-8a3a-2c1526195e01",
+      "ownership_kind": "PHYSICAL",
+      "owner_person_id": "d5dc1093-c940-4faf-81b5-8c8dd7fc1aeb",
+      "location_id": "2ca6511e-d858-48a7-a314-e5f98b626dee",
+      "digital_provider_id": null,
+      "status": "OWNED",
+      "condition": "GOOD",
+      "acquired_on": "2014-03-02",
+      "purchase_amount_minor": 1599,
+      "currency_code": "USD",
+      "notes": null,
+      "revision": 1,
+      "created_by_actor": "user:admin_demo",
+      "modified_by_actor": "user:admin_demo",
+      "created_at": "2026-01-05T12:00:00Z",
+      "updated_at": "2026-01-05T12:00:00Z"
+    },
+    {
+      "id": "e70afd4e-bcb0-482c-910e-ed2c0ff7b396",
+      "release_id": "da64b10f-a2a8-4bb1-b5af-dbad01094a18",
+      "ownership_kind": "PHYSICAL",
+      "owner_person_id": "bfd112fa-1663-41d2-b6b2-59b7ff3cad03",
+      "location_id": null,
+      "digital_provider_id": null,
+      "status": "LOST",
+      "condition": "POOR",
+      "acquired_on": null,
+      "purchase_amount_minor": null,
+      "currency_code": null,
+      "notes": "Lent out and never returned.",
+      "revision": 1,
+      "created_by_actor": "user:admin_demo",
+      "modified_by_actor": "user:admin_demo",
+      "created_at": "2026-01-05T12:00:00Z",
+      "updated_at": "2026-01-05T12:00:00Z"
+    },
+    {
+      "id": "a195b7ea-3819-4c32-b0fc-a282e3a47d92",
+      "release_id": "ea83bfd6-01dd-446e-840b-e38fdbac77b2",
+      "ownership_kind": "PHYSICAL",
+      "owner_person_id": "d5dc1093-c940-4faf-81b5-8c8dd7fc1aeb",
+      "location_id": "b70ddfc3-150e-4243-a034-6a27027b0b7b",
+      "digital_provider_id": null,
+      "status": "OWNED",
+      "condition": "NEW",
+      "acquired_on": "2020-03-10",
+      "purchase_amount_minor": 1299,
+      "currency_code": "USD",
+      "notes": null,
+      "revision": 1,
+      "created_by_actor": "user:admin_demo",
+      "modified_by_actor": "user:admin_demo",
+      "created_at": "2026-01-05T12:00:00Z",
+      "updated_at": "2026-01-05T12:00:00Z"
+    },
+    {
+      "id": "e5b42a76-9e41-45f2-87f8-76ed88e51ea2",
+      "release_id": "3f1e8858-3972-49ff-b446-3a534762a9f6",
+      "ownership_kind": "PHYSICAL",
+      "owner_person_id": "bfd112fa-1663-41d2-b6b2-59b7ff3cad03",
+      "location_id": "4293e712-28b8-4450-8599-b99178efe767",
+      "digital_provider_id": null,
+      "status": "NO_LONGER_OWNED",
+      "condition": "GOOD",
+      "acquired_on": "2002-05-01",
+      "purchase_amount_minor": 1999,
+      "currency_code": "USD",
+      "notes": "Donated.",
+      "revision": 1,
+      "created_by_actor": "user:admin_demo",
+      "modified_by_actor": "user:admin_demo",
+      "created_at": "2026-01-05T12:00:00Z",
+      "updated_at": "2026-01-05T12:00:00Z"
+    },
+    {
+      "id": "c9d24a2b-ba24-4a47-a987-280186437340",
+      "release_id": "e793af02-7be3-4ba0-8b1b-e902149f3e0e",
+      "ownership_kind": "PHYSICAL",
+      "owner_person_id": "bfd112fa-1663-41d2-b6b2-59b7ff3cad03",
+      "location_id": "4293e712-28b8-4450-8599-b99178efe767",
+      "digital_provider_id": null,
+      "status": "OWNED",
+      "condition": "GOOD",
+      "acquired_on": null,
+      "purchase_amount_minor": null,
+      "currency_code": null,
+      "notes": null,
+      "revision": 1,
+      "created_by_actor": "user:admin_demo",
+      "modified_by_actor": "user:admin_demo",
+      "created_at": "2026-01-05T12:00:00Z",
+      "updated_at": "2026-01-05T12:00:00Z"
+    },
+    {
+      "id": "fc0219aa-4c45-47f5-b3a4-5c4255371ae4",
+      "release_id": "74dfaf08-5fd7-4595-81be-07ecd31072ee",
+      "ownership_kind": "PHYSICAL",
+      "owner_person_id": "bfd112fa-1663-41d2-b6b2-59b7ff3cad03",
+      "location_id": "4293e712-28b8-4450-8599-b99178efe767",
+      "digital_provider_id": null,
+      "status": "OWNED",
+      "condition": "NEW",
+      "acquired_on": "2020-11-01",
+      "purchase_amount_minor": 2999,
+      "currency_code": "USD",
+      "notes": null,
+      "revision": 1,
+      "created_by_actor": "user:admin_demo",
+      "modified_by_actor": "user:admin_demo",
+      "created_at": "2026-01-05T12:00:00Z",
+      "updated_at": "2026-01-05T12:00:00Z"
+    },
+    {
+      "id": "4f08496f-17dc-4a14-85ac-0881e6d0b152",
+      "release_id": "a56b7b96-00a4-4e28-bf86-45d5caf03ba5",
+      "ownership_kind": "STOREFRONT_ENTITLEMENT",
+      "owner_person_id": "bfd112fa-1663-41d2-b6b2-59b7ff3cad03",
+      "location_id": null,
+      "digital_provider_id": "b5d2dee5-6da6-4a30-af8b-625d4076de0b",
+      "status": "OWNED",
+      "condition": null,
+      "acquired_on": "2017-02-14",
+      "purchase_amount_minor": 999,
+      "currency_code": "USD",
+      "notes": "Storefront license; not proof of a file.",
+      "revision": 1,
+      "created_by_actor": "user:admin_demo",
+      "modified_by_actor": "user:admin_demo",
+      "created_at": "2026-01-05T12:00:00Z",
+      "updated_at": "2026-01-05T12:00:00Z"
+    },
+    {
+      "id": "7d7cafc5-65d6-438e-be94-314337d9c318",
+      "release_id": "deeb8253-17d0-4b37-9f9d-7fbc15f935d7",
+      "ownership_kind": "OWNED_FILE",
+      "owner_person_id": "bfd112fa-1663-41d2-b6b2-59b7ff3cad03",
+      "location_id": null,
+      "digital_provider_id": "7cbd20b3-7f84-474b-90d2-d298462f8116",
+      "status": "OWNED",
+      "condition": null,
+      "acquired_on": null,
+      "purchase_amount_minor": null,
+      "currency_code": null,
+      "notes": null,
+      "revision": 1,
+      "created_by_actor": "user:admin_demo",
+      "modified_by_actor": "user:admin_demo",
+      "created_at": "2026-01-05T12:00:00Z",
+      "updated_at": "2026-01-05T12:00:00Z"
+    },
+    {
+      "id": "ad8f09cf-56ba-4e98-838a-acfc4fa15d7f",
+      "release_id": "8e14258c-fd84-4007-9af8-f94d0ae69d2d",
+      "ownership_kind": "PHYSICAL",
+      "owner_person_id": "d5dc1093-c940-4faf-81b5-8c8dd7fc1aeb",
+      "location_id": "4293e712-28b8-4450-8599-b99178efe767",
+      "digital_provider_id": null,
+      "status": "OWNED",
+      "condition": "GOOD",
+      "acquired_on": "2013-01-01",
+      "purchase_amount_minor": 1799,
+      "currency_code": "USD",
+      "notes": null,
+      "revision": 1,
+      "created_by_actor": "user:admin_demo",
+      "modified_by_actor": "user:admin_demo",
+      "created_at": "2026-01-05T12:00:00Z",
+      "updated_at": "2026-01-05T12:00:00Z"
+    },
+    {
+      "id": "8e8b1116-878c-4379-b5b3-a4f2cf09eb59",
+      "release_id": "052886f1-b9f1-4a34-bda5-3ca954bff17b",
+      "ownership_kind": "PHYSICAL",
+      "owner_person_id": "bfd112fa-1663-41d2-b6b2-59b7ff3cad03",
+      "location_id": "4293e712-28b8-4450-8599-b99178efe767",
+      "digital_provider_id": null,
+      "status": "OWNED",
+      "condition": "NEW",
+      "acquired_on": "2022-12-01",
+      "purchase_amount_minor": 8999,
+      "currency_code": "USD",
+      "notes": "One box, three Film Works.",
+      "revision": 1,
+      "created_by_actor": "user:admin_demo",
+      "modified_by_actor": "user:admin_demo",
+      "created_at": "2026-01-05T12:00:00Z",
+      "updated_at": "2026-01-05T12:00:00Z"
+    },
+    {
+      "id": "9f351e60-e0d9-438e-98af-3413890cbf31",
+      "release_id": "90f20bbf-71f5-44b2-a91a-ac10d3d8fd44",
+      "ownership_kind": "PHYSICAL",
+      "owner_person_id": "d5dc1093-c940-4faf-81b5-8c8dd7fc1aeb",
+      "location_id": "b70ddfc3-150e-4243-a034-6a27027b0b7b",
+      "digital_provider_id": null,
+      "status": "OWNED",
+      "condition": "GOOD",
+      "acquired_on": "2009-01-01",
+      "purchase_amount_minor": 6999,
+      "currency_code": "USD",
+      "notes": null,
+      "revision": 1,
+      "created_by_actor": "user:admin_demo",
+      "modified_by_actor": "user:admin_demo",
+      "created_at": "2026-01-05T12:00:00Z",
+      "updated_at": "2026-01-05T12:00:00Z"
+    },
+    {
+      "id": "559394bf-e821-4bcf-91a4-97a677967d01",
+      "release_id": "69a63c1f-7a5e-4d1b-91c8-58209d2a1cef",
+      "ownership_kind": "PHYSICAL",
+      "owner_person_id": "d5dc1093-c940-4faf-81b5-8c8dd7fc1aeb",
+      "location_id": "b70ddfc3-150e-4243-a034-6a27027b0b7b",
+      "digital_provider_id": null,
+      "status": "OWNED",
+      "condition": "GOOD",
+      "acquired_on": "2011-01-01",
+      "purchase_amount_minor": 5999,
+      "currency_code": "USD",
+      "notes": null,
+      "revision": 1,
+      "created_by_actor": "user:admin_demo",
+      "modified_by_actor": "user:admin_demo",
+      "created_at": "2026-01-05T12:00:00Z",
+      "updated_at": "2026-01-05T12:00:00Z"
+    }
+  ],
+  "activity_sessions": [
+    {
+      "id": "70dc79a0-4152-47e5-8f4b-d4a08ec8536f",
+      "person_id": "bfd112fa-1663-41d2-b6b2-59b7ff3cad03",
+      "work_id": "5219cb79-63bf-4387-b55b-91ef576a8e14",
+      "activity_type": "READ",
+      "state": "COMPLETED",
+      "started_on": "2024-02-01",
+      "completed_on": "2024-02-20",
+      "release_id": "c42f58f4-2497-4b2c-9a44-9f547018da2b",
+      "holding_id": "b7b188db-5d80-4c13-bafc-11e23b45dde6",
+      "external_reference_url": null,
+      "revision": 1,
+      "created_by_actor": "user:admin_demo",
+      "modified_by_actor": "user:admin_demo",
+      "created_at": "2026-01-05T12:00:00Z",
+      "updated_at": "2026-01-05T12:00:00Z"
+    },
+    {
+      "id": "04a346ed-7efc-4175-90b6-61e8beeaa83b",
+      "person_id": "bfd112fa-1663-41d2-b6b2-59b7ff3cad03",
+      "work_id": "5219cb79-63bf-4387-b55b-91ef576a8e14",
+      "activity_type": "READ",
+      "state": "COMPLETED",
+      "started_on": "2025-06-01",
+      "completed_on": "2025-06-18",
+      "release_id": "c42f58f4-2497-4b2c-9a44-9f547018da2b",
+      "holding_id": "00e1c42a-602a-47a2-a4e0-31b4eb39772c",
+      "external_reference_url": null,
+      "revision": 1,
+      "created_by_actor": "user:admin_demo",
+      "modified_by_actor": "user:admin_demo",
+      "created_at": "2026-01-05T12:00:00Z",
+      "updated_at": "2026-01-05T12:00:00Z"
+    },
+    {
+      "id": "b679eb48-3ec3-4fc1-be79-1624bf0c1dfa",
+      "person_id": "d5dc1093-c940-4faf-81b5-8c8dd7fc1aeb",
+      "work_id": "5219cb79-63bf-4387-b55b-91ef576a8e14",
+      "activity_type": "READ",
+      "state": "COMPLETED",
+      "started_on": "2025-03-01",
+      "completed_on": "2025-03-30",
+      "release_id": "10ca850d-3581-4a2c-8a3a-2c1526195e01",
+      "holding_id": "f28b0f84-54fe-4a0b-9426-84ea22bf9152",
+      "external_reference_url": null,
+      "revision": 1,
+      "created_by_actor": "user:admin_demo",
+      "modified_by_actor": "user:admin_demo",
+      "created_at": "2026-01-05T12:00:00Z",
+      "updated_at": "2026-01-05T12:00:00Z"
+    },
+    {
+      "id": "0b612fa8-021e-4157-87f9-52aac22909ae",
+      "person_id": "bfd112fa-1663-41d2-b6b2-59b7ff3cad03",
+      "work_id": "d155de4a-9ea2-4add-9d0d-e916a9e1384f",
+      "activity_type": "READ",
+      "state": "COMPLETED",
+      "started_on": "2025-09-01",
+      "completed_on": "2025-09-12",
+      "release_id": null,
+      "holding_id": null,
+      "external_reference_url": null,
+      "revision": 1,
+      "created_by_actor": "user:admin_demo",
+      "modified_by_actor": "user:admin_demo",
+      "created_at": "2026-01-05T12:00:00Z",
+      "updated_at": "2026-01-05T12:00:00Z"
+    },
+    {
+      "id": "702703f8-893a-495b-981d-19d8e494fbfd",
+      "person_id": "d5dc1093-c940-4faf-81b5-8c8dd7fc1aeb",
+      "work_id": "a192e6cd-127a-48b6-8b58-7bb043631fcd",
+      "activity_type": "READ",
+      "state": "READING",
+      "started_on": "2026-10-20",
+      "completed_on": null,
+      "release_id": null,
+      "holding_id": null,
+      "external_reference_url": null,
+      "revision": 1,
+      "created_by_actor": "user:admin_demo",
+      "modified_by_actor": "user:admin_demo",
+      "created_at": "2026-01-05T12:00:00Z",
+      "updated_at": "2026-01-05T12:00:00Z"
+    },
+    {
+      "id": "40cd7f2f-57f1-433d-9bbe-1ca42ad4f0a8",
+      "person_id": "bfd112fa-1663-41d2-b6b2-59b7ff3cad03",
+      "work_id": "e710c48f-4381-4e4c-b20e-e6b0fe8f3ffd",
+      "activity_type": "READ",
+      "state": "WANT_TO_READ",
+      "started_on": null,
+      "completed_on": null,
+      "release_id": null,
+      "holding_id": null,
+      "external_reference_url": null,
+      "revision": 1,
+      "created_by_actor": "user:admin_demo",
+      "modified_by_actor": "user:admin_demo",
+      "created_at": "2026-01-05T12:00:00Z",
+      "updated_at": "2026-01-05T12:00:00Z"
+    },
+    {
+      "id": "57d28427-1230-4450-8d69-0ba9ed523b46",
+      "person_id": "d5dc1093-c940-4faf-81b5-8c8dd7fc1aeb",
+      "work_id": "b60a236f-0ff6-4553-9625-5da8de2ae969",
+      "activity_type": "WATCH",
+      "state": "WATCHING",
+      "started_on": "2026-10-01",
+      "completed_on": null,
+      "release_id": "deeb8253-17d0-4b37-9f9d-7fbc15f935d7",
+      "holding_id": "7d7cafc5-65d6-438e-be94-314337d9c318",
+      "external_reference_url": null,
+      "revision": 1,
+      "created_by_actor": "user:admin_demo",
+      "modified_by_actor": "user:admin_demo",
+      "created_at": "2026-01-05T12:00:00Z",
+      "updated_at": "2026-01-05T12:00:00Z"
+    },
+    {
+      "id": "e9a8b417-13a3-420f-adee-ad651a26e6e5",
+      "person_id": "bfd112fa-1663-41d2-b6b2-59b7ff3cad03",
+      "work_id": "118ef23e-9319-4dc9-ab2a-fd253735dc69",
+      "activity_type": "WATCH",
+      "state": "COMPLETED",
+      "started_on": "2023-12-26",
+      "completed_on": "2023-12-26",
+      "release_id": "052886f1-b9f1-4a34-bda5-3ca954bff17b",
+      "holding_id": "8e8b1116-878c-4379-b5b3-a4f2cf09eb59",
+      "external_reference_url": null,
+      "revision": 1,
+      "created_by_actor": "user:admin_demo",
+      "modified_by_actor": "user:admin_demo",
+      "created_at": "2026-01-05T12:00:00Z",
+      "updated_at": "2026-01-05T12:00:00Z"
+    },
+    {
+      "id": "a26b7351-c981-49db-aad6-fae8af203a16",
+      "person_id": "bfd112fa-1663-41d2-b6b2-59b7ff3cad03",
+      "work_id": "d073923a-eb77-48fa-85da-341472119479",
+      "activity_type": "WATCH",
+      "state": "STOPPED",
+      "started_on": "2024-01-01",
+      "completed_on": null,
+      "release_id": null,
+      "holding_id": null,
+      "external_reference_url": null,
+      "revision": 1,
+      "created_by_actor": "user:admin_demo",
+      "modified_by_actor": "user:admin_demo",
+      "created_at": "2026-01-05T12:00:00Z",
+      "updated_at": "2026-01-05T12:00:00Z"
+    }
+  ],
+  "agent_tokens": [
+    {
+      "id": "02c21244-15e3-4d77-a1fa-ea3205591fec",
+      "public_id": "demoactive01",
+      "secret_sha256": "e715c5fb60d4c92053b4921f6c6111935a53bd393e2e1bb435620489d9aa7a90",
+      "name": "malcador_demo",
+      "description": null,
+      "sponsor_user_id": "8c37bddd-3ab0-4816-a725-754c7045fb04",
+      "scopes": [
+        "catalog:read",
+        "proposals:write"
+      ],
+      "default_person_id": "d5dc1093-c940-4faf-81b5-8c8dd7fc1aeb",
+      "expires_at": "2027-01-01T00:00:00Z",
+      "last_used_at": null,
+      "created_by_user_id": "54b5f983-9109-46f6-81d0-7399b176743a",
+      "revoked_at": null,
+      "revoked_by_user_id": null,
+      "rotated_at": null,
+      "created_at": "2026-01-05T12:00:00Z",
+      "updated_at": "2026-01-05T12:00:00Z"
+    },
+    {
+      "id": "06026600-9fc4-43f8-ba4a-6574e5079654",
+      "public_id": "demoorphan01",
+      "secret_sha256": "482f08b38f00367e21e09fd95e284091ecc599f5a0ade1ea975f6398915e62e1",
+      "name": "orphaned_agent",
+      "description": "Sponsor is disabled: authentication must fail with a sponsor-disabled reason.",
+      "sponsor_user_id": "57ca0e46-cbe9-4a93-82f1-5e4b638ef0a5",
+      "scopes": [
+        "catalog:read"
+      ],
+      "default_person_id": null,
+      "expires_at": null,
+      "last_used_at": "2026-06-01T08:00:00Z",
+      "created_by_user_id": "54b5f983-9109-46f6-81d0-7399b176743a",
+      "revoked_at": null,
+      "revoked_by_user_id": null,
+      "rotated_at": null,
+      "created_at": "2026-01-05T12:00:00Z",
+      "updated_at": "2026-01-05T12:00:00Z"
+    },
+    {
+      "id": "2352d5e4-20d2-43cb-be8a-ef3df844cbe2",
+      "public_id": "demoexpired1",
+      "secret_sha256": "1500abcbdb46b98b32c533e7e4e3eb915edf86dd3fe78fca7c09ea4d4f6ff1ed",
+      "name": "expired_agent",
+      "description": null,
+      "sponsor_user_id": "54b5f983-9109-46f6-81d0-7399b176743a",
+      "scopes": [
+        "catalog:read"
+      ],
+      "default_person_id": null,
+      "expires_at": "2026-01-01T00:00:00Z",
+      "last_used_at": null,
+      "created_by_user_id": "54b5f983-9109-46f6-81d0-7399b176743a",
+      "revoked_at": null,
+      "revoked_by_user_id": null,
+      "rotated_at": null,
+      "created_at": "2026-01-05T12:00:00Z",
+      "updated_at": "2026-01-05T12:00:00Z"
+    },
+    {
+      "id": "3b6f1d2e-8c4a-4f7e-9a2b-5d0c7e1f4a63",
+      "public_id": "demowriter01",
+      "secret_sha256": "1e94687d2ed285b9c966df243422039bd00673e6ce19b68f800f51e4978bfbe9",
+      "name": "scribe_demo",
+      "description": "Catalog-write agent for the stale-update fixture (metadata only).",
+      "sponsor_user_id": "8c37bddd-3ab0-4816-a725-754c7045fb04",
+      "scopes": [
+        "catalog:read",
+        "catalog:write"
+      ],
+      "default_person_id": null,
+      "expires_at": null,
+      "last_used_at": null,
+      "created_by_user_id": "54b5f983-9109-46f6-81d0-7399b176743a",
+      "revoked_at": null,
+      "revoked_by_user_id": null,
+      "rotated_at": null,
+      "created_at": "2026-01-05T12:00:00Z",
+      "updated_at": "2026-01-05T12:00:00Z"
+    }
+  ],
+  "agent_token_person_access": [
+    {
+      "token_id": "02c21244-15e3-4d77-a1fa-ea3205591fec",
+      "person_id": "d5dc1093-c940-4faf-81b5-8c8dd7fc1aeb",
+      "permission": "view",
+      "created_at": "2026-01-05T12:00:00Z"
+    }
+  ],
+  "scan_inputs": [
+    {
+      "id": "a74a4e6c-9b8c-4a63-9330-1e46aa30cf43",
+      "raw": "088000000145",
+      "symbology": "UPC_A",
+      "hint": "video",
+      "expect": {
+        "input_scheme": "UPC_A",
+        "validation_state": "VALID",
+        "canonical_scheme": "UPC_A",
+        "canonical_value": "088000000145",
+        "match_key": "00088000000145",
+        "addon": null,
+        "release_ids": []
+      }
+    },
+    {
+      "id": "0f226d4a-9e0d-401c-862d-9b48f178821d",
+      "raw": "036000291453",
+      "symbology": "UPC_A",
+      "hint": "any",
+      "expect": {
+        "input_scheme": "UPC_A",
+        "validation_state": "INVALID_CHECKSUM",
+        "canonical_scheme": null,
+        "canonical_value": null,
+        "match_key": null,
+        "addon": null,
+        "release_ids": []
+      }
+    },
+    {
+      "id": "99e24c2c-10ba-435f-8ce0-d9d583676541",
+      "raw": "9781000000207 51299",
+      "symbology": "EAN_13",
+      "hint": "book",
+      "expect": {
+        "input_scheme": "ISBN_13",
+        "validation_state": "VALID",
+        "canonical_scheme": "ISBN_13",
+        "canonical_value": "9781000000207",
+        "match_key": "09781000000207",
+        "addon": "51299",
+        "release_ids": [
+          "10ca850d-3581-4a2c-8a3a-2c1526195e01"
+        ]
+      }
+    },
+    {
+      "id": "43a07f88-4e61-42da-9b70-7acfd35ddb68",
+      "raw": "979-1-00-000040-4",
+      "symbology": "EAN_13",
+      "hint": "book",
+      "expect": {
+        "input_scheme": "ISBN_13",
+        "validation_state": "VALID",
+        "canonical_scheme": "ISBN_13",
+        "canonical_value": "9791000000404",
+        "match_key": "09791000000404",
+        "addon": null,
+        "release_ids": [
+          "ea83bfd6-01dd-446e-840b-e38fdbac77b2"
+        ]
+      }
+    },
+    {
+      "id": "9962c157-8529-4de0-99ba-d5ffa1731cef",
+      "raw": "1000000109",
+      "symbology": null,
+      "hint": "book",
+      "expect": {
+        "input_scheme": "ISBN_10",
+        "validation_state": "VALID",
+        "canonical_scheme": "ISBN_13",
+        "canonical_value": "9781000000108",
+        "match_key": "09781000000108",
+        "addon": null,
+        "release_ids": [
+          "c42f58f4-2497-4b2c-9a44-9f547018da2b"
+        ]
+      }
+    },
+    {
+      "id": "85f5f09e-6e53-4ef0-9310-ac59af9eca1d",
+      "raw": "0 77000 00010 1",
+      "symbology": "UPC_A",
+      "hint": "book",
+      "expect": {
+        "input_scheme": "UPC_A",
+        "validation_state": "VALID",
+        "canonical_scheme": "UPC_A",
+        "canonical_value": "077000000101",
+        "match_key": "00077000000101",
+        "addon": null,
+        "release_ids": [
+          "da64b10f-a2a8-4bb1-b5af-dbad01094a18"
+        ]
+      }
+    },
+    {
+      "id": "5e64dd16-ead5-4eb0-886d-9d9ba061d556",
+      "raw": "08501103",
+      "symbology": "UPC_E",
+      "hint": "video",
+      "expect": {
+        "input_scheme": "UPC_E",
+        "validation_state": "VALID",
+        "canonical_scheme": "UPC_A",
+        "canonical_value": "085000000113",
+        "match_key": "00085000000113",
+        "addon": null,
+        "release_ids": [
+          "3f1e8858-3972-49ff-b446-3a534762a9f6"
+        ]
+      }
+    },
+    {
+      "id": "f5fef58f-efb0-42cf-be79-408bc5f2ae8a",
+      "raw": "0085000000229",
+      "symbology": "EAN_13",
+      "hint": "video",
+      "expect": {
+        "input_scheme": "EAN_13",
+        "validation_state": "VALID",
+        "canonical_scheme": "UPC_A",
+        "canonical_value": "085000000229",
+        "match_key": "00085000000229",
+        "addon": null,
+        "release_ids": [
+          "e793af02-7be3-4ba0-8b1b-e902149f3e0e"
+        ]
+      }
+    },
+    {
+      "id": "79ad6f80-745d-46a9-af27-6a6f8e1dc758",
+      "raw": "087000000193",
+      "symbology": "UPC_A",
+      "hint": "video",
+      "expect": {
+        "input_scheme": "UPC_A",
+        "validation_state": "VALID",
+        "canonical_scheme": "UPC_A",
+        "canonical_value": "087000000193",
+        "match_key": "00087000000193",
+        "addon": null,
+        "release_ids": [
+          "957a9ff3-7d2c-4c7a-8da1-27fb2ff2c81a",
+          "dd849054-a14c-4553-9af9-bb898f61f010"
+        ]
+      }
+    },
+    {
+      "id": "9b8cc0cf-3f95-4a15-84fc-0bc090594d94",
+      "raw": "not-a-barcode",
+      "symbology": null,
+      "hint": null,
+      "expect": {
+        "input_scheme": null,
+        "validation_state": "UNSUPPORTED",
+        "canonical_scheme": null,
+        "canonical_value": null,
+        "match_key": null,
+        "addon": null,
+        "release_ids": []
+      }
+    },
+    {
+      "id": "aec5467c-f20a-4d29-8de3-8c380f813f78",
+      "raw": "978-1-00-000010-8",
+      "symbology": "EAN_13",
+      "hint": "book",
+      "expect": {
+        "input_scheme": "ISBN_13",
+        "validation_state": "VALID",
+        "canonical_scheme": "ISBN_13",
+        "canonical_value": "9781000000108",
+        "match_key": "09781000000108",
+        "addon": null,
+        "release_ids": [
+          "c42f58f4-2497-4b2c-9a44-9f547018da2b"
+        ]
+      }
+    },
+    {
+      "id": "4f347fff-ecdf-4842-8cfc-30c9496d7aa5",
+      "raw": "00085000000113",
+      "symbology": null,
+      "hint": "video",
+      "expect": {
+        "input_scheme": "GTIN_14",
+        "validation_state": "VALID",
+        "canonical_scheme": "UPC_A",
+        "canonical_value": "085000000113",
+        "match_key": "00085000000113",
+        "addon": null,
+        "release_ids": [
+          "3f1e8858-3972-49ff-b446-3a534762a9f6"
+        ]
+      }
+    },
+    {
+      "id": "84103b32-7ffd-44ae-848b-312e47854d3a",
+      "raw": "15010000000551",
+      "symbology": "ITF_14",
+      "hint": "video",
+      "expect": {
+        "input_scheme": "GTIN_14",
+        "validation_state": "VALID",
+        "canonical_scheme": "GTIN_14",
+        "canonical_value": "15010000000551",
+        "match_key": "15010000000551",
+        "addon": null,
+        "release_ids": [
+          "052886f1-b9f1-4a34-bda5-3ca954bff17b"
+        ]
+      }
+    }
+  ]
+}

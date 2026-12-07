@@ -1,0 +1,41 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.mypy_cache/
+.ruff_cache/
+.pytest_cache/
+.coverage
+htmlcov/
+*.egg-info/
+dist/
+build/
+
+# Node
+node_modules/
+frontend/dist/
+spikes/**/dist/
+playwright-report/
+test-results/
+
+# Local runtime data — never commit catalog data, secrets or user media
+/data/
+/backups/
+/.perf/
+*.sqlite3
+*.sqlite3-wal
+*.sqlite3-shm
+.env
+*.pem
+*.key
+!tests/fixtures/**/*.pem
+
+# OS / editor
+.DS_Store
+.idea/
+.vscode/
+.claude/
+
+# Scanner spike local HTTPS certs
+spikes/scanner/certs/
+/.dev-data/

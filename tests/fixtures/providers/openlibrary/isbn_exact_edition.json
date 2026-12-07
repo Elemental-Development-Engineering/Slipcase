@@ -1,0 +1,63 @@
+{
+  "_fixture_note": "synthetic",
+  "_request": "GET /isbn/9781000000108.json",
+  "_http_status": 200,
+  "key": "/books/OL90001M",
+  "type": {
+    "key": "/type/edition"
+  },
+  "title": "The Lantern Cartographer",
+  "subtitle": "A Novel",
+  "full_title": "The Lantern Cartographer: A Novel",
+  "authors": [
+    {
+      "key": "/authors/OL90001A"
+    }
+  ],
+  "works": [
+    {
+      "key": "/works/OL90001W"
+    }
+  ],
+  "publishers": [
+    "Fictional House Books"
+  ],
+  "publish_date": "May 2011",
+  "publish_places": [
+    "Springfield"
+  ],
+  "number_of_pages": 412,
+  "physical_format": "Hardcover",
+  "languages": [
+    {
+      "key": "/languages/eng"
+    }
+  ],
+  "isbn_10": [
+    "1000000109"
+  ],
+  "isbn_13": [
+    "9781000000108"
+  ],
+  "covers": [
+    9000001
+  ],
+  "identifiers": {
+    "goodreads": [
+      "9000001"
+    ]
+  },
+  "source_records": [
+    "synthetic:fixture"
+  ],
+  "latest_revision": 3,
+  "revision": 3,
+  "created": {
+    "type": "/type/datetime",
+    "value": "2026-01-05T12:00:00.000000"
+  },
+  "last_modified": {
+    "type": "/type/datetime",
+    "value": "2026-01-05T12:00:00.000000"
+  }
+}

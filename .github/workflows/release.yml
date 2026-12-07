@@ -1,0 +1,268 @@
+name: Release
+
+# Publishes the multi-arch image to ghcr.io on version tags only. Branch pushes and pull
+# requests never trigger this workflow. The package stays private until v1.0 (V-06); the
+# "Going public / v1.0 release checklist" in docs/release.md says what to do before the first run.
+#
+# Order of events (M8-11, carried item R2-04):
+#   gate     the tag is semver, on the right branch, and compose.yaml pins it
+#   build    ONE multi-arch (amd64 + arm64) build, pushed to ghcr by digest with NO tag, carrying
+#            an SBOM and max-mode provenance attestation for each platform
+#   verify   per platform, on a runner of that architecture: pull the PUSHED per-platform digest
+#            (not a local rebuild), install-smoke it, check the default user, scan it with Trivy
+#   publish  only if both platforms pass: tag the already-verified index digest (no rebuild, so
+#            what was tested is what ships), then add the GitHub build-provenance attestation
+#   assets   attach compose.yaml (its image pinned to the release tag AND the verified index
+#            digest), .env.example and install.sh, with their SHA256SUMS, to the GitHub release
+# A failed verify leaves an untagged, unreferenced digest in ghcr and nothing else.
+#
+# Tags:
+#   vX.Y.Z       publishes X.Y.Z, X.Y and X (ADR-0010). Must be reachable from the repository
+#                default branch, and compose.yaml must pin that exact version.
+#   vX.Y.Z-rc.N  (any pre-release) publishes ONLY X.Y.Z-rc.N, never a floating tag. It must be
+#                reachable from some remote branch (so a release candidate can be cut from a
+#                milestone branch before it merges); it need not be on the default branch.
+# Never a `latest` tag (ADR-0010).
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: read
+
+env:
+  IMAGE: ghcr.io/elemental-development-engineering/accession
+
+jobs:
+  gate:
+    name: Verify tag
+    runs-on: ubuntu-latest
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    outputs:
+      prerelease: ${{ steps.kind.outputs.prerelease }}
+    env:
+      DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+      - id: kind
+        name: Tag is semver (vMAJOR.MINOR.PATCH[-pre])
+        run: |
+          echo "$GITHUB_REF_NAME" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$' \
+            || { echo "tag $GITHUB_REF_NAME is not semver"; exit 1; }
+          case "$GITHUB_REF_NAME" in
+            *-*) echo "prerelease=true" >> "$GITHUB_OUTPUT" ;;
+            *)   echo "prerelease=false" >> "$GITHUB_OUTPUT" ;;
+          esac
+      - name: Stable tag is on the default branch
+        if: steps.kind.outputs.prerelease == 'false'
+        run: |
+          test -n "$DEFAULT_BRANCH" || { echo "default branch unknown"; exit 1; }
+          git fetch --no-tags origin "$DEFAULT_BRANCH"
+          git merge-base --is-ancestor "$GITHUB_SHA" "origin/$DEFAULT_BRANCH" \
+            || { echo "tagged commit is not reachable from $DEFAULT_BRANCH"; exit 1; }
+      - name: Stable tag matches the version pinned in compose.yaml
+        if: steps.kind.outputs.prerelease == 'false'
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          grep -Eq "^[[:space:]]*image:[[:space:]]*${IMAGE}:${version}([[:space:]]|$)" compose.yaml \
+            || { echo "compose.yaml does not pin ${IMAGE}:${version}"; exit 1; }
+      - name: Pre-release tag is reachable from a remote branch
+        if: steps.kind.outputs.prerelease == 'true'
+        run: |
+          git fetch --no-tags origin '+refs/heads/*:refs/remotes/origin/*'
+          [ -n "$(git branch -r --contains "$GITHUB_SHA")" ] \
+            || { echo "tagged commit is not on any remote branch"; exit 1; }
+
+  build:
+    name: Build and push by digest (amd64, arm64)
+    needs: gate
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      digest: ${{ steps.build.outputs.digest }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: docker/setup-qemu-action@c7c53464625b32c7a7e944ae62b3e17d2b600130 # v3.7.0
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
+      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - id: meta
+        uses: docker/metadata-action@c299e40c65443455700f0fdfc63efafe5b349051 # v5.10.0
+        with:
+          images: ${{ env.IMAGE }}
+          flavor: latest=false
+          tags: |
+            type=semver,pattern={{version}}
+      - id: build
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          # Push the image index by digest only: no tag exists until `publish` adds one.
+          outputs: type=image,name=${{ env.IMAGE }},push-by-digest=true,name-canonical=true,push=true
+          labels: ${{ steps.meta.outputs.labels }}
+          build-args: |
+            VERSION=${{ steps.meta.outputs.version }}
+            REVISION=${{ github.sha }}
+          sbom: true
+          provenance: mode=max
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  verify:
+    name: Smoke and scan the pushed ${{ matrix.arch }} digest
+    needs: [gate, build]
+    runs-on: ${{ matrix.runner }}
+    permissions:
+      contents: read
+      packages: read
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          # A runner of each architecture, so neither smoke test runs under emulation. The arm64
+          # runner is free for public repositories only, which is why docs/release.md makes the
+          # repository public before the first tag.
+          - arch: amd64
+            runner: ubuntu-latest
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    env:
+      INDEX_DIGEST: ${{ needs.build.outputs.digest }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
+      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - id: platform
+        name: Resolve this platform's digest in the pushed index
+        run: |
+          raw="$(docker buildx imagetools inspect "${IMAGE}@${INDEX_DIGEST}" --raw)"
+          digest="$(jq -r --arg arch "${{ matrix.arch }}" \
+            '.manifests[] | select(.platform.os == "linux" and .platform.architecture == $arch) | .digest' <<<"$raw")"
+          test "$(printf '%s\n' "$digest" | grep -c '^sha256:')" = 1 \
+            || { echo "expected exactly one linux/${{ matrix.arch }} manifest, got: $digest"; exit 1; }
+          # Each platform must carry attestation manifests (SBOM and provenance) that point back
+          # at its image manifest.
+          att="$(jq -r --arg d "$digest" \
+            '[.manifests[] | select(.annotations["vnd.docker.reference.type"] == "attestation-manifest"
+               and .annotations["vnd.docker.reference.digest"] == $d)] | length' <<<"$raw")"
+          test "$att" -ge 1 || { echo "no attestation manifest for $digest"; exit 1; }
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+          echo "Verifying ${IMAGE}@${digest} (index ${INDEX_DIGEST})"
+      - name: Pull the pushed per-platform digest
+        run: docker pull "${IMAGE}@${{ steps.platform.outputs.digest }}"
+      - name: Install smoke against the pushed digest
+        run: SMOKE_IMAGE="${IMAGE}@${{ steps.platform.outputs.digest }}" sh scripts/install_smoke.sh
+      - name: Runs as the unprivileged default user
+        run: test "$(docker run --rm "${IMAGE}@${{ steps.platform.outputs.digest }}" id -u)" = 65532
+      - name: Trivy on the pushed digest (fails on CRITICAL/HIGH with a fix available)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        env:
+          TRIVY_USERNAME: ${{ github.actor }}
+          TRIVY_PASSWORD: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          image-ref: ${{ env.IMAGE }}@${{ steps.platform.outputs.digest }}
+          scanners: vuln
+          severity: CRITICAL,HIGH
+          ignore-unfixed: true
+          exit-code: "1"
+
+  publish:
+    name: Tag the verified digest and attest it
+    needs: [gate, build, verify]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+      attestations: write
+    env:
+      INDEX_DIGEST: ${{ needs.build.outputs.digest }}
+    steps:
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
+      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - id: meta
+        uses: docker/metadata-action@c299e40c65443455700f0fdfc63efafe5b349051 # v5.10.0
+        with:
+          images: ${{ env.IMAGE }}
+          # No `latest` tag: documentation pins versions (ADR-0010). Pre-releases get only their
+          # full version tag: the floating X.Y and X tags are explicitly disabled for them.
+          flavor: latest=false
+          tags: |
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}},enable=${{ needs.gate.outputs.prerelease == 'false' }}
+            type=semver,pattern={{major}},enable=${{ needs.gate.outputs.prerelease == 'false' }}
+      - name: Tag the digest that passed verify (no rebuild)
+        run: |
+          tags="$(jq -cr '.tags | map("-t " + .) | join(" ")' <<<"$DOCKER_METADATA_OUTPUT_JSON")"
+          test -n "$tags"
+          case "$tags" in *":latest"*) echo "refusing to publish a latest tag"; exit 1 ;; esac
+          # shellcheck disable=SC2086
+          docker buildx imagetools create $tags "${IMAGE}@${INDEX_DIGEST}"
+      - name: The version tag resolves to the verified digest
+        run: |
+          version="${{ steps.meta.outputs.version }}"
+          got="$(docker buildx imagetools inspect "${IMAGE}:${version}" --format '{{json .Manifest}}' | jq -r .digest)"
+          test "$got" = "$INDEX_DIGEST" || { echo "tag $version is $got, expected $INDEX_DIGEST"; exit 1; }
+      - uses: actions/attest-build-provenance@e8998f949152b193b063cb0ec769d69d929409be # v2.4.0
+        with:
+          subject-name: ${{ env.IMAGE }}
+          subject-digest: ${{ env.INDEX_DIGEST }}
+          push-to-registry: true
+
+  assets:
+    name: Attach compose.yaml, .env.example and install.sh to the release
+    needs: [gate, build, publish]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      INDEX_DIGEST: ${{ needs.build.outputs.digest }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Pin the install files to this release
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          mkdir release-assets
+          # compose.yaml: the image line names exactly this version and the index digest that
+          # passed verify (repo:X@sha256:...), so a moved tag can never change what installs.
+          # install.sh reads the version from the tag part.
+          case "$INDEX_DIGEST" in sha256:????????????????????????????????????????????????????????????????) ;; *) echo "bad digest: $INDEX_DIGEST"; exit 1 ;; esac
+          sed -E "s|^([[:space:]]*image:[[:space:]]*${IMAGE}:)[^[:space:]]+|\1${version}@${INDEX_DIGEST}|" compose.yaml > release-assets/compose.yaml
+          grep -Eq "^[[:space:]]*image:[[:space:]]*${IMAGE}:${version}@${INDEX_DIGEST}([[:space:]]|$)" release-assets/compose.yaml
+          # .env.example carries no image tag; stamp the release it belongs to.
+          { printf '# Accession %s: .env.example from release %s\n' "$version" "$GITHUB_REF_NAME"; cat .env.example; } > release-assets/.env.example
+          # install.sh, the one-command installer and helper (README quick start): verbatim. It
+          # verifies what it downloads against this SHA256SUMS, so it is listed there too.
+          sh -n install.sh
+          cp install.sh release-assets/install.sh
+          (cd release-assets && sha256sum compose.yaml .env.example install.sh > SHA256SUMS)
+          cat release-assets/SHA256SUMS
+      - name: Create the GitHub release
+        env:
+          PRERELEASE: ${{ needs.gate.outputs.prerelease }}
+        run: |
+          flags=""
+          [ "$PRERELEASE" = "true" ] && flags="--prerelease"
+          # shellcheck disable=SC2086
+          gh release create "$GITHUB_REF_NAME" --verify-tag --title "Accession ${GITHUB_REF_NAME#v}" \
+            --notes "Image: \`${IMAGE}:${GITHUB_REF_NAME#v}\`. Install: \`curl -fsSL https://github.com/${GITHUB_REPOSITORY}/releases/download/${GITHUB_REF_NAME}/install.sh | sh -s -- --version ${GITHUB_REF_NAME#v}\` or docs/deployment.md at this tag. Changes: CHANGELOG.md." \
+            $flags release-assets/compose.yaml release-assets/.env.example release-assets/install.sh \
+            release-assets/SHA256SUMS

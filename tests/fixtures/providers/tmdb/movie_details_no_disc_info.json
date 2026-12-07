@@ -1,0 +1,61 @@
+{
+  "_fixture_note": "synthetic",
+  "_request": "GET /3/movie/900001",
+  "_http_status": 200,
+  "_note": "TMDB identifies the creative work only: no UPC, disc format, pressing or edition.",
+  "adult": false,
+  "backdrop_path": "/synthetic_backdrop.jpg",
+  "belongs_to_collection": null,
+  "budget": 15000000,
+  "genres": [
+    {
+      "id": 18,
+      "name": "Drama"
+    },
+    {
+      "id": 53,
+      "name": "Thriller"
+    }
+  ],
+  "homepage": "",
+  "id": 900001,
+  "imdb_id": "tt0000001",
+  "origin_country": [
+    "US"
+  ],
+  "original_language": "en",
+  "original_title": "Glass Harbor",
+  "overview": "A fictional film for tests.",
+  "popularity": 12.5,
+  "poster_path": "/synthetic_poster.jpg",
+  "production_companies": [
+    {
+      "id": 9001,
+      "logo_path": null,
+      "name": "Fictional Pictures",
+      "origin_country": "US"
+    }
+  ],
+  "production_countries": [
+    {
+      "iso_3166_1": "US",
+      "name": "United States of America"
+    }
+  ],
+  "release_date": "1999-06-11",
+  "revenue": 42000000,
+  "runtime": 112,
+  "spoken_languages": [
+    {
+      "english_name": "English",
+      "iso_639_1": "en",
+      "name": "English"
+    }
+  ],
+  "status": "Released",
+  "tagline": "Every ship comes home.",
+  "title": "Glass Harbor",
+  "video": false,
+  "vote_average": 7.1,
+  "vote_count": 1234
+}
