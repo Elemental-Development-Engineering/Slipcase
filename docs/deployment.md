@@ -1,8 +1,7 @@
 # Deploying Slipcase
 
-**New here? Start with [install.md](install.md):** one command, one link, done. This page is the
-reference behind it, for when you want to know exactly what the installer does, install by hand,
-put Slipcase behind a proxy, restore a backup, or look up a setting or an error.
+Start with [the install guide](install.md). This reference covers manual installs, proxy setup,
+restore, configuration and troubleshooting.
 
 Slipcase runs as one container with one data directory and SQLite. This guide covers the
 installer and the manual install, agent tokens and the CLI, MCP, optional AI, metadata provider
@@ -13,7 +12,7 @@ background: plan §13, ADR-0010 and `docs/security.md` §5.
 | I want to… | Go to |
 |---|---|
 | Install | [install.md](install.md); the details are §1 and §2, other network set-ups §3 and §4 |
-| Update | §5 (`~/slipcase/slipcase update`) |
+| Update | [§5](#5-upgrades) |
 | Connect an agent or use the CLI | §2a tokens and `slipcasectl`, §2b MCP |
 | Add a metadata provider key | §2d |
 | Turn on AI-assisted intake | §2c |
@@ -36,8 +35,8 @@ background: plan §13, ADR-0010 and `docs/security.md` §5.
 
 ## 1. Requirements
 
-- Docker Engine 24+ with the Compose plugin (`docker compose`) **2.24 or newer**, on amd64 or
-  arm64. The installer checks all of this and prints the command that fixes what is missing.
+- A local Docker daemon on Linux or macOS (amd64 or arm64) and Docker Compose **2.24 or newer**.
+  Registry installs require `curl` or GNU `wget`. SHA-256 verification uses `sha256sum` or `shasum`.
 - A **local disk** for `data/` (not NFS/SMB/FUSE: SQLite WAL needs real file locking).
   `/backups` may be a NAS mount.
 - Live camera scanning requires HTTPS on household phones. Use Tailscale Serve, a reverse proxy
@@ -47,184 +46,34 @@ background: plan §13, ADR-0010 and `docs/security.md` §5.
 
 ### 0. The installer
 
-Run this as the user who will own the install (it needs no sudo; that user must be able to run
-`docker`):
-
-```sh
-curl -fsSL https://github.com/Elemental-Development-Engineering/Slipcase/releases/latest/download/install.sh | sh
-```
-
-It checks the host (Linux or macOS, amd64 or arm64, Docker reachable, Compose 2.24+, disk
-space), creates `~/slipcase` with `data/` (0700) and `backups/` owned by you, writes `.env` with
-your UID and primary GID (`PUID`, `PGID`) so the container runs as you (rootless Docker: `0:0`,
-which is your own user outside the container), downloads `compose.yaml` and checks it against the
-release's `SHA256SUMS` (the release's `compose.yaml` pins the image by tag and digest), pulls the
-image, picks a free host port (starting at 8080), starts the app and waits for `/readyz`.
-If Tailscale is logged in, the installer offers to publish the app on your tailnet and
-registers its `*.ts.net` name with Slipcase. On
-Docker Desktop a new install keeps `/data` in the Docker volume `<name>_slipcase-data`
-(`slipcase_slipcase-data` for `~/slipcase`, step 1a). It ends with the addresses, a setup link
-with the code already in it (`…/setup#code=XXXX-XXXX-XXXX`), and a QR code of that link.
-
-**What it acts on.** The installer installs only into a new or empty directory, or into an install
-it made itself, and it writes down what it made in `slipcase.record` in the install directory
-(the Compose project, the container's ID, the catalog's place, the network, each file and
-directory it wrote, the copies of `compose.yaml` it keeps, the backups it asked the app to keep,
-the `slipcase` link on your PATH; no secrets). Every later change (update, rollback, start, stop,
-uninstall) acts only on what that record lists, checked against Docker at that moment: the
-container must still be the one recorded (its Compose project, the directory it was made from and
-a Slipcase image), a volume must still carry this install's Compose label. Nothing is chosen by a
-file-name pattern or by a name alone. Every `docker compose` call names the project, the files and
-the directory itself (`-p`, `-f`, `--project-directory`) and ignores `COMPOSE_*` variables your
-shell exports.
-
-Before a new install and before every helper command that changes something, it asks Docker which
-containers use this install: made by Compose from this directory, mounting this directory, its
-`data/` or the catalog volume, holding the container name, or belonging to the Compose project.
-Any of them that is not the recorded container stops the run before anything changes: it names
-each (image, running or not, its project and directory), and prints choices that the same check
-accepts (`--name slipcase-2`, `--dir ~/slipcase-2`) and the exact `docker rm` lines to remove
-them yourself. Nothing it names is ever replaced, removed or recreated. The helper's own one-off
-containers (`docker compose run` of this install: a backup or a restore it started) are not
-others: one still running (its helper was killed) is named as this install's admin command, and
-the run stops and says to wait for it; one that has ended is ignored.
-
-A directory holding an install made by hand (`compose.yaml`, `compose.yml`, `docker-compose.yml`,
-`docker-compose.yaml`, or a `data/` the installer did not write) is refused, with a pointer to
-step 0a below, which moves it to an installer-made install by a backup and a restore. A
-directory without the installer's record (`slipcase.record`) is not the installer's: an install
-made by a pre-release installer (its helper and the installer's settings in `.env`, no record) is
-refused the same way, with a pointer to step 0a, from its files alone (Docker is not asked and
-nothing is written), and so is the helper in such a directory.
-
-If a Docker volume `<name>_slipcase-data` already exists for a new install on Docker Desktop (an
-install of the same name whose directory was deleted or moved), it stops and offers three complete
-commands: use that catalog (`--name <name> --use-existing-data`), a new empty one under another
-name (`--name slipcase-2`), or deleting the volume yourself. Using it is an update of that
-catalog: a one-off container backs it up first (a kept backup, below) and the installer checks
-that this version can open it, and stops when a newer Slipcase wrote it or another user owns it
-(with the `chown` line, to run only if that catalog is yours). The catalog's database is not
-changed by that check; the backup adds its instance id file and its lock directory to the volume,
-as any backup does. A failed or interrupted new install removes exactly what its record lists
-(files, container, network, a volume it created) and nothing else: a network or volume only when
-Docker said before that it was not there and says now that it is this install's and was created
-after the run began (by Docker's own clock); a question Docker does not answer is never taken for
-"not there". A kept backup it made stays, and running the installer again keeps it listed.
-
-**Owners.** The installer never changes the owner of existing data. If `data/` belongs to root
-(an install made with `sudo`) or is not writable by the user the app runs as, the run stops
-before anything changes and prints the one `sudo chown -R PUID:PGID …/data` line. A `backups/` the
-app cannot write to is a note (backups then go to the app's fallback inside its data). `PUID=0` in
-`.env` outside rootless Docker (the app runs as root) is left as it is, with a note in the summary
-and in `doctor` saying how to change it by hand. The one change of owner it makes is in a catalog
-volume that same run created on Docker Desktop (the image's `/data` belongs to 65532).
-
-**One at a time.** Two runs that change the same install are refused (`.slipcase.lock`, with the
-process, its start time, the command and since when). A lock whose process is gone, or whose pid
-now belongs to another process, is taken over (by one run at a time); when it cannot tell, it
-stops and prints the `rm -rf …/.slipcase.lock` line. Reading commands (`status`, `logs`,
-`doctor`, `agent list`, `agent check`) take no lock, and a read-only install directory is said to
-be one. `setup-link` takes it: it makes a new link.
-
-`uninstall --delete-data` lists what it will delete and deletes only what the record says the
-installer made; your own files there stay, and so does the directory then. A path that is a mount
-point, that has a mount anywhere below it (`backups/nas`), that is a link, or that another
-container mounts (a `backups/` two installs share) is left alone, and it says so. Kept backups in
-`backups/` go with it (it says so first). A fresh install answers on your home network over plain
-HTTP. For HTTPS on phones, see section 4.
+Download and run the installer as shown in [install.md](install.md). It fetches the release
+`compose.yaml` and `SHA256SUMS` over HTTPS. The release Compose file pins the image by tag and
+digest. The installer verifies the file before placing it in the install directory and starting
+Compose. For a bundle, it also verifies and loads the image tar and starts with image pulls disabled.
 
 | Option | Effect |
 |---|---|
-| `--dir PATH` | install somewhere else (default `~/slipcase`, or `$SLIPCASE_DIR`); a directory of its own |
-| `--name NAME` | the Compose project and container name (default: the directory's name, so `slipcase` for `~/slipcase`; a second install needs another, §8 "Two installs on one computer") |
-| `--version X` | a specific release, e.g. `1.0.0` (default: the latest) |
-| `--force` | allow `--version` to go to an older release than the one installed |
-| `--no-backup` | update without the backup made first (`rollback` then cannot undo that update) |
-| `--use-existing-data` | Docker Desktop: use the catalog volume an earlier install of the same name left behind |
-| `--port N` | Fixed host port |
-| `--local-only` | answer on this computer only (`127.0.0.1`); `--lan` undoes it |
-| `--tailscale`, `--no-tailscale` | set up `tailscale serve` without asking, or never offer it |
-| `--bundle DIR` | install a side-loaded bundle (`image.tar.gz`, `compose.yaml`, `SHA256SUMS`); automatic when `image.tar.gz` sits next to the script |
-| `--yes` | never ask, take the defaults (also what happens with no terminal, e.g. from a script; `curl … \| sh` still asks on your terminal) |
+| `--dir PATH` | Install directory (default `~/slipcase`) |
+| `--name NAME` | Compose project name for a new install (default `slipcase`) |
+| `--port PORT` | Published port (default `8080`) |
+| `--bind ADDR` | Published address (default `0.0.0.0`) |
+| `--local-only` | Publish to `127.0.0.1` |
+| `--version TAG` | Select a release tag, with or without the initial `v` |
+| `--bundle DIR` | Use local `compose.yaml`, `SHA256SUMS` and `image.tar.gz` or `image.tar` |
+| `--yes` | Skip the confirmation prompt |
+| `--help` | Show options |
 
-To read it first: `curl -fsSLO …/install.sh`, read it, then `sh install.sh`. Running it again
-updates the install it made (a backup first) and never touches the catalog. It leaves a helper,
-`~/slipcase/slipcase`, so you do not need to learn `docker compose`: `status`, `setup-link`,
-`update [--version X | --bundle DIR] [--no-backup]`, `update --finish | --undo`,
-`rollback`, `rollback --finish | --undo`, `restore NAME`, `backup`, `logs [docker logs options,
-such as -f or --since 1h]`, `start`, `stop`, `restart`, `https [on|off]`, `hosts list|add|remove`
-(Settings → Other addresses), `doctor`, `accept-engine` (after Docker itself was reinstalled),
-`uninstall [--delete-data]`, `agent …`, `help`. `--yes` answers the confirmations of `update`,
-`rollback`, `restore`, `uninstall` and `agent` (`restore` and `rollback` still print what they
-will replace). The helper always manages the install it
-sits in (`slipcase --dir PATH COMMAND` for another one). A container someone made again by hand
-with `docker compose up` in the install directory (same project and name, from this directory,
-a Slipcase image) is recorded again, with one line saying so; any other container is a
-conflict, as above.
+A fresh install creates the install directory and `data/` with mode `0700`, `backups/` with mode
+`0750`, and `.env` with mode `0600`. On standard Linux Docker, the app uses your UID and primary
+GID. New rootless and Docker Desktop installs use `65532:65532`. Rootless Docker maps those IDs
+to subordinate host IDs on newly created bind mounts. Docker Desktop uses the named volume in
+step 1a for the live catalog.
 
-The image is public: nothing needs a registry login. If a pull says `unauthorized` or `denied`,
-see Troubleshooting (§8); the usual cause is a mistyped image tag.
-
-#### 0a. Moving a hand-made install to the installer
-
-The installer does not take over an install you made by hand (step 1 below). To move one to an
-installer-made install, take a backup with the old one, install anew, and restore that backup
-into the new one. The old directory stays as it was until you delete it.
-
-```sh
-cd ~/slipcase                                              # the hand-made install
-grep COMPOSE_PROJECT_NAME .env; docker compose ls           # note its project name (here: slipcase)
-docker compose exec slipcase slipcase-admin backup        # prints: backup written: /backups/NAME.zip
-docker compose down                                         # frees the name; data/, backups/ and volumes stay
-cd ~ && mv slipcase slipcase-by-hand                      # only if the new install goes to ~/slipcase
-
-curl -fsSL https://github.com/Elemental-Development-Engineering/Slipcase/releases/latest/download/install.sh | sh -s -- --yes
-cp ~/slipcase-by-hand/backups/NAME.zip ~/slipcase/backups/
-~/slipcase/slipcase restore NAME.zip                      # type restore; then sign in with your old account
-```
-
-The restore migrates the catalog to the new version when the backup is older. Agents need new
-secrets afterwards (`slipcase agent rotate NAME`). On Docker Desktop with the old catalog in
-`data/`, the new install keeps it in a Docker volume instead (step 1a), which is the point. If the
-old install used a custom host port, pass it to the installer with `--port`.
-
-**An install made by a pre-release installer, or an installer-made install that lost its
-record** (no `slipcase.record` in its directory) moves the same way. Its helper refuses it, so
-take the backup with the app's own command, from its directory (its project name is
-`COMPOSE_PROJECT_NAME` in its `.env`):
-
-```sh
-cd ~/slipcase
-docker compose exec slipcase slipcase-admin backup     # running: prints backup written: /backups/NAME.zip
-docker compose run --rm --no-deps slipcase slipcase-admin backup   # stopped: the same, in a one-off container
-```
-
-then follow the lines above from `docker compose down`.
-
-**Docker Desktop with the catalog already in a named volume** (step 1a: `<project>_slipcase-data`):
-`docker compose down` leaves that volume, so the new install of the same name stops on it and
-offers three commands. Either take `--use-existing-data` (the new install takes over that very
-catalog after backing it up and checking it; then there is nothing to restore, so skip the `cp`
-and `restore` lines), or install with another `--name` and restore the backup as above. Never run
-the `docker volume rm` it also prints unless you mean it: that volume *is* your live catalog.
-
-**Carry over by hand** what the old install had beyond the installer's settings: from the old
-`.env`, lines such as `TRUSTED_PROXIES`, `TLS_CERT_FILE`/`TLS_KEY_FILE`, `BACKUP_RETENTION`, mail
-settings or allowed host names (compare with `.env.example`); from the old
-`compose.override.yaml`, another `backups` mount (a NAS share) or anything else you added. Put
-them into the new install's `.env` and `compose.override.yaml`, then `~/slipcase/slipcase
-restart`.
-
-**Going back** to the hand-made install: remove the new one first, which keeps its data
-(`~/slipcase/slipcase uninstall`; it frees the container name), then start the old one under its
-old project name from its directory: `cd ~/slipcase-by-hand && docker compose -p slipcase up -d`
-(after the `mv`, its directory name is no longer its project name: without `-p` Compose would use a
-new name, and on Docker Desktop a new, empty volume). Once the new install is right, delete
-`~/slipcase-by-hand`. After `--use-existing-data` the new version may have migrated that very
-catalog, which the old version cannot open: first copy the backup the new install kept before it
-started (`~/slipcase/backups/…-kept-pre-update.zip`, `slipcase status` lists it) into the old
-`backups/`, restore it with the old version (`cd ~/slipcase-by-hand && docker compose -p slipcase
-run --rm slipcase slipcase-admin restore /backups/NAME --force`), then start it as above.
+Repeat the install with the same `--dir` to replace `compose.yaml` with a verified release file.
+The existing `.env` sets the project name, port and bind address. Edit it to change settings.
+Keep local Compose customizations in `compose.override.yaml`. Start, stop, update, diagnose and
+back up with Compose and `slipcase-admin` from the install directory. Follow [§5](#5-upgrades)
+to save a rollback point before replacing the release file.
 
 ### 1. By hand: the compose file
 
@@ -235,53 +84,40 @@ block): `PUID`, `PGID`, `SLIPCASE_BIND` (0.0.0.0, or 127.0.0.1 for this host onl
 and `SLIPCASE_HTTP_PORT` (8080). Override `PUID` and `PGID` to match bind-mount ownership.
 
 ```sh
-mkdir -p ~/slipcase/backups && mkdir -m 0700 ~/slipcase/data && cd ~/slipcase
+umask 077
+mkdir -p ~/slipcase && cd ~/slipcase
+mkdir -m 0700 data
+mkdir -m 0750 backups
 BASE=https://github.com/Elemental-Development-Engineering/Slipcase/releases/download/v1.0.0
-curl -fsSLO "$BASE/compose.yaml" && curl -fsSLO "$BASE/SHA256SUMS" && sha256sum --ignore-missing -c SHA256SUMS
-printf 'PUID=%s\nPGID=%s\n' "$(id -u)" "$(id -g)" > .env && chmod 0600 .env
-docker compose up -d
+curl -fSLO --proto '=https' --proto-redir '=https' "$BASE/compose.yaml"
+curl -fSLO --proto '=https' --proto-redir '=https' "$BASE/SHA256SUMS"
+grep -E '^[0-9a-f]{64}  compose\.yaml$' SHA256SUMS | shasum -a 256 -c -
+printf 'PUID=%s\nPGID=%s\n' "$(id -u)" "$(id -g)" > .env
 ```
 
-(macOS: `shasum -a 256 -c SHA256SUMS --ignore-missing`.) Both directories must exist before
-`up`: the file says `create_host_path: false`, so a missing `data/` (a disk not mounted, a moved
-directory) stops the container from starting ("bind source path does not exist") instead of
-Docker making an empty one and the app starting with an empty catalog. `data/` is mode 0700 and owned by the
-container's UID; the image's own default user is `65532:65532`, and `user:` in `compose.yaml`
-(from `PUID`/`PGID`) overrides it. Any UID works as long as the directories match; check with
-`ls -ln`.
+On Linux you can use `sha256sum -c -` in place of `shasum -a 256 -c -`. Stop if verification
+fails. Both mount sources must exist before `up`. Compose uses `create_host_path: false` so a
+missing bind mount blocks startup. For a bind-mounted catalog, set the owner of `data/` to the
+container UID and keep the directory at mode `0700`. Verify ownership with `ls -ln`.
 
 #### 1a. Docker Desktop only: named volume instead of the bind mount
 
-Skip this on a Linux host. The installer does it for a new install on Docker Desktop, and leaves
-an install whose `data/` already holds a catalog on its bind mount (moving it is a restore into a
-new install, section 6). On macOS and Windows, keep `compose.yaml` as shipped and add a
-`compose.override.yaml` next to it (compose merges it automatically; the `/data` mount is
-replaced by target path). The volume is then called `<project>_slipcase-data`
-(`slipcase_slipcase-data` for an install in `~/slipcase`):
+On Docker Desktop, add this `compose.override.yaml` before the first start. Compose replaces
+the bind mount for `/data` with a named volume initialized from the image, owned by `65532:65532`.
 
 ```yaml
 services:
   slipcase:
+    user: "65532:65532"
     volumes:
       - slipcase-data:/data
 volumes:
   slipcase-data: {}
 ```
 
-Docker resets the ownership of an *empty* named volume to that of the image's `/data` (65532) on
-every mount, but the container runs as `PUID:PGID`. Populate and chown the volume once before the
-first start (use your `PUID:PGID` if you set them; the `mkdir` matters because a volume that
-already contains `/data/db` is no longer empty and keeps the ownership you set):
-
-```sh
-docker run --rm --user 0 --entrypoint sh -v slipcase_slipcase-data:/data \
-  "$(awk '/image:/ {print $2}' compose.yaml)" \
-  -c 'mkdir -p -m 700 /data/db && chown -R 65532:65532 /data && chmod 700 /data'
-```
-
-(That runs the image named in your `compose.yaml`.) Snapshots under `backups/` are plain files and
-work from either mount type. Never delete the volume (`docker compose down -v`) unless you have a
-verified snapshot.
+Set `PUID=65532` and `PGID=65532` in `.env`. For an existing catalog on a bind mount, back up the
+catalog and [restore into a fresh named volume](#restore). The standard volume name is
+`<project>_slipcase-data`. `docker compose down` keeps it. `docker compose down --volumes` deletes it.
 
 ### 2. Configuration
 
@@ -304,8 +140,8 @@ one candidate to the next is the same as any upgrade (section 5).
 
 ### 3. Start
 
-The installer starts the app and waits for it (`~/slipcase/slipcase status` shows the state
-later). By hand, in the install directory (8080 is the default `SLIPCASE_HTTP_PORT`):
+The installer starts the app and waits for `/readyz`. For a manual start, run these from the
+install directory (substitute your port if it differs from 8080).
 
 ```sh
 docker compose up -d
@@ -324,8 +160,7 @@ returns 503 with a storage-specific error code in the body.
 ### 4. Claim the instance
 
 While no user exists, each boot makes a one-time setup code. The installer prints the setup link
-with the code in it (and a QR code of it); `~/slipcase/slipcase setup-link` prints them again
-until setup is done. By hand, the code and a link template are in the log:
+with the code in it. You can also read the code and link template from the log.
 
 ```sh
 docker compose logs slipcase | grep "SLIPCASE SETUP CODE"
@@ -372,60 +207,7 @@ non-loopback address, or can be set later (section 8, `set-base-url`).
 
 ### 2a. Agent tokens and `slipcasectl`
 
-**One command, on the server.** For an agent that runs on the same computer under its own
-account (the reference setup: Hermes as the Unix account `hermes`, the agent named `malcador`):
-
-```sh
-~/slipcase/slipcase agent add malcador --user hermes
-```
-
-In order, it stops with one sentence and the fixing command when a step fails:
-
-1. refuses while setup is pending (finish it first: `~/slipcase/slipcase setup-link`);
-2. checks, as `hermes` (through `sudo -H -u hermes`; the helper itself never runs as root and
-   asks for sudo only for these steps), that the account is isolated: not in the `docker` group,
-   cannot use Docker, cannot read the install's `data/` or `.env`, has no passwordless sudo, and
-   is not the UID the container runs as. It names each failed check and its fix, and creates
-   nothing until they pass (`--skip-isolation-check` accepts the risk);
-3. creates the agent and its token with `slipcase-admin tokens create` (sponsor: the only
-   administrator, or `--sponsor USERNAME`); `--access` picks the scopes: `read`
-   (`catalog:read`), `propose` (the default: `catalog:read` + `proposals:write`, so it reads and
-   its changes wait for a person in Review) or `write` (`catalog:read` + `catalog:write` +
-   `proposals:write`). Narrow or widen it later with `agent access` (below), in Settings → Agents or with `tokens scopes`;
-4. turns MCP on (`slipcase-admin mcp on`) unless `MCP_ENABLED` in `.env` decides it;
-5. hands the token over through a pipe only: `hermes`'s `~/.config/slipcase/token` (with
-   `SLIPCASE_URL` in `~/.config/slipcase/env`) and, when `~hermes/.hermes` exists (or
-   `--hermes`), `SLIPCASE_TOKEN` in `~/.hermes/.env`, keeping that file's other lines; all mode
-   `0600`. The secret is never on screen, in a command line, in shell history or in a file anyone
-   else can read;
-6. installs the agent skill into `~/.hermes/skills/slipcase` (or `--skills-dir DIR`) and
-   `slipcasectl` of the server's own version, both shipped in the image
-   (`slipcase-admin clients export`), so nothing comes from PyPI or GitHub: with `uv`, else
-   `pipx`, else a venv in `~/.local/share/slipcase/venv` (needs Python 3.12; skip with
-   `--no-cli`; MCP over HTTP does not need the CLI). It offers to install `uv` only on a
-   terminal, and the default is no;
-7. checks the connection as `hermes` at `http://127.0.0.1:<port>` (`slipcasectl auth check`
-   and the MCP bridge, or `curl`), and prints one line;
-8. prints the `mcp_servers` block for `~/.hermes/config.yaml` (from `tokens snippet`, with the
-   loopback URL, no secret in it). Merging it and restarting Hermes is the one step left to you;
-   the helper never edits that file.
-
-Without `--user` (an agent on another machine, or one you set up yourself) the token goes into
-`~/slipcase/agents/<name>.env` (mode `0600`, `SLIPCASE_URL` and `SLIPCASE_TOKEN`) for you to
-hand on; `--url` sets the address in it (default: the Tailscale or network address). Afterwards:
-
-```sh
-~/slipcase/slipcase agent list              # agents, access, last used, whether MCP is on
-~/slipcase/slipcase agent check malcador    # isolation and connection again
-~/slipcase/slipcase agent rotate malcador   # a new secret, delivered the same way
-~/slipcase/slipcase agent access malcador write   # read | propose | write: new scopes, same
-                                              # secret; prints the block with the new tool list
-                                              # (replace it in config.yaml, restart the agent)
-~/slipcase/slipcase agent remove malcador   # revoke (type the name); --purge also deletes
-                                              # the token file, skill and CLI from hermes
-```
-
-**By hand.** An **agent token** lets a script, the CLI or an AI agent use the catalog with limited rights. It is
+An **agent token** lets a script, the CLI or an AI agent use the catalog with limited rights. It is
 named, has scopes (`catalog:read`, `catalog:write`, `proposals:write`, `activity:read`,
 `activity:write`, `images:write`), belongs to a **sponsor** (an existing user: the token can never
 exceed the sponsor's own permissions) and may be limited to named people (**grants**). A token can
@@ -439,10 +221,7 @@ the CLI, built from your base URL, and rotate and revoke buttons.
 **On the host** the same with `slipcase-admin` (run inside the container, as the app's user):
 
 ```sh
-docker compose exec -T slipcase slipcase-admin tokens create \
-  --name malcador --sponsor <your-username> --scope catalog:read --json | jq -r .token
-# later, once read access is proven (or edit the scopes in Settings → Agents):
-#   ... tokens create --name malcador-rw --sponsor <your-username> --scope catalog:read --scope catalog:write
+docker compose exec slipcase slipcase-admin tokens create --help
 docker compose exec slipcase slipcase-admin tokens list
 docker compose exec slipcase slipcase-admin tokens revoke malcador
 ```
@@ -521,20 +300,12 @@ slipcasectl --help` also works.
 
 ### 2b. Connecting an MCP agent (HTTP or stdio)
 
-**One command, on the server:** `~/slipcase/slipcase agent add <name> --user <account>` (2a)
-does everything below for an agent on the same computer, checks it, and prints the Hermes
-`mcp_servers` block with the loopback URL; you merge that block into `~/.hermes/config.yaml` and
-restart Hermes. It never edits that file. `~/slipcase/slipcase agent check <name>` repeats the
-checks at any time. Note that through Docker's published port the server sees a same-host agent
-as the Docker gateway (Linux) or Docker Desktop's VM address (macOS), not as loopback, so it logs
-its "agent token used over plain HTTP" warning once a day per token; the traffic itself never
-leaves the computer.
-
-**By hand.** Enable MCP first (Settings → `mcp_enabled`, or `MCP_ENABLED=true`) and issue a token as in 2a.
-Run the agent under **its own unprivileged account**: not in the `docker` group, no read access
-to the data directory, no `slipcase-admin`. It needs only the token and network access to the
-server URL. Keep the token in a mode `0600` file owned by that account (for Hermes,
-`~/.hermes/.env`), never in a config file under version control or on a command line.
+Enable MCP in Settings → Agents, or set `MCP_ENABLED=true`. Give the agent a token issued
+for its task. Run it in a separate unprivileged account or on another machine. Give that
+runtime access to the server URL and its token. Keep the Docker socket, host install
+directory and admin commands outside its permissions. Store the token in the runtime's
+secret store or in a mode `0600` file it owns. For Hermes, use `~/.hermes/.env` for
+`SLIPCASE_TOKEN` and merge the generated snippet into `~/.hermes/config.yaml`.
 
 **HTTP (preferred).** The agent connects straight to `/mcp`. Same host: use loopback
 (`http://127.0.0.1:8080/mcp`); from elsewhere, HTTPS only. Hermes (`~/.hermes/config.yaml`; Hermes
@@ -723,20 +494,17 @@ Set `SLIPCASE_BIND=127.0.0.1` in `.env` (installer: `--local-only`) if the app s
 only through the proxy; leave it to keep the HTTP address on your home network
 too.
 
-**Tailscale, the easy way.** When Tailscale is logged in with HTTPS certificates on for the
-tailnet, the installer offers to do this, and `~/slipcase/slipcase https` does it later
-(`https off` undoes it): it runs `tailscale serve` on a free tailnet HTTPS port and registers the
-`….ts.net` name with the app (an "other address", so it answers there even if you set Slipcase
-up at another address first; `https off` removes it again). It does not set `TRUSTED_PROXIES`
-(optional, below), so the app needs no restart; an earlier installer's entry
-(`SLIPCASE_TRUSTED_PEER` in `.env`) is removed the next time it runs.
-
-By hand, tailnet-only (not Funnel):
+When Tailscale HTTPS certificates are enabled for your tailnet, run the following with the
+port from your install:
 
 ```sh
-sudo tailscale serve --bg --https=443 http://127.0.0.1:8080
-tailscale serve status                     # shows https://<host>.<tailnet>.ts.net
+tailscale serve --bg http://127.0.0.1:8080
+tailscale serve status
 ```
+
+For an already claimed instance, add the reported host in Settings → Other addresses or
+via `docker compose exec slipcase slipcase-admin hosts add NAME`. To take the route down,
+run `tailscale serve --https=443 off`.
 
 Set the effective base URL to the external HTTPS origin, including any non-default port,
 so requests with that Host receive secure session cookies. To use the forwarded client IP
@@ -834,170 +602,55 @@ browser would refuse it), and `doctor` and the diagnostics page warn. Keep it to
 
 ## 5. Upgrades
 
-An upgrade is: back up, fetch the new release's files, change the pinned tag, pull, start, check.
-With the installer's helper it is one command, and one more to go back:
+Read the [changelog](../CHANGELOG.md) for the target release. From the install directory,
+keep the currently pinned Compose file and take a full archive before upgrading.
 
 ```sh
-~/slipcase/slipcase update        # or: update --version 1.0.1 (a side-loaded bundle: --bundle DIR)
-~/slipcase/slipcase rollback      # only if the new version is not right: back to the old one
+cd ~/slipcase
+cp compose.yaml compose.yaml.before-update
+docker compose exec slipcase slipcase-admin backup --keep pre-update
 ```
 
-`update` downloads the release, checks it against its `SHA256SUMS` and gets the image before it
-changes anything. Then it takes a full backup that the app keeps (`slipcase-admin backup --keep
-pre-update`: named `slipcase-backup-…-kept-pre-update.zip`, never counted or pruned by retention,
-and never deleted, moved or pruned by the helper) and says where; the helper takes the archive's
-name and place from the app's answer, so it is found with `BACKUP_DIR` set too. If the backup fails,
-the update stops there: the install's files, its version and its catalog are as they were. A
-stopped app is backed up too, by a one-off container of the old version; before setup is finished
-there is no catalog, and it says "No backup needed"; `--no-backup` skips it knowingly. A port the
-install uses that another program has taken meanwhile stops an update before anything changes (an
-update never moves a port). It keeps the old file as
-`compose.yaml.before-<old version>` (with `-2`, `-3` … when that name is taken: no file is ever
-overwritten), replaces `compose.yaml`, `.env.example` and the helper, keeps `.env`, the catalog,
-`backups/` and `compose.override.yaml`, starts the new version and waits for it. The same version
-again says "Already on X" and changes nothing that matters; an older version is refused unless
-you add `--force` (a schema downgrade is not supported: use `rollback`). `slipcase status` lists
-every kept backup with its size and the one command that removes it; only you remove one.
+Record the archive path and SHA-256 printed by the command. Copy the archive off-host.
+Download the new release's installer and run `sh install.sh --dir "$HOME/slipcase" --version v1.0.1`
+from the directory where you downloaded it. For a side-loaded update use `--bundle /path/to/bundle`.
+The installer verifies and replaces the release Compose file, uses the saved `.env` and override,
+runs `docker compose up -d` and checks `/readyz`.
 
-`rollback` checks that the backup from before the update is there and whole (`restore
---verify-only`), says what is lost (the catalog changes and photos since the backup, with its date
-and age), and asks you to type `rollback`. It is one guarded restore under one operation token,
-in five steps, each written to the record first and each safe to run again: (1) the images it
-needs are on this computer, then the app stops and Docker must say that it stopped; (2) a **safety
-copy** of the catalog as it is then, made by a one-off container of the version whose catalog it
-is (kept by the app, `…-kept-pre-rollback.zip`, so what was added while it waited for you is in
-it; asked again with the same token, the app returns the one it made); (3) `compose.yaml.before-<old>`
-goes back in place; (4) `slipcase-admin restore … --no-migrate --op TOKEN --json` in a one-off
-container in the foreground; (5) the old version starts. What the restore did is never guessed:
-its exit status says it (0 done, with any problems the archive itself declares shown as warnings;
-75 the catalog is in use; 76 refused before it touched anything, so step 3 is put back, the
-version you had starts again as it was, and the helper says that nothing was changed and the
-safety copy was not needed; 77 means the new generation is active but finalization failed).
-After an interruption, inspect the current generation and the last completed restore. The helper
-It
-prints where the safety copy is and how to return to it: `update --version <newer>`, then
-`slipcase restore <safety copy>`. Agent tokens need rotating afterwards (below), and the helper
-stays the newer one.
+For a manual upgrade, verify the target release's Compose file as in section 2, replace
+`compose.yaml`, then run:
 
-`slipcase restore NAME` puts the catalog from a kept backup (`status` lists them) or from an
-archive in `backups/` back, with the version installed now (an older archive is migrated). It is
-the same guarded restore: the archive is checked (one written by a newer Slipcase than the one
-installed is refused here, before anything stops), you type `restore`, the app stops, the catalog
-as it is is kept first (`…-kept-pre-restore.zip`), then the restore, then the start.
+```sh
+docker compose pull
+docker compose up -d
+docker compose ps
+docker compose logs --tail 50 slipcase
+docker compose exec slipcase slipcase-admin doctor
+```
 
-The active database and images belong to a single generation. If the host restarts during
-restore, the server opens the generation selected by `/data/current`. Check the selected
-generation and the last completed restore with the commands in section 6.
+With `AUTO_MIGRATE=true` (the default), the app takes a pre-migration database snapshot and
+migrates on start. With `AUTO_MIGRATE=false`, stop the service and run `docker compose run
+--rm slipcase slipcase-admin migrate` before starting it. Check `/readyz` and
+`/api/v1/version` at your published address. Then open a Work with photos and check your agent
+connection. If using the stdio bridge, update `slipcasectl` and compare its tool allowlist
+with Settings → Agents.
 
-When another Slipcase container uses the same catalog (section 8, "One server per catalog"), the
-app refuses with exit status `75`: a rollback's or restore's restore then restores nothing, and a
-start or update never becomes ready. The helper shows the app's message, says so at once (instead
-of waiting for its timeout), and keeps the unfinished rollback, restore or update with its two
-ways out; stop the other container, then `--finish` (or `--undo`).
-
-Kept archives are files in the backup directory; the app's Settings → Backups page lists the
-backups it made on its schedule or by its button, not the kept ones: `slipcase status` lists
-those (and `slipcase-admin backup --list-kept`).
-
-An update or a rollback writes each step into `slipcase.record` before taking it. One that did
-not finish (stopped, killed, Docker or the computer restarted, the restore failed) leaves that
-step there: every command that changes the install, and the installer, then stop and print what
-was under way, since when, and the two ways out, each with the backup's date and what it would
-lose: `slipcase update --finish` or `--undo`, `slipcase rollback --finish` or `--undo`
-(`slipcase restore --finish` or `--undo`); each acts only on its own kind of operation, and with
-nothing unfinished says so. `--finish` runs the five steps again (one safety copy per operation).
-`--undo` asks the app's journal: if this operation's restore never touched the catalog,
-`compose.yaml` goes back and that version starts; if it did, the safety copy is checked and then
-restored with the version the operation began with (a guarded restore with a token of its own,
-which keeps a copy of the catalog first only when the journal says it is whole). While a restore
-of the catalog is unfinished the app itself refuses to start (exit status `77`; the helper shows
-the app's line, `Slipcase did not start: a restore into …`, at once) and to back it up. Before
-the restore has started, `backup` still works.
-`status` and `doctor` show it first. Read the changelog first, and check afterwards (step 6 below). By
-hand, the same steps:
-
-1. **Read the changelog** ([CHANGELOG.md](../CHANGELOG.md)) for the target version: new settings,
-   anything that needs a manual step.
-2. **Take a full backup and write down the current tag.** The archive (section 6) is the rollback
-   point: it holds the database at the current schema, every photo and an export. Copy it off the
-   host for a large upgrade.
-
-   ```sh
-   cd ~/slipcase                                                # the install directory
-   grep 'image:' compose.yaml                                    # the tag you can go back to
-   docker compose exec slipcase slipcase-admin backup          # note the archive name it prints
-   ```
-
-3. **Fetch the new release's files** (the same download as the install, section 2, step 1), keeping
-   your `.env` and `compose.override.yaml`:
-
-   ```sh
-   NEW=v1.0.1
-   BASE=https://github.com/Elemental-Development-Engineering/Slipcase/releases/download/$NEW
-   cp compose.yaml "compose.yaml.before-$NEW"                    # rollback copy
-   curl -fsSL -o compose.yaml.new "$BASE/compose.yaml"
-   curl -fsSL -o .env.example.new "$BASE/.env.example"
-   curl -fsSLO "$BASE/SHA256SUMS"                                # check the two files against it
-   diff compose.yaml compose.yaml.new                            # expect only the image line
-   diff <(grep -oE '^#?[A-Z_]+=' .env.example.new | sort -u) <(grep -oE '^#?[A-Z_]+=' .env | sort -u) | grep '^<'
-                                                                 # settings that are new in this release
-   mv compose.yaml.new compose.yaml
-   ```
-
-   If `diff` shows more than the image line, your copy of `compose.yaml` had local edits; move them
-   into `compose.override.yaml` now. `.env` is never replaced; copy a new setting across only if you
-   want it.
-4. **Pull and start:**
-
-   ```sh
-   docker compose pull
-   docker compose up -d
-   docker compose logs --tail 50 slipcase
-   ```
-
-5. With `AUTO_MIGRATE=true` (default) the app snapshots the database
-   (`/backups/pre-migration-<revision>-<time>.sqlite3`) and migrates on start. That snapshot keeps
-   the agent token secrets, so a rollback to it needs no token rotation; but restoring it brings
-   back any token you revoked after it was taken, so revoke it again (section 6, "Restore").
-   With `AUTO_MIGRATE=false`, `/readyz` stays 503 until you stop the app, migrate and start it
-   again (`migrate` refuses, exit `75`, while the app is running):
-
-   ```sh
-   docker compose stop slipcase
-   docker compose run --rm slipcase slipcase-admin migrate
-   docker compose start slipcase
-   ```
-
-6. **Verify:** `~/slipcase/slipcase status` (or `docker compose ps`) shows it running and
-   healthy, `curl -fsS http://127.0.0.1:8080/readyz` returns 200, and
-   `curl -fsS http://127.0.0.1:8080/api/v1/version` shows the new `app_version` (use your
-   `SLIPCASE_HTTP_PORT` if it is not 8080). Open the app and a Work with photos. Agents using the
-   HTTP `/mcp` endpoint need nothing; an agent that runs `slipcasectl mcp` (stdio) should be
-   upgraded to the same tag (section 2a) and its tool allowlist re-checked against Settings →
-   Agents (new releases can add tools).
-
-**A failed migration is safe.** The whole upgrade runs in one transaction, so a migration that
-fails leaves the database exactly as it was. The app stays up but **not ready** (`/readyz` and
-every write answer `503 SCHEMA_NOT_READY`), and the log says why. Reads keep working. The old image
-still runs on that untouched database: put the previous `compose.yaml` back
-(`mv compose.yaml.before-$NEW compose.yaml`; after the helper, `compose.yaml.before-<old version>`)
-and `docker compose up -d` (the helper's `rollback` does this for you). The M8-04 rehearsal tests
-exactly this (api-contract §15.5).
-
-**Rollback after a successful upgrade.** A schema downgrade is not supported. To go back, put the
-previous image tag back and restore the pre-upgrade archive **without migrating** (section 6,
-"Restore"). After a helper `update`, `~/slipcase/slipcase rollback` runs exactly this. By hand:
+A failed migration leaves the database at its previous schema. See the migration error in the
+Compose logs. To roll back after a successful upgrade, use the previous Compose file with the
+matching pre-update backup. Set `ARCHIVE` to the archive's path inside the container and `SHA`
+to the recorded checksum.
 
 ```sh
 docker compose stop slipcase
-mv compose.yaml.before-$NEW compose.yaml                   # the previous tag (helper: compose.yaml.before-<old version>)
-docker compose run --rm slipcase slipcase-admin restore /backups/slipcase-backup-<time>-<id>.zip --force --no-migrate
+cp compose.yaml.before-update compose.yaml
+docker compose run --rm slipcase slipcase-admin restore "$ARCHIVE" --verify-only --expect-sha256 "$SHA"
+docker compose run --rm slipcase slipcase-admin restore "$ARCHIVE" --force --no-migrate --expect-sha256 "$SHA"
 docker compose up -d
 ```
 
-Everything written after that backup is lost, so take the backup immediately before the upgrade. A
-restore also leaves every **agent token** without a working secret: rotate each one afterwards
-(section 6, "Accounts, sessions and tokens after a restore").
+Restoring the pre-update archive replaces catalog changes made since the backup. Make a
+safety archive of the current catalog before rolling back if you need those changes.
+Rotate agent tokens after the restore. [Restore instructions](#restore)
 
 ## 6. Backup, restore and export
 
@@ -1025,7 +678,7 @@ or writable NAS folder.
 
 - **Settings → Backups → Back up now** (admins). The page shows the last backup, its size, time
   and SHA-256, any failure, the destination, the schedule and the archives present.
-- **CLI**, safe while the app runs: `~/slipcase/slipcase backup`, or in the install directory:
+- **CLI**, safe while the app runs: run from the install directory.
 
   ```sh
   docker compose exec slipcase slipcase-admin backup            # writes one archive, prints a summary
@@ -1039,8 +692,7 @@ or writable NAS folder.
   letters, digits and `-`) is never counted or pruned by retention, and writing one prunes nothing;
   it stays until you delete it. `--mark-kept` keeps an existing archive of this instance (a rename
   next to it; another instance's archive in a shared backup directory is refused). `--mark-kept`
-  and `--list-kept` work without the database (`--json` for a machine-readable answer). The
-  installer's helper keeps its rollback points this way and lists them in `slipcase status`.
+  and `--list-kept` work without the database (`--json` for a machine-readable answer).
 
   **Kept archives are full copies of the catalog, every photo included, and nothing ever
   removes them**: retention does not count or prune them, and **Settings → Backups does not show
@@ -1052,9 +704,8 @@ or writable NAS folder.
   docker compose run --rm --no-deps --entrypoint sh slipcase -c 'rm "/backups/$1"' sh slipcase-backup-<time>-<id>-kept-<kind>.zip
   ```
 
-  (On an install made by the installer, `slipcase status` lists them too, and `/backups` is
-  `~/slipcase/backups` on the host.) Keep the newest one from before an update until you are
-  sure you will not roll back.
+  The default mount maps `/backups` to `~/slipcase/backups` on the host. Keep the latest
+  pre-update archive until you are ready to retire the previous release.
 
 - **API:** `POST /api/v1/admin/backups` (admin; `?dry_run=true` for the plan), then poll the
   returned job. `GET /api/v1/admin/backups` gives the status.
@@ -1163,14 +814,14 @@ you); on a hand-made install use your own directory.
 1. **Make the drill's directories and configuration, before any `run` or `up`.** Its `.env` is the
    live one without the public address (`BASE_URL`, `TRUSTED_PROXIES`), the listening port and TLS
    files (`PORT`, `TLS_*`), the AI settings (`AI_*`), every `BACKUP_*` line, and what the installer
-   wrote for the live install (`COMPOSE_PROJECT_NAME`, the `SLIPCASE_*` bind address, ports and
-   Tailscale lines and proxy trust), with the background jobs, the schedule and MCP switched off,
+   wrote for the live install (`COMPOSE_PROJECT_NAME`, the `SLIPCASE_*` bind and port settings, and
+   forwarded Host trust), with the background jobs, the schedule and MCP switched off,
    and `BACKUP_DIR` pointing at the drill's own `./backups` mount. The release rehearsal's drill
    ([guides/release-verification.md](guides/release-verification.md) 7.3) strips the same list.
    Its `compose.yaml` is the live one unchanged; the last lines of its `.env` give it its own
    project name (so its own container, `slipcase-drill`) and its own loopback ports. `PUID` and
-   `PGID` carry over, so the container runs as you. Do not copy `compose.override.yaml` (it may
-   mount the live NAS share at `/backups`).
+   `PGID` carry over. On Docker Desktop, create the named-volume override from step 1a with
+   the drill's own project name. Leave live override settings such as NAS mounts out of the drill.
 
    ```sh
    mkdir -p ~/slipcase-drill/backups && mkdir -m 0700 ~/slipcase-drill/data
@@ -1180,7 +831,7 @@ you); on a hand-made install use your own directory.
    printf '%s\n' JOBS_ENABLED=false BACKUP_SCHEDULE=off BACKUP_DIR=/backups MCP_ENABLED=false >> .env
    printf '%s\n' COMPOSE_PROJECT_NAME=slipcase-drill SLIPCASE_BIND=127.0.0.1 SLIPCASE_HTTP_PORT=8081 >> .env
    cp ~/slipcase/compose.yaml compose.yaml
-   docker compose config | grep -E 'container_name|published|/backups'   # slipcase-drill, 8081, 8444, ./backups
+   docker compose config | grep -E 'container_name|published|/backups'   # slipcase-drill, 8081, ./backups
    grep -E '^(JOBS_ENABLED|BACKUP_SCHEDULE|BACKUP_DIR|MCP_ENABLED)=' .env
    ```
 
@@ -1317,8 +968,7 @@ AI uploads in `ai-staging/`, and the installation's `instance-id` live outside t
 
 ## 8. Troubleshooting
 
-Run `~/slipcase/slipcase doctor` first (or, in the install directory,
-`docker compose exec slipcase slipcase-admin doctor`). It checks data-directory permissions,
+Run `docker compose exec slipcase slipcase-admin doctor` from the install directory. It checks data-directory permissions,
 network/FUSE filesystems, backups sharing the data disk, the certificate, and a missing base URL.
 
 | Symptom | Cause and fix |
@@ -1326,14 +976,14 @@ network/FUSE filesystems, backups sharing the data disk, the certificate, and a 
 | Container exits and restarts; log says the data directory is not writable (path, UID:GID, `chown` command) | Host dir not owned by the `user:` UID. Run the `chown` the log prints (`sudo chown -R UID:GID data backups`); check `ls -ln`. `docker compose ps` shows it as restarting/starting (never healthy), so read the log. If storage breaks while running, `/readyz` returns 503 with a storage error code. |
 | Container exits (status `75`) and restarts every few seconds; it says "another Slipcase server or a restore is using the catalog in /data" | Two copies of Slipcase were pointed at the same catalog, or a restore or `migrate` is still running. See "One server per catalog" below. |
 | `read-only file system` errors | Something writes outside `/data`, `/backups`, `/tmp`. Report it; do not drop `read_only`. |
-| Lost the setup link, or no setup code in the log | `~/slipcase/slipcase setup-link` prints the link and QR code again while setup is pending. By hand: the log rotated, so `docker compose restart slipcase` prints a new code while no user exists. If setup is already done, sign in instead. |
+| Lost the setup link, or no setup code in the log | Run `docker compose logs slipcase` to find the code. If it rotated away while setup is pending, restart with `docker compose restart slipcase` to generate a new code. After setup, sign in. |
 | `400 HOST_NOT_ALLOWED`, or a page saying Slipcase does not answer to this address | The name in the address bar is not the base URL host, not a private IP address and not in the allowlist. Open Slipcase at its usual address (or by its LAN IP) and add the name under Settings → Other addresses, with `docker compose exec slipcase slipcase-admin hosts add NAME`, or in `ALLOWED_HOSTS`; make the proxy preserve `Host`. `doctor` warns about a certificate name the app would refuse. Recover with `slipcase-admin set-base-url URL`. |
 | `403 CSRF_FAILED` on login or setup | The browser's `Origin` does not match the address the app sees: a proxy rewriting `Host` (or adding its own port), or plain `http://` on the base URL's `https` name. |
 | Wrong client IP, or session cookie lacks `Secure` behind a proxy | `TRUSTED_PROXIES` is not set (optional for a host proxy or Tailscale: §3 Profile 2 has the trade-off) or wrong; use the address the app sees (the bridge gateway for host proxies). |
-| `other containers already use this name, this directory or its catalog`, or `Conflict. The container name … is already in use` | A second install on this computer with the same name. Nothing was changed. See "Two installs on one computer" below. |
+| `Compose project … is already used in another directory` or `Conflict. The container name … is already in use` | Choose a distinct Compose project name for the second install. See "Two installs on one computer" below. |
 | Camera button missing or "permission denied" on phone | Not a secure context. Use HTTPS (section 4): set up a reverse proxy or Tailscale Serve, or use photo capture. |
 | Safari: no "visit this website" link, only "Go Back" | Not expected for this certificate; note the iOS version and the exact text and report it (`docs/verification-pending.md` V-19). Meanwhile use photo capture or a Profile 1-3 certificate. |
-| `/readyz` 503 after upgrade | `AUTO_MIGRATE=false` and migrations pending: stop the app, `docker compose run --rm slipcase slipcase-admin migrate`, start it (§5 step 5). |
+| `/readyz` 503 after upgrade | `AUTO_MIGRATE=false` and migrations pending: stop the app, `docker compose run --rm slipcase slipcase-admin migrate`, start it (§5). |
 | Pull fails with `unauthorized` / `denied` / `manifest unknown` | The image tag does not exist: check the `image:` line in `compose.yaml` against the release you downloaded it from (`grep image: compose.yaml`), and that you did not edit it. The package is public and needs no login. |
 | Unhealthy but serving | Wrong `PORT` or TLS settings versus the healthcheck; `docker compose exec slipcase python -m slipcase.healthcheck`. |
 | Writes by the server invisible to `slipcase-admin` (or the reverse), or odd SQLite locking, on macOS/Windows | Docker Desktop bind mount. Use a named volume for `/data` (section 2, step 1a). |
@@ -1359,43 +1009,18 @@ backup locks need anyway.
 
 ### Two installs on one computer
 
-Each install is a Compose project with its own directory, name, container, ports and (on Docker
-Desktop) data volume. The name is the project and container name; Compose uses it to find the
-install's container, so two installs with one name would take over each other's container. The
-installer and the helper check this and stop with a plain error naming the other install's
-directory, before anything changes.
+Give each Compose project its own directory, name and port. On Docker Desktop the project name
+also scopes its catalog volume.
 
-- **To update the existing one**, run the installer with its directory (`--dir /srv/slipcase`) or
-  use the helper in that directory.
-- **To install a second one**, give it its own directory, name and ports:
-  `sh install.sh --dir ~/slipcase-lab --name slipcase-lab --port 18100`.
-  Without `--name` the name is the directory's (`slipcase-lab` here). A name already taken by
-  another install stops the installer, which names what holds it and offers a free `<name>-2` …
-  `<name>-9` (and another directory) as complete commands; it never picks one by itself. Its
-  helper is `~/slipcase-lab/slipcase`; with Tailscale, `https` gives it its own tailnet
-  port and registers the name with that install's app only.
-- **To replace the old one**, update it in place instead (`~/old/slipcase update`, or the
-  installer with `--dir` pointing at it), or move its directory where you want it (below). Do not `docker compose down` it to free the name and install anew: on
-  Docker Desktop the catalog stays in the volume `<name>_slipcase-data`, and a new install of that
-  name stops and asks whether to use it (`--use-existing-data`) or take another name.
-- **A container left by a deleted install** (its directory is gone) stops a new install of that
-  name like any other container that holds it: the installer names it and prints the `docker rm`
-  line, and you decide.
-- **A moved install** (`mv ~/slipcase /srv/slipcase`): its record names the directory it was
-  made in. While its container (made from the old place) is there, every command that changes it
-  stops, says so, and prints both ways: `docker rm -f <name> && /srv/slipcase/slipcase start`
-  (the catalog is in `data/` or its volume, not in the container) to carry on from the new place,
-  or `mv /srv/slipcase ~/slipcase` to move it back. Once Docker says that container is gone,
-  the next such command records the new place. A **copy** of an install (the original still
-  there) is refused: two installs never share a name or a catalog; make a fresh install with
-  `--dir` and `--name` and restore a backup into it.
-- **Docker changed under the install** (Docker reinstalled or reset, another `docker context`,
-  `DOCKER_HOST`): the record names the Docker engine it was made with, and every command that
-  changes the install stops on another one and says why. When the new engine is where Slipcase
-  runs from now on, `slipcase accept-engine` (you type `accept`) records it.
+```sh
+sh install.sh --dir ~/slipcase-lab --name slipcase-lab --port 18100 --local-only
+cd ~/slipcase-lab
+docker compose ps
+```
 
-An agent account (`agent add --user ACCOUNT`) keeps one token: giving it a second install's token
-needs `--replace`, and the first install's agent should then be removed.
+Run maintenance commands from the intended install directory. If moving a catalog to a
+different host, project or mount type, take a verified backup and restore it into the target
+project. Use separate tokens and client configurations for agents connected to each instance.
 
 ### Lost the admin password
 
@@ -1432,7 +1057,7 @@ Every API error has the same shape: `error.code`, a human `message`, a `hint`, `
 | `401 UNAUTHENTICATED`, `invalid_credentials` | Wrong username or password. Repeated failures are throttled (`429 RATE_LIMITED`). | Retry after the `retry_after_seconds`. Forgotten password: "Lost the admin password" below. |
 | `401 UNAUTHENTICATED`, `session_expired` | The browser session ended. | Sign in again. Also happens after every restore. |
 | Asked to sign in after switching to HTTPS | Sign in at the HTTPS address to establish a secure session. |
-| `401 UNAUTHENTICATED`, `invalid_setup_code` | A wrong or stale setup code. | `~/slipcase/slipcase setup-link` gives the current link; by hand, `docker compose logs slipcase \| grep "SLIPCASE SETUP CODE"` (a restart makes a fresh one). |
+| `401 UNAUTHENTICATED`, `invalid_setup_code` | A wrong or stale setup code. | Find the current code with `docker compose logs slipcase \| grep "SLIPCASE SETUP CODE"`. A restart generates a fresh code while setup is pending. |
 | `409 SETUP_ALREADY_COMPLETE` | The instance already has an admin. | Sign in instead. |
 | `400 HOST_NOT_ALLOWED` | The name you used is not one Slipcase answers to. Private IP addresses (LAN, Tailscale) always work. | Use the usual address or the LAN IP, then add the name under Settings → Other addresses (or `slipcase-admin hosts add`, or `ALLOWED_HOSTS`); make the proxy keep the `Host` header. Recover with `slipcase-admin set-base-url`. |
 | `403 CSRF_FAILED` | The browser's origin does not match the address the request went to (a proxy rewriting `Host` or its port, or a page on another site). | Make the proxy keep the `Host` header; on the base URL's own name use `https://`, as plain `http://` there is refused. Reload and retry. |
@@ -1479,7 +1104,7 @@ Every API error has the same shape: `error.code`, a human `message`, a `hint`, `
 
 | You see | It means | What to do |
 |---|---|---|
-| `503 SCHEMA_NOT_READY` / `/readyz` 503 | Migrations are pending (`AUTO_MIGRATE=false`) or the last one failed (the database is untouched). | Stop the app, run `slipcase-admin migrate` in a one-off container, start it (§5 step 5); or §5 for a failed migration. |
+| `503 SCHEMA_NOT_READY` / `/readyz` 503 | Migrations are pending (`AUTO_MIGRATE=false`) or the last one failed (the database is untouched). | Stop the app, run `slipcase-admin migrate` in a one-off container, start it (§5); or §5 for a failed migration. |
 | `503 STORAGE_UNAVAILABLE`, `reason: disk_full` | The data volume is full; nothing was stored. | Free space (`df -h ~/slipcase`), then retry; a retry with the same `Idempotency-Key` never duplicates. |
 | `503 STORAGE_UNAVAILABLE` with a path | `/data` is not writable by the container user. | The `chown` command in the log (§8 table above). |
 | `503 STORAGE_UNAVAILABLE`, `reason: database_busy` | Another process (usually a long `slipcase-admin` command) held the database write lock for more than 5 s. Nothing was stored. | The web app retries the change once after `Retry-After: 1`; otherwise retry yourself. A retry with the same `Idempotency-Key` never duplicates. If it repeats, find the other process (`docker compose exec slipcase ps`) and let it finish. |

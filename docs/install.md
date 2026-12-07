@@ -1,118 +1,74 @@
 # Install Slipcase
 
-## What you need
+Use a Linux or macOS computer (amd64 or arm64) with a local Docker daemon and Docker
+Compose 2.24 or newer. Run the installer as your own Docker-enabled user. Keep the Linux
+catalog on a local disk for SQLite WAL. On Docker Desktop, the installer uses a named
+volume for the catalog.
 
-- A computer that stays on: a home server, a NAS that runs Docker, a mini PC, or a Mac. Linux or
-  macOS, Intel/AMD or ARM.
-- Docker, the free program that runs Slipcase in its own sealed box (a "container"). If you do
-  not have it, the installer tells you the one command that installs it.
-
-## Install it
-
-Before v1.0 there is no published release yet, so the `releases/latest` lines below do not work:
-install a release candidate from its bundle instead ([side-loading guide](guides/garage-agent-rc-sideload.md)).
-
-Open a terminal on that computer (the window where you type commands) and paste this line. Run
-it as yourself; it does not need `sudo`. If it stops and prints a command to fix something (for
-example, starting Docker), run that command, then paste the line again.
+## Download and run
 
 ```sh
-curl -fsSL https://github.com/Elemental-Development-Engineering/Slipcase/releases/latest/download/install.sh | sh
-```
-
-Rather read the script before it runs? Download it, look, then run it:
-
-```sh
-curl -fsSLO https://github.com/Elemental-Development-Engineering/Slipcase/releases/latest/download/install.sh
-less install.sh
+curl -fSLo install.sh --proto '=https' --proto-redir '=https' \
+  https://github.com/Elemental-Development-Engineering/Slipcase/releases/latest/download/install.sh
 sh install.sh
 ```
 
-## What you will see
-
-It takes a minute or two. The end looks like this (your version, addresses and code will differ):
-
-```text
-Slipcase 1.0.0 is installed and running.
-  On this computer:    http://localhost:8080
-  On your network:     http://192.168.1.20:8080
-
-Finish setting up: open this link and create your administrator account.
-  http://192.168.1.20:8080/setup#code=7KQ2-M9XA-4VTD
-Or scan it with your phone:
-```
-
-and a QR code (a square barcode your phone's camera can open). Everything lives in `~/slipcase`
-in your home folder: your catalog in `data/` (on a Mac, in a Docker volume instead; the summary
-names it on its "Your catalog" line), backups in `backups/`. Already running Slipcase on this
-computer? A second one needs its own folder and name:
-`sh install.sh --dir ~/slipcase-lab --name slipcase-lab`.
-
-## Open the link and create your account
-
-Open the setup link, on this computer or by scanning the QR code with your phone. The page
-already holds the one-time code. Type your name, a username and a password (12 characters or
-more), and you are in. Book lookups on Open Library are ticked for you; untick them if you want
-nothing to leave your network.
-
-Lost the link? `~/slipcase/slipcase setup-link` shows it again.
-
-## Optional: phones and the camera
-
-For the live camera, open Slipcase over HTTPS and sign in there. If the host and phone
-use Tailscale, run `~/slipcase/slipcase https` and open the address it prints. You can also
-use your existing reverse proxy. On plain HTTP, photograph the barcode or type its digits.
-
-## Optional: connect an AI agent
-
-If an AI agent such as Hermes runs on this computer under its own account (here, `hermes`):
+For a versioned release, download from `releases/download/v1.0.0/install.sh` and run
+`sh install.sh --version v1.0.0`. For an offline release candidate, use the installer
+from its bundle. [Offline bundle guide](guides/garage-agent-rc-sideload.md)
 
 ```sh
-~/slipcase/slipcase agent add malcador --user hermes
+sh /path/to/bundle/install.sh --bundle /path/to/bundle --yes
 ```
 
-It creates the agent, hands it its key, checks it can connect, and prints the few lines to paste
-into the agent's settings. See the [agent guide](agent-guide.md).
-
-## Optional: updates and backups
+The installer verifies the release's Compose file against `SHA256SUMS` before installing
+it. With an offline bundle it also verifies and loads the image archive. The default
+install directory is `~/slipcase`, and the app listens on port `8080`. To use a different
+directory, project name and port, or to listen only on loopback:
 
 ```sh
-~/slipcase/slipcase update     # install the newest release; it makes a backup first
-~/slipcase/slipcase rollback   # changed your mind? back to the version you had (and that backup)
-~/slipcase/slipcase backup     # a full backup now, into ~/slipcase/backups
+sh install.sh --dir ~/slipcase-lab --name slipcase-lab --port 18090 --local-only
 ```
 
-`update` backs up first even when the app is stopped (before setup is finished there is nothing to
-back up, and it says so). `rollback` puts the earlier version back with the backup made before the
-update: what changed in the catalog since then (works, photos) is no longer in the running app.
-It checks that backup, shows how old it is and what is lost, and asks you to type `rollback`; then
-it stops the app and makes a safety copy of the catalog as it is at that moment (so what was added
-while it waited for you is in it), restores, and prints how to return to the safety copy
-(`slipcase restore NAME`). Both are backups the app keeps (`…-kept-pre-update.zip` and
-`…-kept-pre-rollback.zip` in `~/slipcase/backups`): the daily backups' retention never prunes them,
-the helper never deletes them, and `slipcase status` lists them with their sizes and the command
-that removes each. An update or rollback that did not finish (the computer went down, it was
-killed) is shown by `slipcase status` with the command that finishes it and the one that undoes
-it.
+Run `sh install.sh --help` for all options. Reruns use the existing `.env` settings.
 
-The installer installs only into a new or empty directory, or an install it made; an install you
-made by hand is left alone (docs/deployment.md §2, step 0a moves it by a backup and a restore).
-An install made by an earlier pre-release installer (it has no `slipcase.record`) is refused the
-same way, and its helper changes nothing there: step 0a moves it too, by a backup and a restore.
+## Open the setup link
 
-A backup also runs by itself every day. Copy `~/slipcase/backups` to another disk now and then:
-a backup on the same disk does not survive that disk.
+Open the one-time link the installer prints and create your first account. From another
+device on the same network, use the host's LAN IP in place of `127.0.0.1` if you installed
+with the default bind address. While setup is pending, you can retrieve the code from
+`docker compose logs slipcase`. Restart the container if you need a new code.
 
-## Optional: remove it
+For camera scanning on your phone, serve the app over HTTPS on your tailnet or through
+a reverse proxy. With Tailscale HTTPS enabled, forward to Slipcase's loopback port:
 
 ```sh
-~/slipcase/slipcase uninstall                  # stops it; keeps your data and backups
-~/slipcase/slipcase uninstall --delete-data    # deletes what it installed (it lists it and asks twice)
+tailscale serve --bg http://127.0.0.1:8080
 ```
 
-## Something went wrong
+Add the resulting name in Settings → Other addresses if you've already claimed the
+instance. [Network profiles](deployment.md#3-network-profiles)
 
-Run `~/slipcase/slipcase doctor`: it checks the computer and the app and says what to fix.
-Then see [Troubleshooting](deployment.md#8-troubleshooting). Everything else (other ports,
-answering on this computer only with `--local-only`, a reverse proxy, the settings file, restore)
-is in the [deployment reference](deployment.md).
+## Operate the instance
+
+Run these commands from the install directory.
+
+```sh
+cd ~/slipcase
+docker compose ps
+docker compose logs slipcase
+docker compose exec slipcase slipcase-admin backup
+docker compose exec slipcase slipcase-admin doctor
+```
+
+Before upgrading, make a backup and save the current Compose file. Rerun the installer
+with the target `--version` or `--bundle` to switch the pinned image. Use `docker compose
+pull && docker compose up -d` to pull and run the image selected by the current Compose
+file. Use `docker compose down` to stop and remove the containers while keeping the
+catalog and backups. [Upgrade and restore instructions](deployment.md#5-upgrades)
+
+To connect an isolated agent, enable MCP and create a `catalog:read` token in Settings →
+Agents. Copy the client configuration to the agent, storing the token in that runtime's
+secret store or a private file. [Agent guide](agent-guide.md)
+
+For startup or connection failures, see [troubleshooting](deployment.md#8-troubleshooting).

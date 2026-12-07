@@ -36,38 +36,32 @@ Reading and viewing history belong to people and Works, independent of ownership
 
 ## Quick start
 
-On a Linux or macOS computer with Docker (amd64 or arm64), run this as yourself, not with sudo.
-(Before v1.0 there is no published release, so this line does not work yet: install a release
-candidate from its bundle, [docs/guides/garage-agent-rc-sideload.md](docs/guides/garage-agent-rc-sideload.md).)
+On Linux or macOS (amd64 or arm64), use a local Docker daemon and Docker Compose 2.24 or
+newer. Run the installer as your own Docker-enabled user.
 
-```bash
-curl -fsSL https://github.com/Elemental-Development-Engineering/Slipcase/releases/latest/download/install.sh | sh
-```
-
-It ends with a setup link (and a QR code of it for your phone): open it and create your account.
-[docs/install.md](docs/install.md) is the one-screen guide: what you need, what you will see, and
-phones, agents, updates, backups and removal.
-
-Afterwards `~/slipcase/slipcase` does the rest: `status`, `setup-link`, `update` (it backs up
-first; `rollback` undoes it), `backup`, `logs`, `https`, `doctor`, `uninstall`
-(`~/slipcase/slipcase help`). Running the installer again also updates, and never touches your
-data. A second install on the same computer needs its own directory and name
-(`--dir ~/slipcase-lab --name slipcase-lab`). Options: `sh install.sh --help`. To connect an AI
-agent that runs on the same computer under its own account, in one step:
-`~/slipcase/slipcase agent add malcador --user hermes` ([agent guide](docs/agent-guide.md)).
-
-**No `curl | sh`, thanks.** Download the script, read it, then run it:
-
-```bash
-curl -fsSLO https://github.com/Elemental-Development-Engineering/Slipcase/releases/latest/download/install.sh
-less install.sh
+```sh
+curl -fSLo install.sh --proto '=https' --proto-redir '=https' \
+  https://github.com/Elemental-Development-Engineering/Slipcase/releases/latest/download/install.sh
 sh install.sh
 ```
 
-**By hand.** The installer only writes files you could write yourself: `compose.yaml` works on its
-own in a directory with `data/` and `backups/`, with optional settings in `.env`. The manual steps,
-Docker Desktop's named volume for `/data`, and every network profile are in
-[docs/deployment.md](docs/deployment.md) §2 and §3.
+Open the one-time setup link to create your account. For an unpublished release candidate,
+use a [side-loaded bundle](docs/guides/garage-agent-rc-sideload.md). For installation options
+and setup details, see [the install guide](docs/install.md).
+
+Run day-to-day commands from your install directory:
+
+```sh
+cd ~/slipcase
+docker compose ps
+docker compose logs slipcase
+docker compose exec slipcase slipcase-admin backup
+docker compose exec slipcase slipcase-admin doctor
+```
+
+To upgrade, back up first and rerun the installer with the new release tag or bundle.
+For a second instance, choose a different directory, Compose project and port. To connect
+an isolated agent, create a scoped token in Settings → Agents. [Agent guide](docs/agent-guide.md)
 
 Phones can use the live scanner over HTTPS through a reverse proxy, Tailscale Serve, or
 operator-provided TLS. Over plain HTTP, photograph the barcode or type its digits.

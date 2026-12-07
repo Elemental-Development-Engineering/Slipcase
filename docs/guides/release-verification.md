@@ -38,8 +38,8 @@ Allow half a day with the phones, plus the drill; the clean-host test (V-06) and
   [garage-agent-hermes.md](garage-agent-hermes.md) §1 to §4. **The lab** is a second install in
   `~/slipcase-lab`, made with the installer in Part 2 and deleted in Part 6; fictional data goes
   there only. **The drill** is a hand-made scratch instance in `~/slipcase-drill` (Part 7).
-- Each install's helper manages its own directory (`~/slipcase-lab/slipcase` the lab,
-  `~/slipcase/slipcase` the live one), whatever `SLIPCASE_DIR` says.
+- Run Compose commands from the intended project directory. Run agent-side commands from the
+  existing Hermes session.
 - **No secrets in argv.** Tokens and keys travel through pipes and `0600` files, never as
   command-line arguments.
 - Paste whole blocks. **Replace every `<placeholder>`** first; the step says where its value comes
@@ -71,14 +71,21 @@ in a subshell that checks the value first, so an empty value or one without a ho
 )
 ```
 
-Two helpers, used from Part 4 on (paste them again in a new terminal). `mlab` runs a command in
-the lab container; `mctl` runs `slipcasectl` **as `hermes`**, with the address and token file
-`agent add` wrote for that account:
+These functions are used from Part 4 on. In the operator terminal, load the variables and
+define `mlab`:
 
 ```sh
 . ~/slipcase-vars.sh
 mlab() { (cd "$LAB" && docker compose exec -T slipcase "$@"); }
-mctl() { sudo -H -u hermes sh -c '. "$HOME/.config/slipcase/env"; export SLIPCASE_URL; exec "$HOME/.local/bin/slipcasectl" "$@" --token-file "$HOME/.config/slipcase/token"' mctl "$@"; }
+```
+
+In the existing unprivileged Hermes session, install `slipcasectl` as described in the
+[deployment guide](../deployment.md#2a-agent-tokens-and-slipcasectl). Point it at the instance
+under test and the token stored by that account.
+
+```sh
+export SLIPCASE_URL=http://127.0.0.1:8090
+mctl() { slipcasectl "$@" --token-file "$HOME/.config/slipcase/token"; }
 ```
 
 ## Where each V-item is done
@@ -103,43 +110,33 @@ mctl() { sudo -H -u hermes sh -c '. "$HOME/.config/slipcase/env"; export SLIPCAS
 | V-16 | Backup, restore drill, retention, crash recovery, rollback | Part 7, 10.1 |
 | V-17 | Load test on this host | 9.3 |
 | V-18 | Screen readers, focus, sunlight, one-handed use, desktop keyboard | 3.4 |
-| V-20 | The installer's Linux-only paths: addresses, ports, Tailscale route, proxy trust; unfinished-restore and leftover paths | 1.1, 2.1, 10.1 |
-| V-21 | Scanning the installer's terminal QR code with a phone | 2.2 |
-| V-22 | `agent add --user` with a real second account | 4.1 |
+| V-20 | Linux install settings, both published ports, and manual tailnet routes | 1.1, 2.1, 3.2 |
+| V-21 | Opening the setup link on a phone | 2.2 |
+| V-22 | Scoped token and client configuration in the isolated agent account | 4.1 |
 | V-23 | A same-host agent's once-a-day plain-HTTP notice | 4.5 |
 
 ## Part 1. The live instance (V-03, V-05, V-20)
 
-**1.1 The install and what the installer wrote (V-05, V-20).** Install and claim the live
-instance exactly as in [garage-agent-hermes.md](garage-agent-hermes.md) §1 and §2 (with
-`--version "$VERSION"` for a candidate), answering yes to Tailscale. Keep the installer's output
-for V-05 and V-20. Then check what it detected and wrote:
+**1.1 Live install (V-05, V-20).** Install and claim the live instance as in
+[garage-agent-hermes.md](garage-agent-hermes.md), using `--version "$TAG"` for a published
+candidate or `--bundle` for a side-load. Record the bind address, port, UID and GID in V-20.
 
 ```sh
 . ~/slipcase-vars.sh
 cd "$LIVE"
-grep -E '^(COMPOSE_PROJECT_NAME|PUID|PGID|SLIPCASE_BIND|SLIPCASE_HTTP_PORT|TRUSTED_PROXIES|SLIPCASE_TRUSTED_PEER|SLIPCASE_TAILSCALE|SLIPCASE_TAILSCALE_URL)=' .env
-ip -4 route get 1.1.1.1 | sed -n 's/.* src \([0-9.]*\).*/\1/p'      # this host's LAN address
-hostname; hostname -f
-docker network inspect slipcase_default --format '{{(index .IPAM.Config 0).Gateway}}'
+grep -E '^(COMPOSE_PROJECT_NAME|PUID|PGID|SLIPCASE_BIND|SLIPCASE_HTTP_PORT)=' .env
+docker compose port slipcase 8080
 tailscale serve status
-ls -ln "$LIVE"
+ls -ldn "$LIVE" data backups
 ```
 
-Expected (to be confirmed on the first real install; record what you see):
-
-- `PUID=1000`, `PGID=1000`, and `data/` and `backups/` owned by `1000`; `SLIPCASE_BIND=0.0.0.0`;
-  `SLIPCASE_HTTP_PORT=8090`.
-- No `TRUSTED_PROXIES` and no `SLIPCASE_TRUSTED_PEER` line (the installer no longer writes
-  them; deployment.md §3 Profile 2); `SLIPCASE_TAILSCALE=on`, and `SLIPCASE_TAILSCALE_URL` is
-  the `https://…ts.net` address that `tailscale serve status` maps to `http://127.0.0.1:8090`.
-- If the installer printed a `sudo tailscale serve …` line instead, note it in V-20: that is the
-  path for a host where `tailscale serve` needs root.
+On garage-agent, expect UID and GID 1000, project `slipcase`, and `127.0.0.1:8090`.
+Tailscale Serve forwards its HTTPS origin to that loopback port.
 
 Record the address and check it from here, with the certificate verified (no `-k`):
 
 ```sh
-echo "export PUBLIC_URL=$(sed -n 's/^SLIPCASE_TAILSCALE_URL=//p' "$LIVE/.env")" >> ~/slipcase-vars.sh
+echo "export PUBLIC_URL=<HTTPS origin from tailscale serve status>" >> ~/slipcase-vars.sh
 echo "export LAN_IP=$(ip -4 route get 1.1.1.1 | sed -n 's/.* src \([0-9.]*\).*/\1/p')" >> ~/slipcase-vars.sh
 echo "export ADMIN_USER=<the username you created at setup>" >> ~/slipcase-vars.sh
 (
@@ -150,9 +147,8 @@ curl -fsS "http://127.0.0.1:8090/api/v1/version"                           # app
 ```
 
 **Without proxy trust (V-20).** # laptop on the tailnet: sign in at `$PUBLIC_URL` (it must work),
-then in the browser's developer tools (Application or Storage → Cookies) the session cookie is
-the plain `slipcase_session`: with no `TRUSTED_PROXIES` the app sees the proxied visit as plain
-http. Then on the host:
+then check the session cookie's Secure attribute in the browser. The HTTPS base URL should
+cause Slipcase to issue a secure cookie. On the host, check how requests are attributed:
 
 ```sh
 cd ~/slipcase && docker compose logs --since 5m slipcase | grep -o '"client_ip": *"[^"]*"' | sort | uniq -c
@@ -167,15 +163,14 @@ the trade-off deployment.md §3 Profile 2 describes.
 . ~/slipcase-vars.sh
 docker image inspect --format '{{index .RepoDigests 0}}' "$IMAGE"      # note the digest for V-05
 gh attestation verify "oci://$IMAGE" --repo Elemental-Development-Engineering/Slipcase
-~/slipcase/slipcase doctor
+(cd "$LIVE" && docker compose exec -T slipcase slipcase-admin doctor)
 ```
 
 `gh` may ask for `gh auth login` first (any GitHub account). `doctor` must end without `FAIL`.
 A side-loaded candidate has no registry digest and no attestation: note the image id
 (`docker image inspect --format '{{.Id}}' "$IMAGE"`) and leave the provenance half of V-05 open.
 
-**1.3 The HTTPS route: V-03.** The installer chose Tailscale Serve. Prove it is trusted and
-private:
+**1.3 The HTTPS route: V-03.** Verify the Tailscale Serve route you configured in step 1.1.
 
 - # phone, each, with the Tailscale app on: open `$PUBLIC_URL` (`echo $PUBLIC_URL`). A padlock and
   **no certificate warning**.
@@ -190,14 +185,18 @@ photo on two of them, and record that you finished one of the books (Work → Re
 Part 7 restores these. Then read one back through the CLI as `hermes`, using the read token from
 [garage-agent-hermes.md](garage-agent-hermes.md) §4 (the `mctl` helper from Conventions):
 
+Run `mctl auth check` and `mctl search "<a title you just added>"` in the agent terminal.
+Then in the operator terminal, restart and check for a fresh setup code:
+
 ```sh
-mctl auth check
-mctl search "<a title you just added>"          # the browser's record: one database
-~/slipcase/slipcase restart
-~/slipcase/slipcase stop && ~/slipcase/slipcase start
-cd ~/slipcase && docker compose logs --since 3m slipcase | grep -c "SLIPCASE SETUP CODE" || echo "no new setup code: correct"
-mctl search "<the same title>"                  # still there
+cd ~/slipcase
+docker compose restart slipcase
+docker compose ps
+docker compose logs --since 1m slipcase
 ```
+
+After readiness, search for the same title again. The claimed instance should retain the title
+and start without generating a setup code.
 
 That completes V-05: the published release installed by the installer on the local SSD, browser
 and CLI on one database, restart-safe.
@@ -209,41 +208,25 @@ fictional data, duplicates, approvals and bad rows you do not want in the real c
 also the installer's second-instance test: its own directory, Compose project
 (`slipcase-lab`), container, ports and data.
 
-**2.1 Install it, and watch the ports move (V-20).**
+**2.1 Install the lab on its own port (V-20).**
 
 ```sh
 . ~/slipcase-vars.sh
-curl -fsSL "https://github.com/Elemental-Development-Engineering/Slipcase/releases/download/$TAG/install.sh" \
-  | sh -s -- --dir "$LAB" --name slipcase-lab --version "$VERSION" --no-tailscale
+curl -fSLo install.sh --proto '=https' --proto-redir '=https' \
+  "https://github.com/Elemental-Development-Engineering/Slipcase/releases/download/$TAG/install.sh"
+sh install.sh --dir "$LAB" --name slipcase-lab --port 18100 --version "$TAG"
+echo 'export LAB_PORT=18100' >> ~/slipcase-vars.sh
+(cd "$LAB" && docker compose port slipcase 8080)
+(cd "$LIVE" && docker compose port slipcase 8080)
 ```
 
-(A side-loaded candidate: `sh <bundle>/install.sh --dir "$LAB" --name slipcase-lab --no-tailscale`.)
-Without `--name` the lab would be named after its directory, which is the same here; a name
-already taken by another install is refused with the choices (deployment.md §8, "Two installs
-on one computer"). Do **not** open
-the setup link yet. Expected: "Port 8080 is in use; using … for http" (8080 is gluetun's; the
-port it picks skips 8090 too), the container `slipcase-lab`, and no Tailscale question. Record the port:
+For a side-load, run the bundle's installer with `--bundle` and the lab's directory, name and
+port. Record both published ports and verify that both instances respond independently.
 
-```sh
-echo "export LAB_PORT=$(sed -n 's/^SLIPCASE_HTTP_PORT=//p' "$LAB/.env")" >> ~/slipcase-vars.sh
-. ~/slipcase-vars.sh && echo "lab: http $LAB_PORT"
-docker ps --format '{{.Names}}\t{{.Ports}}' | grep slipcase       # slipcase and slipcase-lab, different ports
-grep -E '^(COMPOSE_PROJECT_NAME|SLIPCASE_TAILSCALE)=' "$LAB/.env"   # slipcase-lab; no SLIPCASE_TAILSCALE line
-```
-
-**2.2 Scan the terminal QR code: V-21.** The summary ends with a QR code of the setup link
-(`http://$LAN_IP:$LAB_PORT/setup#code=…`). With each phone on the home Wi-Fi, point the camera
-at the QR code on the terminal (the terminal where you ran the installer, and once more in an SSH
-session from the laptop: `~/slipcase-lab/slipcase setup-link` prints it again):
-
-| Check | Expected |
-|---|---|
-| The camera app recognises the code | It offers to open an `http://<LAN address>:<lab port>/setup#code=…` link |
-| Open it | The setup page, with the code already filled in; the address bar no longer shows `#code=…` |
-| Light and dark terminal themes | Both scan (note any that does not) |
-
-On the first phone, stop at the filled-in form. On the second, finish setup: name **`Lab
-Reader`**, username **`lab-admin`**, a password. Record both phones, OS and browser versions.
+**2.2 Open the setup link on a phone: V-21.** On the home Wi-Fi, replace `127.0.0.1` in the lab's
+printed link with the host's LAN IP. On each phone, confirm the setup screen opens with the code
+filled in and clears the code fragment from the address bar. On the second phone, finish setup as
+**Lab Reader**, username **lab-admin**. Record the devices, OS and browser versions.
 
 **2.3 What you will need.** A paperback with an ISBN barcode, a glossy hardcover, a DVD or
 Blu-ray with a UPC, a mass-market paperback whose cover shows only a UPC, and a book with a
@@ -266,31 +249,23 @@ Do not switch yet.
 
 **3.1 Check photo capture over HTTP.** Photograph a barcode on the LAN address and confirm it decodes.
 
-**3.2 Put the lab on the tailnet.** The live camera checks run over a certificate the phones
-already trust. The helper sets up the lab's own Tailscale route (a free tailnet HTTPS port), as
-the installer did for the live instance:
+**3.2 Put the lab on the tailnet (V-20).** Use a separate HTTPS listener so the live route
+continues to serve port 8090. Copy the lab's resulting origin into `LAB_URL`.
 
 ```sh
-~/slipcase-lab/slipcase https
-echo "export LAB_URL=$(sed -n 's/^SLIPCASE_TAILSCALE_URL=//p' "$LAB/.env")" >> ~/slipcase-vars.sh
+. ~/slipcase-vars.sh
+tailscale serve --bg --https=8443 "http://127.0.0.1:$LAB_PORT"
+tailscale serve status
+echo 'export LAB_URL=<HTTPS origin for the 8443 route>' >> ~/slipcase-vars.sh
 (
 . ~/slipcase-vars.sh; case "$LAB_URL" in https://[A-Za-z0-9]*) ;; *) echo "LAB_URL unset or has no host (expected https://<host>)"; exit 1 ;; esac
-curl -fsS -o /dev/null -w '%{http_code}\n' "$LAB_URL/readyz"          # 200, certificate verified
-grep -cE '^(TRUSTED_PROXIES|SLIPCASE_TRUSTED_PEER)=' "$LAB/.env"       # 0: no proxy trust is written
-mlab slipcase-admin hosts list                                         # the lab's tailnet name, in the lab only
-(cd "$LIVE" && docker compose exec -T slipcase slipcase-admin hosts list)   # the live one is unchanged
+curl -fsS -o /dev/null -w '%{http_code}\n' "$LAB_URL/readyz"
 )
 ```
 
-If it printed a `sudo tailscale serve …` line, run that line (it ends with `… https`). Record the
-route (V-20: a second Tailscale route next to the live one).
-
-The lab was set up at its LAN address, so that is its base URL; the helper registers the new
-tailnet name with it as an other address. # laptop at `http://<LAN_IP>:<LAB_PORT>`, as
-`lab-admin`: **Settings → Other addresses** lists the host name of `$LAB_URL`, and a browser at
-`$LAB_URL` gets the app, not the "does not answer to this address" page. Record in V-20 if the
-name was missing (then add it there, or with
-`docker compose exec slipcase slipcase-admin hosts add <name>` in `$LAB`).
+In the lab's Settings → Other addresses, add the hostname reported by Tailscale. Then open
+`$LAB_URL` on each phone, with certificate verification enabled. Check that the live route
+still opens the live instance.
 
 Fictional data, on the laptop at `$LAB_URL` as `lab-admin` (**Settings → People and accounts →
 Add a person without a login**, then **Places**, then **Add**); Parts 3 to 5 use it:
@@ -346,45 +321,20 @@ from the browser and run `exiftool -a -G1 <file>`: no GPS, Make/Model or date ta
 
 ## Part 4. Hermes on the lab (V-22, V-04, V-13, V-14, V-23)
 
-Each agent below is connected to the lab with `agent add`, which replaces `hermes`'s token file
-and `SLIPCASE_TOKEN`: the live `malcador` is disconnected until Part 6 puts it back. Merge each
-printed block into `/home/hermes/.hermes/config.yaml` (`sudo -H -u hermes ${EDITOR:-nano}
-/home/hermes/.hermes/config.yaml`), replacing the previous `slipcase` entry, and restart Hermes
-the way you normally do. Record the Hermes version and every outcome.
+In the lab's Settings → Agents, create each named token with the scopes specified below.
+Enable MCP. In the existing Hermes session, set `SLIPCASE_URL` to `http://127.0.0.1:<LAB_PORT>`
+for CLI use. Transfer the token securely to this session, where you set the Hermes environment
+and CLI token file as in the [host guide](garage-agent-hermes.md). Set the same loopback
+address plus `/mcp` in the HTTP config. Keep the live credentials in your password manager for
+Part 6. Restart Hermes after each config change.
 
-**4.1 `agent add` with a real second account: V-22.** First the refusal: a throwaway account in
-the `docker` group must be turned away before anything is created.
+**4.1 Agent isolation and scoped access (V-22).** Create `malcador-lab` with `catalog:read`.
+From the Hermes account, verify that the token files are mode `0600` and owned by `hermes`,
+and that the account cannot access the Docker socket or operator's install directory. Run
+`mctl auth check`. Confirm it reports `agent:malcador-lab`.
 
-```sh
-sudo adduser --disabled-password --gecos '' accprobe && sudo usermod -aG docker accprobe
-~/slipcase-lab/slipcase agent add probe --user accprobe; echo "exit $?"      # 1, "FAIL … docker group", and the fix
-mlab slipcase-admin tokens list | grep -cw probe || echo "no token was created: correct"
-sudo deluser --remove-home accprobe
-```
-
-Then the real one, read-only:
-
-```sh
-~/slipcase-lab/slipcase agent add malcador-lab --user hermes --access read
-sudo -H -u hermes sh -c 'stat -c "%a %U %n" ~/.config/slipcase/token ~/.config/slipcase/env ~/.hermes/.env; ls ~/.hermes/skills/slipcase; ~/.local/bin/slipcasectl --version'
-```
-
-Expected: "all 6 checks passed", the token handed over, the skill and `slipcasectl` installed
-(from the image, no download), "Checked: hermes reached http://127.0.0.1:<LAB_PORT> as
-agent:malcador-lab", and the `mcp_servers` block. The files are `600` and owned by `hermes`;
-`SKILL.md` is listed; `slipcasectl --version` is the lab's version. No token appeared on screen.
-Then change its access and back, with the same secret:
-
-```sh
-~/slipcase-lab/slipcase agent access malcador-lab propose     # prints the block with catalog_propose_change and the proposal tools
-mlab slipcase-admin tokens list | grep malcador-lab             # catalog:read proposals:write
-mctl auth check                                                  # still accepted: the secret did not change
-~/slipcase-lab/slipcase agent access malcador-lab read
-```
-(If the summary said `slipcasectl` was not installed, it names the reason, usually that `hermes`
-has no `uv`, `pipx` or Python 3.12 with `venv`; `mctl` and the stdio variant need it, MCP over
-HTTP does not.)
-`~/slipcase-lab/slipcase agent list` shows the agent and that MCP is on.
+Grant `proposals:write` in Settings → Agents, refresh the snippet's tool allowlist, and
+check the token still works. Remove the scope and refresh the snippet for the next check.
 
 **4.2 Hermes against `/mcp`, HTTP then stdio: V-04.** Merge the block and restart Hermes. Its
 `include` list is exactly these six (cross-check):
@@ -404,14 +354,9 @@ include: [catalog_search, catalog_get_work, catalog_get_release, catalog_get_hol
    `location_id` → **The Lantern Cartographer, The Borrowed Atlas, Station Nine**. "Which DVDs are
    on Shelf 2?" → **Station Nine**.
 4. Hermes cites `ui_url` links back to you.
-5. **Wrong token.** Append a character, reconnect, expect an authentication error (`401` with
-   `WWW-Authenticate: Bearer`), then restore:
-
-   ```sh
-   sudo -H -u hermes sh -c 'cp ~/.hermes/.env ~/.hermes/.env.good && sed -i "s/^SLIPCASE_TOKEN=.*/&Z/" ~/.hermes/.env && { cmp -s ~/.hermes/.env ~/.hermes/.env.good && echo "NOT TAMPERED: stop" || echo "token tampered"; }'
-   # reconnect Hermes, ask anything: auth error expected
-   sudo -H -u hermes sh -c 'mv ~/.hermes/.env.good ~/.hermes/.env'
-   ```
+5. **Wrong token.** In the Hermes session, temporarily change the token in its private
+   configuration. Reconnect and verify a `401` with `WWW-Authenticate: Bearer`. Restore the
+   original token from your password manager before continuing.
 
 6. `curl -i -X GET "http://127.0.0.1:$LAB_PORT/mcp"` → `405` with `Allow: POST`.
 7. **Revocation.** `mlab slipcase-admin tokens revoke malcador-lab`; Hermes's next tool call
@@ -420,10 +365,8 @@ include: [catalog_search, catalog_get_work, catalog_get_release, catalog_get_hol
 *The stdio variant.* A fresh read token, the bridge checked by hand, then Hermes switched to the
 stdio form:
 
-```sh
-~/slipcase-lab/slipcase agent add malcador-stdio --user hermes --access read
-mctl mcp </dev/null; echo "exit $? (0 = connected, then stdin closed)"
-```
+Create `malcador-stdio` with `catalog:read` and save it to the Hermes CLI token file.
+Run `mctl mcp </dev/null` in the agent session. Expect exit zero.
 
 Replace the `slipcase` entry with (the token comes from the file, never from `args`):
 
@@ -447,10 +390,8 @@ to the HTTP form for the next steps.
 
 **4.3 One person's activity: V-13.** An agent that may act for `Lab Reader` only:
 
-```sh
-~/slipcase-lab/slipcase agent add malcador-activity --user hermes --access read
-mlab slipcase-admin tokens scopes malcador-activity --add activity:read,activity:write
-```
+Create `malcador-activity` with `catalog:read`, `activity:read` and `activity:write`.
+Configure Hermes to use that token.
 
 # laptop at `$LAB_URL`: **Settings → Agents → malcador-activity → edit**: person access `Lab
 Reader` **View and log**, **Default person** `Lab Reader`; `Guest Reader` stays without access.
@@ -498,10 +439,8 @@ Revoke it: `mlab slipcase-admin tokens revoke malcador-activity`.
 **4.4 Writes, proposals and review: V-14.** You play Malcador and the sponsor who reviews
 (`lab-admin` in the browser).
 
-```sh
-~/slipcase-lab/slipcase agent add malcador-agent --user hermes --access write
-mlab slipcase-admin tokens scopes malcador-agent --add activity:read,activity:write
-```
+Create `malcador-agent` with catalog read and write, proposal write, and activity read
+and write scopes. Configure Hermes to use that token.
 
 In **Settings → Agents → malcador-agent → edit**, give `Lab Reader` **View and log** and make her
 the **Default person**. Set Hermes's `include` from
@@ -549,17 +488,21 @@ CURSOR0='<next_cursor>'
    **reject** the lost copy ("Still on the shelf"). Hermes then sees `APPROVED` (reviewer
    `user:lab-admin`) and `REJECTED` with the note; Glass Harbor lists Blu-ray; the copy is
    unchanged.
-9. **No privileges.** `~/slipcase-lab/slipcase agent check malcador-agent` passes every
-   isolation check, and `sudo -H -u hermes ls ~/slipcase-lab/data` is refused. Everything went
-   through `/mcp` or `slipcasectl`.
+9. **Isolation.** Repeat the account and permissions checks from 4.1. Review the catalog
+   audit to confirm the requests used the scoped token.
 10. **Audit and change feed.** In the browser as `lab-admin`, log `Guest Reader` reading *Night
     Freight*. Then:
 
     ```sh
     mctl changes --cursor "$CURSOR0" --json
+    ```
+
+    In the operator terminal, query the lab audit read-only:
+
+    ```sh
     mlab python -I -c "
     import sqlite3
-    c = sqlite3.connect('file:/data/db/catalog.sqlite3?mode=ro', uri=True)
+    c = sqlite3.connect('file:/data/current/db/catalog.sqlite3?mode=ro', uri=True)
     for r in c.execute('SELECT seq, action, actor_label, sponsor_user_id, proposal_id FROM audit_events ORDER BY seq DESC LIMIT 20'): print(r)"
     ```
 
@@ -616,7 +559,7 @@ AI_ENDPOINT=<hosted-base-url>
 AI_MODEL=<model-name>
 AI_API_KEY_FILE=/data/secrets/ai_key
 EOF
-~/slipcase-lab/slipcase restart
+(cd "$LAB" && docker compose up -d)
 ```
 
 **Settings → AI assistance** shows the host, the model and "key configured", **never the key**;
@@ -646,7 +589,7 @@ AI_ENDPOINT=http://<lan-model-ip>:<port>/v1
 AI_MODEL=llava
 AI_ALLOW_PRIVATE_ENDPOINT=true
 EOF
-~/slipcase-lab/slipcase restart
+(cd "$LAB" && docker compose up -d)
 cd ~/slipcase-lab && docker compose logs slipcase | grep -i "AI_PLAIN_HTTP\|plain.http"
 ```
 
@@ -665,18 +608,19 @@ Record hosted and LAN separately.
 
 ## Part 6. Tear the lab down
 
+In the operator terminal, remove the lab route and disposable project:
+
 ```sh
-~/slipcase-lab/slipcase uninstall --delete-data     # type "uninstall", then the directory path
-tailscale serve status                                 # only the live route is left
-docker ps -a --format '{{.Names}}' | grep slipcase    # only slipcase
-~/slipcase/slipcase agent rotate malcador            # hermes gets a working live token again
+. ~/slipcase-vars.sh
+tailscale serve --https=8443 off
+(cd "$LAB" && docker compose down --volumes)
+tailscale serve status
+docker compose ls
 ```
 
-`uninstall` also removes the lab's tailnet route (or prints the `sudo tailscale serve … off` line
-to run). Put the live block back into Hermes's config (the `include` line from
-`cd ~/slipcase && docker compose exec -T slipcase slipcase-admin tokens snippet malcador | grep 'include:'`,
-and the live URL `http://127.0.0.1:8090/mcp`), restart Hermes, and ask it one question. Fill in
-V-01, V-02, V-04, V-08 to V-10, V-13 to V-15, V-18, V-19, V-21 and V-22 now, while you remember.
+Remove the lab directory once its results are recorded. In the Hermes session, restore the
+live token and URL from your password manager and switch the MCP snippet back to `malcador`.
+Restart Hermes and ask a question about the live catalog.
 
 ## Part 7. Backups and the restore drill (V-16)
 
@@ -691,14 +635,12 @@ starts, so it can never run a schedule, write into the live backups or answer ag
 cd ~/slipcase
 docker compose exec slipcase slipcase-admin backup --dry-run        # size and what retention would prune
 docker compose exec slipcase slipcase-admin backup                  # prints "writes paused N.NNs" and the sha256
-~/slipcase/slipcase backup                                          # prints "Backup saved: PATH (N bytes)"
 ```
 
 "Writes paused" is well under 1 s; an edit at that moment saves or says "try again in a few seconds".
-The helper's `backup` prints the archive's path and size, not a hash. Also press **Settings →
-Backups → Back up now**: within a minute it shows the new archive's time, size and SHA-256, and no
-`BACKUP_IMAGE_PROBLEMS`. Compute the SHA-256 of the file the helper named (the newest archive; on
-macOS use `shasum -a 256`), record it off the host (your password manager), and store the drill's values:
+Also press **Settings → Backups → Back up now**. Check the latest archive time, size and SHA-256,
+and confirm there are no image problems. Verify the newest archive's digest and record it off-host.
+Save the drill inputs:
 
 ```sh
 ARCHIVE="$(basename "$(ls -1t ~/slipcase/backups/slipcase-backup-*.zip | head -1)")"
@@ -715,8 +657,8 @@ prints the same value.
 
 **7.3 Prepare the drill. Nothing is started.** The same steps as
 [../deployment.md](../deployment.md) §6, "Test a restore on a scratch instance", with this host's
-names. First check that ports 8081 and 8444 are free (`ss -ltn | grep -E ':(8081|8444)\b' || echo free`;
-if not, change them in the last `printf` line):
+names. First check that port 8081 is free (`ss -ltn | grep -E ':8081\b' || echo free`;
+otherwise choose another port and use it throughout the drill):
 
 ```sh
 (
@@ -728,9 +670,9 @@ install -m 0600 /dev/null .env
 grep -vE '^(BASE_URL=|TRUSTED_PROXIES=|PORT=|TLS_|BACKUP_|AI_|MCP_ENABLED=|JOBS_ENABLED=|COMPOSE_PROJECT_NAME=|SLIPCASE_|TRUST_FORWARDED_HOST=)' ~/slipcase/.env >> .env
 printf '%s\n' JOBS_ENABLED=false BACKUP_SCHEDULE=off BACKUP_DIR=/backups MCP_ENABLED=false >> .env
 printf '%s\n' COMPOSE_PROJECT_NAME=slipcase-drill SLIPCASE_BIND=127.0.0.1 SLIPCASE_HTTP_PORT=8081 >> .env
-cp ~/slipcase/compose.yaml ~/slipcase/slipcase .
+cp ~/slipcase/compose.yaml .
 cp ~/slipcase/backups/"$DRILL_ARCHIVE" backups/
-docker compose config | grep -E 'container_name|published|/backups'   # slipcase-drill, 8081, 8444, ./backups
+docker compose config | grep -E 'container_name|published|/backups'   # slipcase-drill, 8081, ./backups
 )
 ```
 
@@ -756,11 +698,11 @@ exit, and nothing changed.
 - sign in with your usual password (passwords survive a restore; sessions do not);
 - search three titles; open one with photos (thumbnail and full size); open a person's activity;
 - Settings → Agents lists `malcador` (name and scopes survive, the secret does not);
-- the live token is dead here; as yourself (the header goes on stdin, never in argv), this prints
+- the live token is dead here. In the Hermes session with the live token file, this prints
   `401`:
 
   ```sh
-  sudo sh -c 'printf "Authorization: Bearer %s\n" "$(cat /home/hermes/.config/slipcase/token)"' \
+  printf 'Authorization: Bearer %s\n' "$(cat "$HOME/.config/slipcase/token")" \
     | curl -s -o /dev/null -w '%{http_code}\n' -H @- http://127.0.0.1:8081/api/v1/auth/me
   ```
 
@@ -801,57 +743,34 @@ ls -l ~/slipcase/backups/                  # unchanged
 it did not write, and the live archive carries the live instance's id), plus exactly the two
 newest of the three new archives.
 
-**7.7 Crash recovery, on the drill only.** It checks that the commands `doctor` prints after an
-interrupted restore work on this host. The installer makes your own account the owner of `data/`;
-to also exercise a host where your shell cannot enter `data/` (a hand-made install with another
-UID, the case a Mac cannot reproduce), first hand the drill's files to the image's own user:
-
-```sh
-cd ~/slipcase-drill && docker compose stop slipcase
-docker run --rm --user 0 --entrypoint sh -v "$HOME/slipcase-drill:/w" "$(sed -n 's/^ *image: *\([^ ]*\).*/\1/p' compose.yaml)" -c 'chown -R 65532:65532 /w/data /w/backups'
-sed -i 's/^PUID=.*/PUID=65532/; s/^PGID=.*/PGID=65532/' .env
-ls ~/slipcase-drill/data                                  # must fail: Permission denied
-```
-
-Then plant a leftover that looks like a restore stopped halfway:
+**7.7 Startup recovery, on the drill only.** Simulate an interrupted restore before the
+generation switch by leaving a staging directory. Stop the drill and use offline doctor:
 
 ```sh
 cd ~/slipcase-drill
 docker compose stop slipcase
 docker compose run --rm --no-deps --entrypoint sh slipcase -c '
-  set -e; cd /data
-  mkdir .restore-previous-0123456789ab
-  cp -p db/catalog.sqlite3* .restore-previous-0123456789ab/
-  cp -Rp images .restore-previous-0123456789ab/images'
-docker compose run --rm --no-deps slipcase slipcase-admin doctor; echo "exit $?"
+  readlink /data/current
+  mkdir /data/catalogs/.staging-0123456789abcdef0123456789abcdef'
+docker compose run --rm --no-deps slipcase slipcase-admin doctor
+docker compose run --rm --no-deps --entrypoint sh slipcase -c '
+  readlink /data/current
+  test ! -e /data/catalogs/.staging-0123456789abcdef0123456789abcdef'
+docker compose up -d
 ```
 
-`doctor` exits `1` with `[FAIL] restore_leftover`, says the directory holds a catalog (database
-and images) that a restore set aside and did not remove (and what the restore journal says), and
-prints each command on its own line after "Then choose one." Still in `~/slipcase-drill`, run the
-**"Or put the set-aside catalog back"** block and the `docker compose up -d` after it **exactly as
-printed** (plain `docker compose` here means the `slipcase-drill` project, from `.env`). No
-`Permission denied`, no `No such file`. Then:
+Confirm doctor reports removing the staging directory, the active generation stays the same,
+and the drill opens the catalog after startup. Record the outcome in V-16.
 
-```sh
-curl -fs --retry 60 --retry-delay 1 --retry-all-errors http://127.0.0.1:8081/readyz && echo
-docker compose exec slipcase slipcase-admin doctor; echo "exit $?"     # 0: no leftover
-docker compose run --rm --no-deps --entrypoint sh slipcase -c 'rm -rf /data/.restore-undone'
-```
-
-Sign in on the drill once more. Record in V-16 whether you ran the 65532 variant.
-
-**7.8 Remove the drill** (the rollback rehearsal, 10.1, makes its own with the installer). `cd ~/slipcase-drill && docker compose down`; after the 65532 variant its files are not
-yours, so empty it from a throwaway container first (the `docker run … --user 0` line above with
-`-c 'rm -rf /w/data /w/backups'`); then `rm -rf ~/slipcase-drill`. Keep `~/slipcase-drill-vars.sh`: 10.1 needs it and removes it at the end.
-Record the date, image digest, archive size and SHA-256, the "writes paused" time, the counts and any gap
-in V-16.
+**7.8 Stop the drill.** Run `docker compose stop slipcase` from `~/slipcase-drill`. Keep the
+drill for Part 10.1. Record the date, image digest, archive size and SHA-256, the write pause
+and the counts in V-16.
 
 ## Part 8. Live metadata and AI (V-11, V-12, V-15)
 
 **8.1 Open Library: V-11.** It is on from setup (the ticked box). Optionally give it a contact,
 so Open Library can reach you if the install misbehaves: add `OPENLIBRARY_CONTACT=<your email or a
-URL>` to `~/slipcase/.env` with an editor, then `~/slipcase/slipcase restart`. # phone at
+URL>` to `~/slipcase/.env` with an editor, then `cd ~/slipcase && docker compose up -d`. # phone at
 `$PUBLIC_URL`: scan **three books you own** (one recent, one old, one obscure). For each: the
 edition card (publisher, year, cover) matches the book, a title search also finds it, and the Open
 Library attribution is shown. Nothing is saved until you tap Add; an unknown ISBN leaves you with
@@ -868,7 +787,7 @@ prints `0`.
 
 **8.3 AI on the live instance: V-15 (optional).** Only if you want it: Part 5, Step 2, with
 `~/slipcase` in place of the lab (`~/slipcase/data/secrets/ai_key`, `~/slipcase/.env`,
-`~/slipcase/slipcase restart`). Hermes cannot send photos (`403 HUMAN_REQUIRED`). Keep the key in
+`cd ~/slipcase && docker compose up -d`). Hermes cannot send photos (`403 HUMAN_REQUIRED`). Keep the key in
 your password manager: backups leave it out.
 
 ## Part 9. Clean host, PyPI and load test (V-06, V-07, V-17)
@@ -880,13 +799,12 @@ public instructions. Do not help. Any time after the release is public:
   once on **amd64** and once on **arm64** (a Raspberry Pi, or an Apple-silicon Mac with Docker
   Desktop). They follow it to [../install.md](../install.md) themselves.
 - First `docker logout ghcr.io` on that host, so a hidden login cannot help.
-- They install, open the setup link (once from the QR code on a phone), add a first item,
-  run `~/slipcase/slipcase restart` and see it persist, and run `~/slipcase/slipcase backup`.
+- They install, open the setup link, add an item, restart the service with Compose and confirm
+  the item persists. Have them take a backup with `docker compose exec slipcase slipcase-admin backup`.
 - Every question they had to ask is a documentation bug: fix it. Record date, host, architecture,
   tester and gaps in V-06.
 
-**9.2 PyPI `slipcasectl`: V-07.** Agents no longer need PyPI (`agent add` installs the CLI from
-the image), but the name must be reserved: `https://pypi.org/project/slipcasectl/` lists you as
+**9.2 PyPI `slipcasectl`: V-07.** Verify the package reservation and published version: `https://pypi.org/project/slipcasectl/` lists you as
 maintainer and `$VERSION` (release checklist step 5 in [../release.md](../release.md)), and it
 installs: `uvx --from "slipcasectl==$VERSION" slipcasectl --version` (9.3 installs `uv`). Record the trademark search
 for "Slipcase" too.
@@ -899,8 +817,7 @@ memory:
 
 ```sh
 sudo apt-get install -y git make curl
-command -v uv >/dev/null || curl -LsSf https://astral.sh/uv/install.sh | sh
-export PATH="$HOME/.local/bin:$PATH"
+command -v uv   # install uv from your package manager first
 uv python install 3.12
 . ~/slipcase-vars.sh
 cd ~ && git clone https://github.com/Elemental-Development-Engineering/Slipcase.git slipcase-perf
@@ -917,92 +834,30 @@ Rehearse the rollback (10.1) **before** the first real upgrade of the live insta
 the live instance still runs the older version. A candidate takes `--bundle <bundle dir>` where
 these steps say `--version`.
 
-**10.1 Rollback rehearsal, on a drill (V-16).** Never on the live instance. The helper works
-only on an installer-made install (one with `slipcase.record`): the drill from 7.3 is made by
-hand, so its copy of the helper refuses it (as [../deployment.md](../deployment.md) step 0a
-explains for any such install). Remove that drill (7.8, keeping `~/slipcase-drill-vars.sh`), then
-make the rehearsal's drill with the installer at the live instance's (older) version, restore the
-7.1 archive into it, upgrade it and roll it back. Check that ports 8081 and 8444 are free first
-(`ss -ltn | grep -E ':(8081|8444)\b' || echo free`):
+**10.1 Rollback rehearsal (V-16).** Start the drill from Part 7 and rehearse the upgrade and
+rollback using [deployment §5](../deployment.md#5-upgrades). Use the target release installer
+with `--dir "$HOME/slipcase-drill" --version "$NEW"`, or the target `--bundle`. Follow the
+commands from the drill directory for the backup and restore. Record both release versions.
+
+1. Save the drill's current Compose file. Take a kept pre-update archive and record its SHA-256.
+2. Upgrade the drill. Confirm `/readyz` and the expected version. Create a distinct test Work.
+3. Save a safety backup of the newer catalog if you need it for testing, then stop the drill.
+   Restore the older Compose file and use `restore --verify-only` with the pre-update digest.
+   Restore the pre-update archive with `--force --no-migrate --expect-sha256`.
+4. Start the drill. Confirm the earlier version and catalog load together, including photos.
+   The test Work created on the newer version should be absent.
+5. From the drill directory, run `docker compose down --volumes`. Remove the scratch directory
+   and its variables file when finished.
+
+**10.2 Upgrade the live instance.** Read the target release changelog and follow
+[deployment §5](../deployment.md#5-upgrades). Save the original Compose file and the
+pre-update archive before running the installer for the target release.
 
 ```sh
-. ~/slipcase-drill-vars.sh
-curl -fsSL https://github.com/Elemental-Development-Engineering/Slipcase/releases/latest/download/install.sh \
-  | sh -s -- --yes --dir ~/slipcase-drill --name slipcase-drill --local-only --no-tailscale \
-      --port 8081 --version <the older version>   # or: --bundle <the older bundle>
-printf '%s\n' JOBS_ENABLED=false BACKUP_SCHEDULE=off MCP_ENABLED=false >> ~/slipcase-drill/.env
-cp ~/slipcase/backups/"$DRILL_ARCHIVE" ~/slipcase-drill/backups/
-cd ~/slipcase-drill
-./slipcase restore "$DRILL_ARCHIVE"                      # type restore; it restarts with the settings above
-./slipcase update --version <the newer version>          # or: --bundle <the newer bundle>; it says where its backup went
-ls compose.yaml.before-*                                  # the older version's compose file
-curl -fsS http://127.0.0.1:8081/api/v1/version            # the newer app_version
-./slipcase update --version <the older version>; echo "exit $?"   # refused: older than installed (needs --force)
-./slipcase rollback                                      # type "rollback"
-curl -fsS http://127.0.0.1:8081/api/v1/version            # the older app_version again
-```
-
-Before you type `rollback`, check what it printed: the backup's date and age, what is lost, and
-the safety copy (`backups/slipcase-backup-…-kept-pre-rollback.zip`, made by the newer version
-and kept by the app, like the `…-kept-pre-update.zip` from before the update: `./slipcase status`
-lists both with the command that removes each) with the two commands
-that return to it. Add a work on the newer version before the rollback, and after it follow those
-commands on the drill: the work is back.
-
-By hand, the rollback is the same as `deployment.md` §5 ("Rollback after a successful upgrade").
-
-**V-20, installer rounds 7 and 8, on the same drill** (after the rollback, with the app stopped
-and `$DRILL_ARCHIVE` in its `backups/`). Each check says what must print and what must not change:
-
-- *An unfinished restore.* Run `docker compose run --rm --no-deps slipcase slipcase-admin restore
-  /backups/"$DRILL_ARCHIVE" --force` and `docker kill` its one-off container (`docker ps`) while it
-  replaces the catalog (retry if it ended first). `./slipcase status` and `./slipcase doctor` say
-  the catalog is part-restored and print `Restore one with: ./slipcase restore NAME`; `doctor`
-  also runs the app's own check, which says the same. `backup`, `hosts list`, `setup-link`,
-  `agent check` and `start` each stop, say so with the same way out, and change nothing (the
-  container stays down). `./slipcase restore "$DRILL_ARCHIVE"` says no safety copy can be made
-  of a part-restored catalog, asks you to type `restore`, and ends healthy: `status` says ready,
-  `doctor` has no `FAIL`. After the restore, each folder set aside before the interrupted one is
-  listed (`/data/.restore-kept-<id>`, what it holds, and the command that deletes it, pinned to this
-  install); `status` and `doctor` list it too. Run that command (from any directory): the folder is
-  gone and `status` no longer lists it.
-- *A journal the app cannot read.* With the app stopped, hand `data/locks` to another UID
-  (`sudo chown -R 12345 ~/slipcase-drill/data/locks`). `status` and `doctor` say "the app cannot
-  read its restore journal" (never "part-restored") and show the app's own line ("cannot read the
-  restore journal …: … not a sign that a restore was cut off", with the `chown` that gives it
-  back). `restore`, `rollback`, `update` and `start` refuse before stopping anything and change nothing (compare `ls backups/`, `cat slipcase.record` and `docker ps -a` before and
-  after) until the ownership is put back (`sudo chown -R "$(id -u)" data/locks`, or the app's
-  user). Then `restore` works as above.
-- *A removed catalog volume* (an install whose catalog is in a Docker volume, as on Docker
-  Desktop): stop it, `docker volume rm` the volume, and note `docker volume ls` and `docker network
-  ls`. `status`, `doctor`, `backup`, `hosts list`, `setup-link` and `agent list` say the volume is
-  missing (never "part-restored"); `start` says so and stops. Both lists are
-  the same afterwards: nothing made a new volume or network.
-- *A Compose leftover.* Plant one as Compose leaves it: named after the first 12 characters of the
-  install's container ID, created from the install's image and never started, with Compose's labels
-  for this project and directory (`docker create --name "$(sed -n 's/^container_id=//p'
-  ~/slipcase-drill/slipcase.record | cut -c1-12)_slipcase-drill" --label com.docker.compose.project=slipcase-drill
-  --label com.docker.compose.service=slipcase --label com.docker.compose.project.working_dir=$HOME/slipcase-drill
-  --label com.docker.compose.oneoff=False <the install's image>`). `doctor` notes it. The next
-  `start` or `update` of this install removes it ("Removed … never started") and nothing else. A
-  container of another name, or one that has run, is left alone and refuses the run instead; a
-  fresh install never removes one (it has no container ID to prove it by).
-
-The drill stays on loopback with its own ports and no Tailscale through the update. Record both
-versions and the outcome in V-16, then remove the drill with its helper:
-`~/slipcase-drill/slipcase uninstall --delete-data` (type what it asks), then
-`rm ~/slipcase-drill-vars.sh`.
-
-**10.2 Upgrade the live instance.**
-
-```sh
-. ~/slipcase-vars.sh
 cd ~/slipcase
-NEW=<the version you are upgrading to, e.g. 1.0.1>
-echo "https://github.com/Elemental-Development-Engineering/Slipcase/blob/v$NEW/CHANGELOG.md"   # read it first
-~/slipcase/slipcase update --version "$NEW"   # backs up first (note the archive it names), keeps compose.yaml.before-<old>
-~/slipcase/slipcase status
-curl -fsS http://127.0.0.1:8090/api/v1/version  # app_version = $NEW
+docker compose ps
+curl -fsS http://127.0.0.1:8090/api/v1/version
+docker compose exec slipcase slipcase-admin doctor
 ```
 
 And through the public address:
@@ -1014,11 +869,9 @@ curl -fsS -o /dev/null -w '%{http_code}\n' "$PUBLIC_URL/readyz"
 )
 ```
 
-Then open a Work with photos, run `~/slipcase/slipcase doctor`, and compare Hermes's `include`
-list with `tokens snippet malcador` (a release can add tools). The next scheduled backup shows in
-Settings → Backups. If it goes wrong, `~/slipcase/slipcase rollback` puts the old version and
-the pre-update backup back; [../deployment.md](../deployment.md) §5 has both ways back by hand (a
-failed migration, and a rollback after a successful one).
+Open a Work with photos, compare Hermes's `include` list with the current token snippet, and
+check the next scheduled backup in Settings → Backups. If recovery is needed, use the saved
+Compose file and matching archive as in [deployment §5](../deployment.md#5-upgrades).
 
 ## Sign-off checklist
 
@@ -1042,15 +895,14 @@ Tick each when it is done **and its result is recorded**.
 - [ ] **V-16** Backup, restore drill, rotation, retention, crash recovery, rollback (Part 7, 10.1)
 - [ ] **V-17** Load test on this host (9.3)
 - [ ] **V-18** Accessibility and comfort on both phones and three desktop browsers (3.4)
-- [ ] **V-20** Installer on this host: addresses, ports, Tailscale routes, proxy trust, unfinished-restore and leftover paths (1.1, 2.1, 3.2, 10.1)
-- [ ] **V-21** The terminal QR code opens the setup link on both phones (2.2)
-- [ ] **V-22** `agent add --user hermes`: refusal, delivery, files, skill, CLI, check (4.1)
+- [ ] **V-20** Installer settings, live and lab ports, and Tailscale routes (1.1, 2.1, 3.2)
+- [ ] **V-21** The setup link opens on both phones (2.2)
+- [ ] **V-22** Isolated Hermes account, private token files and scoped access (4.1)
 - [ ] **V-23** The same-host plain-HTTP notice recorded and judged (4.5)
 
 Host items that are not V-items but must be true at the end:
 
-- [ ] `hermes` passes `~/slipcase/slipcase agent check malcador`, at the access you want, and
-  Hermes's `include` matches `tokens snippet malcador`
+- [ ] Hermes uses the live token with the intended scopes and its tool list matches the snippet
 - [ ] A backup exists on the NAS and its SHA-256 matches the one in your password manager
 - [ ] Two administrator accounts exist; both passwords are in a password manager
 - [ ] The lab and the drill are gone (`ls ~` shows only `slipcase` of the three; `tailscale serve

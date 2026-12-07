@@ -1,77 +1,53 @@
-# Installing a side-loaded release candidate on garage-agent
+# Install a side-loaded release candidate on garage-agent
 
-Before v1.0 the repository and the ghcr package are private, so nothing can be downloaded from a
-release. The maintainer gets a **bundle** built from the candidate commit instead and installs it
-with the installer inside it. Everything else in [garage-agent-hermes.md](garage-agent-hermes.md)
-and [release-verification.md](release-verification.md) then runs as written.
+Use a bundle from the candidate commit while the repository and registry are private or
+the target has no registry access. Choose the image architecture for the host.
 
-## The bundle
-
-A directory `slipcase-<version>-amd64/`, for example `slipcase-1.0.0-rc.3-amd64/`:
-
-| File | What it is |
+| Required file | Purpose |
 |---|---|
-| `install.sh` | the release's installer and `slipcase` helper |
-| `image.tar.gz` | the image `ghcr.io/elemental-development-engineering/slipcase:<version>` (linux/amd64), for `docker load` |
-| `compose.yaml`, `.env.example` | the release assets (the image line pins `<version>`) |
-| `slipcasectl-<pep440 version>-py3-none-any.whl` | the CLI wheel (the image also ships it; `agent add` installs from the image) |
-| `source.tar.gz` | the tag's source, for the load test (V-17) and the changelog |
-| `SHA256SUMS` | the checksums of every file above |
+| `install.sh` | The bootstrap script |
+| `compose.yaml` | Release Compose configuration referencing the bundled image tag |
+| `image.tar.gz` or `image.tar` | Docker image archive |
+| `SHA256SUMS` | SHA-256 entries for the Compose file and image archive |
 
-## Install it
+The bundle may also contain `.env.example`, a CLI wheel and the source archive.
 
-Copy the bundle to your home directory on `garage-agent`, then run the installer inside it as
-yourself (no `sudo`):
+## Install and claim
 
-```sh
-# laptop
-rsync -a slipcase-1.0.0-rc.3-amd64 garage-agent:
-# garage-agent
-sh ~/slipcase-1.0.0-rc.3-amd64/install.sh --port 8090
-```
-
-Because `image.tar.gz` sits next to it, the installer works in bundle mode (`--bundle DIR` says
-so explicitly): it checks every file listed in the bundle's `SHA256SUMS` and refuses a mismatch,
-loads the image with `docker load`, and uses the bundle's `compose.yaml`, so it needs no network
-for the release. The rest is the ordinary install: free ports, the Tailscale offer, the summary,
-the setup link and its QR code.
-
-Where [release-verification.md](release-verification.md) installs the lab with `curl … | sh`, use
-`sh ~/slipcase-<version>-amd64/install.sh --dir ~/slipcase-lab --name slipcase-lab --no-tailscale`. For the load
-test, unpack the source instead of cloning:
-`mkdir -p ~/slipcase-perf && tar -xz --strip-components=1 -C ~/slipcase-perf < ~/slipcase-<version>-amd64/source.tar.gz`.
-
-## What a side-loaded candidate cannot prove
-
-Record these as open in their V-rows until the real release:
-
-- **V-05, the published-image half:** the image is loaded, not pulled from ghcr.io, so there is
-  no registry digest (note `docker image inspect --format '{{.Id}}' <image>` instead) and no
-  `gh attestation verify`.
-- **V-06:** the clean-host install from the public release.
-- **V-07:** `slipcasectl` from PyPI.
-
-## Upgrade and rollback with a second bundle
-
-The upgrade and the rollback rehearsal ([release-verification.md](release-verification.md)
-Part 10) need a second version: ask for the next candidate's bundle (`rc.4`). Copy it over as
-above, read its changelog
-(`tar -xzO --wildcards '*/CHANGELOG.md' < ~/slipcase-1.0.0-rc.4-amd64/source.tar.gz | less`),
-and wherever Part 10 says `update --version <version>`, use:
+Copy the bundle to the host and run it as your own Docker-enabled user:
 
 ```sh
-~/slipcase/slipcase update --bundle ~/slipcase-1.0.0-rc.4-amd64                 # the live instance
-~/slipcase-drill/slipcase update --bundle ~/slipcase-1.0.0-rc.4-amd64           # the 10.1 drill
+BUNDLE="$HOME/slipcase-1.0.0-rc.3-amd64"
+sh "$BUNDLE/install.sh" --bundle "$BUNDLE" --port 8090 --local-only
 ```
 
-The 10.1 drill must be made by the installer (with `--bundle ~/slipcase-1.0.0-rc.3-amd64`, as
-Part 10.1 shows): a drill made by hand as in Part 7.3 has no `slipcase.record`, and the helper
-refuses it ([../deployment.md](../deployment.md) step 0a says why and how such an install moves).
+The installer verifies the Compose file and archive, loads the image and starts Compose
+with image pulls disabled. Open the setup link. For the tailnet route, phones and Hermes
+configuration, follow the [garage-agent guide](garage-agent-hermes.md).
 
-An install made by an earlier pre-release installer (no `slipcase.record`) is refused by this
-installer, and its helper changes nothing there. Move it with a backup and a restore into a new
-install, as [../deployment.md](../deployment.md) §2 step 0a says; do not install over it.
+Give the lab a separate directory, project name and port:
 
-The rollback loads nothing new: the previous image is still on the host. Delete the bundles once
-the rehearsal is recorded (`rm -rf ~/slipcase-*-amd64`). After the real release, update with
-`~/slipcase/slipcase update` once to close the published-image half of V-05.
+```sh
+sh "$BUNDLE/install.sh" --bundle "$BUNDLE" --dir "$HOME/slipcase-lab" \
+  --name slipcase-lab --port 18100
+```
+
+For the load test, unpack the bundle's source archive into a separate checkout directory.
+
+## Upgrade and roll back
+
+First take a backup with `slipcase-admin backup --keep pre-update` and save the current
+Compose file, following the [upgrade and rollback procedure](../deployment.md#5-upgrades).
+Then run the bootstrapper from the next bundle:
+
+```sh
+NEXT_BUNDLE="$HOME/slipcase-1.0.0-rc.4-amd64"
+sh "$NEXT_BUNDLE/install.sh" --dir "$HOME/slipcase" --bundle "$NEXT_BUNDLE"
+```
+
+Keep the older image locally for rollback. If it was pruned, verify and load it from the
+older bundle before returning to the earlier Compose file and its matching backup.
+
+A side-load verifies the release files and image on the target. Record the local image ID
+for V-05. Leave the registry pull, attestation, public clean-host install and PyPI checks
+for the published release. [Release verification](release-verification.md)

@@ -13,29 +13,14 @@ The exact JSON schema of every tool (name, description, input and output schema)
 
 ## 1. Connecting
 
-**For the person connecting an agent: one command on the server.** When the agent runs on the
-same computer as Slipcase under its own account (here `hermes`, the agent's name `malcador`):
+A Slipcase administrator enables MCP and creates a scoped token in Settings → Agents. Start
+with `catalog:read` and copy the generated client configuration into the agent runtime. Use
+a separate unprivileged account or a separate machine for the agent, with access to the
+Slipcase URL and its own token. Keep the Docker socket, install files and catalog data
+outside the agent's permissions. Confirm read access before granting proposals or writes.
+The token can be rotated or revoked in Settings. [Token and client setup](deployment.md#2a-agent-tokens-and-slipcasectl)
 
-```sh
-~/slipcase/slipcase agent add malcador --user hermes
-```
-
-It checks that the account is isolated from Slipcase (not in the `docker` group, no Docker,
-cannot read `data/` or `.env`, no passwordless sudo, not the container's UID), creates the agent
-with `--access propose` (it reads, and its changes wait for a person in Review; also `read` or
-`write`), turns MCP on, pipes the token into that account's `~/.config/slipcase/token` and
-`~/.hermes/.env` (mode `0600`; never on screen or in a command line), installs this skill and
-`slipcasectl` from the server's own image (no PyPI, no GitHub), checks REST and MCP as that
-account, and prints the `~/.hermes/config.yaml` block to merge before you restart Hermes. Without
-`--user` the token goes into `~/slipcase/agents/malcador.env` (mode `0600`) for you to hand on.
-Later: `agent list`, `agent check NAME`, `agent rotate NAME`, `agent access NAME read|propose|write`
-(new scopes, same secret; it prints the block with the new `tools.include` list: replace it
-and restart the agent runtime), `agent remove NAME [--purge]`.
-By hand, and for agents elsewhere: [deployment.md §2a-§2b](deployment.md#2a-agent-tokens-and-slipcasectl).
-
-Slipcase serves MCP at `<base URL>/mcp` (Streamable HTTP, stateless, **POST only**). An
-administrator enables it in Settings (`mcp_enabled`) and creates an agent token in Settings →
-Agents, which generates a ready-made client config.
+Slipcase serves MCP at `<base URL>/mcp` (Streamable HTTP, stateless, **POST only**).
 
 - **HTTP (preferred).** Send `Authorization: Bearer <token>`. Keep the token in an environment
   variable or a `0600` file, never in a URL, query string, note or log. Hermes example
