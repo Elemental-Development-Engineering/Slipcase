@@ -53,7 +53,7 @@ An index of everything under `docs/`, grouped by what you are trying to do. The 
 | [release.md](release.md) | See how a release is built and verified, and the going-public checklist (maintainers) |
 | [acceptance.md](acceptance.md) | See the evidence for each of the eighteen acceptance scenarios, the release security and privacy review, and the release gate status |
 | [verification-pending.md](verification-pending.md) | See the checks that need a real device or host, and their recipes and results |
-| [follow-ups.md](follow-ups.md) | See the known gaps and later work in the installer and the restore path |
+| [follow-ups.md](follow-ups.md) | See the remaining backup, restore, and test follow-ups |
 | [guides/release-verification.md](guides/release-verification.md) | Run those checks before a release: the maintainer's rehearsal on the reference host (lab instance, phones, agent, restore drill, load test) |
 | [guides/garage-agent-rc-sideload.md](guides/garage-agent-rc-sideload.md) | Install a side-loaded release-candidate bundle on the reference host before v1.0 (maintainers) |
 | [../THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md) | See the third-party licenses shipped in the image |

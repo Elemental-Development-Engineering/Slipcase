@@ -1,4 +1,4 @@
-"""The agent permission negative suite (M8 gate; M8-05; security.md §3, §4.4, §10 M8).
+"""The permission negative suite (M8 gate; M8-05; security.md §3, §4.4, §10 M8).
 
 Every REST route the app serves and every MCP tool it lists is called with credentials that must
 fail, and each call must get exactly the documented ``401``/``403`` and change nothing:
@@ -15,6 +15,10 @@ fail, and each call must get exactly the documented ``401``/``403`` and change n
   scoped to them (a job, an AI analysis, a proposal) → ``403``/``404`` as documented;
 * ``other_person``: a token granted one person (Avery) asking for another's (Blake's) activity →
   ``403 PROFILE_FORBIDDEN`` for lists and writes, ``404`` for a single session (§3).
+
+Human sessions with valid CSRF credentials are also probed: a viewer cannot perform catalog,
+image, proposal, AI or admin mutations, and a non-reviewing editor cannot decide proposals or
+access any admin route.
 
 "No side effects" is checked for every case: a fingerprint of every table (token
 ``last_used_at`` aside, which a successful authentication may touch) and of every file under
@@ -56,11 +60,18 @@ from slipcase.main import create_app
 from slipcase.mcp import TOOL_NAMES, TOOL_SCOPES
 from slipcase.providers import http as provider_http
 from slipcase.schemas.registry import ROUTES as CONTRACT_ROUTES
-from slipcase.security.actor import ALL_SCOPES, NOT_GRANTABLE_SCOPES, Actor, StaticActorResolver
+from slipcase.security.actor import (
+    ALL_SCOPES,
+    NOT_GRANTABLE_SCOPES,
+    Actor,
+    Role,
+    StaticActorResolver,
+)
 from slipcase.security.throttle import SlidingWindowLimiter
 from slipcase.security.tokens import generate_token
 from slipcase.services.app_settings import store_setting
-from tests.factory import create_test_database, load_catalog_fixture, make_settings
+from tests.auth_helpers import csrf_headers, login
+from tests.factory import create_test_database, insert_user, load_catalog_fixture, make_settings
 from tests.image_fixtures import png
 
 CLI_DIR = Path(__file__).resolve().parents[3] / "clients" / "slipcasectl"
@@ -100,7 +111,7 @@ class Rule:
     """What a route needs, as documented in api-contract §7 and security.md §3."""
 
     kind: Kind
-    #: The effective capability needed (``kind == "scope"``).
+    #: The effective capability needed before any resource-specific check.
     scope: str | None = None
     #: Agents are refused even with every grantable scope; the code they get.
     human_only: str | None = None
@@ -124,9 +135,9 @@ def human_only(
     return Rule("scope", scope=scope, human_only=code, contract_scope=contract)
 
 
-def relation(contract: str) -> Rule:
+def relation(contract: str, *, scope: str | None = None) -> Rule:
     """The resource's own initiator/submitter, or an admin (or a reviewer for proposals)."""
-    return Rule("relation", contract_scope=contract)
+    return Rule("relation", scope=scope, contract_scope=contract)
 
 
 READ = needs("catalog:read")
@@ -243,7 +254,7 @@ ROUTES: dict[tuple[str, str], Rule] = {
     ("GET", f"{API}/proposals/{{id}}"): relation("submitter_or_approve"),
     ("POST", f"{API}/proposals/{{id}}/approve"): human_only("proposals:approve"),
     ("POST", f"{API}/proposals/{{id}}/reject"): human_only("proposals:approve"),
-    ("POST", f"{API}/proposals/{{id}}/withdraw"): relation("submitter"),
+    ("POST", f"{API}/proposals/{{id}}/withdraw"): relation("submitter", scope="proposals:write"),
     ("GET", f"{API}/changes"): READ,
     # AI-assisted intake (M7): starting an analysis is a person's choice
     ("GET", f"{API}/ai/status"): READ,
@@ -742,6 +753,63 @@ def test_route_refuses_the_credential(world: World, case: Case) -> None:
         raise AssertionError(case.case)
 
     assert world.fingerprint() == before, f"{label}: the refused call changed something"
+
+
+EDITOR_REFUSED_SCOPES = {"proposals:approve", "admin"}
+VIEWER_MUTATION_SCOPES = EDITOR_REFUSED_SCOPES | {
+    "catalog:write",
+    "images:write",
+    "proposals:write",
+}
+
+
+def _human_cases() -> list[Case]:
+    cases: list[Case] = []
+    for method, path in SERVED:
+        rule = ROUTES.get((method, path))
+        if rule is None:
+            continue  # The agent matrix already fails on unclassified routes.
+        if method in UNSAFE and rule.scope in VIEWER_MUTATION_SCOPES:
+            cases.append(Case(method, path, Role.VIEWER))
+        if rule.scope in EDITOR_REFUSED_SCOPES:
+            cases.append(Case(method, path, Role.EDITOR))
+    return cases
+
+
+HUMAN_CASES = _human_cases()
+
+
+@pytest.fixture(scope="module")
+def human_sessions(world: World) -> dict[str, dict[str, str]]:
+    sessions: dict[str, dict[str, str]] = {}
+    for role in (Role.VIEWER, Role.EDITOR):
+        username = f"matrix-{role}"
+        insert_user(world.db, username, role, can_review=False)
+        response = login(world.client, username)
+        assert response.status_code == 200, response.text
+        body = response.json()
+        assert body["user"]["role"] == role
+        assert body["user"]["can_review"] is False
+        sessions[role] = csrf_headers(
+            body["csrf_token"], Cookie=response.headers["set-cookie"].split(";", 1)[0]
+        )
+        world.client.cookies.clear()
+    return sessions
+
+
+@pytest.mark.parametrize("case", HUMAN_CASES, ids=[case.id for case in HUMAN_CASES])
+def test_route_refuses_the_human_role(
+    world: World, human_sessions: dict[str, dict[str, str]], case: Case
+) -> None:
+    rule = ROUTES[(case.method, case.path)]
+    before = world.fingerprint()
+    response = world.call(
+        case.method, world.concrete(case.path), None, headers=human_sessions[case.case]
+    )
+    error = _expect(response, 403, "INSUFFICIENT_SCOPE", case.id)
+    assert error["details"]["required_scope"] == rule.scope, case.id
+    assert rule.scope not in error["details"]["effective_scopes"], case.id
+    assert world.fingerprint() == before, f"{case.id}: the refused call changed something"
 
 
 # --------------------------------------------------------------------------- matrix hygiene

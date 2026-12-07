@@ -20,13 +20,15 @@ from pydantic import SecretStr
 from sqlalchemy import text
 
 from slipcase.db.session import Database
-from slipcase.domain.clock import format_timestamp, utc_now
+from slipcase.domain.clock import format_timestamp, parse_timestamp
 from slipcase.jobs import JobState
 from slipcase.providers import ProviderRegistry, ProviderService, install_provider_service
 from slipcase.providers.mock import MockProvider, MockRecord, MockServer
 from slipcase.providers.throttle import ThrottleRegistry
 from slipcase.security.actor import Role
 from slipcase.security.throttle import SlidingWindowLimiter
+from slipcase.services import pipeline
+from slipcase.services.catalog import candidates
 from tests.conftest import SeededUser, SetActor
 from tests.factory import agent_actor, insert_user, user_actor
 
@@ -564,23 +566,84 @@ def test_conflicting_candidates_stay_separate_and_decline(
     assert [c["id"] for c in declined["items"]] == [first["id"]]
 
 
+def _advance_past_expiry(monkeypatch: pytest.MonkeyPatch, candidate: dict[str, Any]) -> None:
+    now = parse_timestamp(candidate["expires_at"]) + timedelta(seconds=1)
+    monkeypatch.setattr(candidates, "utc_now", lambda: now)
+    monkeypatch.setattr(pipeline, "utc_now_iso", lambda: format_timestamp(now))
+
+
 def test_expired_candidates_cannot_be_accepted(
-    app: FastAPI, client: TestClient, db: Database, providers: Providers, as_editor: SeededUser
+    client: TestClient,
+    providers: Providers,
+    as_editor: SeededUser,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    work = _work(client)
     candidate = _resolve(client)["candidates"][0]
-    past = format_timestamp(utc_now() - timedelta(days=1))
-    with db.write() as session:
-        session.execute(
-            text("UPDATE metadata_candidates SET expires_at = :p WHERE id = :id"),
-            {"p": past, "id": candidate["id"]},
-        )
-    assert client.get(f"{CANDIDATES}/{candidate['id']}").json()["status"] == "EXPIRED"
-    response = client.post(f"{CANDIDATES}/{candidate['id']}/decline")
-    assert response.status_code == 409
-    assert response.json()["error"]["details"]["status"] == "EXPIRED"
+    candidate_id = candidate["id"]
+    url = f"{CANDIDATES}/{candidate_id}"
+    _advance_past_expiry(monkeypatch, candidate)
+    before = client.get(url).json()
+    assert before["status"] == "EXPIRED"
+    response = client.post(
+        f"{url}/accept",
+        json={
+            "fields": ["work.original_year"],
+            "work_id": work["id"],
+            "expected_work_revision": work["revision"],
+        },
+    )
+    assert response.status_code == 409, response.text
+    error = response.json()["error"]
+    assert error["code"] == "CANDIDATE_NOT_OPEN"
+    assert error["details"] == {"candidate_id": candidate_id, "status": "EXPIRED"}
+    assert client.get(url).json() == before
     assert client.get(CANDIDATES, params={"status": "EXPIRED"}).json()["total"] == 1
     # A fresh resolve stages a new candidate (the expired one is not reused).
-    assert _resolve(client)["candidates"][0]["id"] != candidate["id"]
+    assert _resolve(client)["candidates"][0]["id"] != candidate_id
+
+
+@pytest.mark.parametrize(
+    ("status", "action"),
+    [("ACCEPTED", "decline"), ("DECLINED", "accept"), ("EXPIRED", "decline")],
+)
+def test_other_terminal_candidate_transitions_are_refused(
+    app: FastAPI,
+    client: TestClient,
+    db: Database,
+    providers: Providers,
+    as_editor: SeededUser,
+    monkeypatch: pytest.MonkeyPatch,
+    status: str,
+    action: str,
+) -> None:
+    work = _work(client)
+    candidate = _candidate_for(app, client, work["id"])
+    candidate_id = candidate["id"]
+    url = f"{CANDIDATES}/{candidate_id}"
+    accept_body = {"fields": ["work.original_year"], "expected_work_revision": work["revision"]}
+    if status == "ACCEPTED":
+        accepted = client.post(f"{url}/accept", json=accept_body)
+        assert accepted.status_code == 200, accepted.text
+    elif status == "DECLINED":
+        declined = client.post(f"{url}/decline")
+        assert declined.status_code == 200, declined.text
+    else:
+        _advance_past_expiry(monkeypatch, candidate)
+
+    before = client.get(url).json()
+    assert before["status"] == status
+    work_url = f"/api/v1/works/{work['id']}"
+    work_before = client.get(work_url).json()
+    audit_before = _count(db, "audit_events")
+    response = client.post(f"{url}/{action}", json=accept_body if action == "accept" else None)
+    assert response.status_code == 409, response.text
+    error = response.json()["error"]
+    assert error["code"] == "CANDIDATE_NOT_OPEN"
+    assert error["details"] == {"candidate_id": candidate_id, "status": status}
+    assert client.get(url).json() == before
+    assert client.get(work_url).json() == work_before
+    assert _count(db, "audit_events") == audit_before
 
 
 def test_viewer_cannot_accept(
@@ -592,11 +655,20 @@ def test_viewer_cannot_accept(
     editor: SeededUser,
 ) -> None:
     set_actor(editor.actor)
-    candidate = _resolve(client)["candidates"][0]
+    work = _work(client)
+    candidate = _candidate_for(app, client, work["id"])
     viewer_id = insert_user(db, "vic", Role.VIEWER)
     set_actor(user_actor(viewer_id, "vic", Role.VIEWER))
-    url = f"{CANDIDATES}/{candidate['id']}/decline"
-    assert client.post(url).status_code == 403
+    url = f"{CANDIDATES}/{candidate['id']}"
+    response = client.post(
+        f"{url}/accept",
+        json={"fields": ["work.original_year"], "expected_work_revision": work["revision"]},
+    )
+    assert response.status_code == 403, response.text
+    error = response.json()["error"]
+    assert error["code"] == "INSUFFICIENT_SCOPE"
+    assert error["details"]["required_scope"] == "catalog:write"
+    assert client.get(url).json()["status"] == "OPEN"
 
 
 # ------------------------------------------------------------------------- commit from a candidate

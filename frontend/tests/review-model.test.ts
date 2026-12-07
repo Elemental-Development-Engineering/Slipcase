@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { age, canonical, conflicts, decide, deletedBases, draftKey, editText, emptyDraft, fieldKey, fieldStates, formatValue, parseEdit, sameValue, seenRevisions, targetPath, unacknowledged } from "@/features/review/model";
-import { op, view } from "./fixtures-m6";
+import { op, view } from "./fixtures-proposals";
 
 /** A person retitled the work (a field the proposal sets) and set its year (one it does not). */
 const staleOp = () =>

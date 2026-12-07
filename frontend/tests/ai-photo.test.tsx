@@ -7,7 +7,7 @@ import { AI_POLL } from "@/features/ai/AiAssist";
 import { buildAccept, editedValue } from "@/features/metadata/candidate-model";
 import { apiError, loggedIn, mockApi, renderApp, nodeMultipart } from "./helpers";
 import { noImages, releaseDetail } from "./fixtures";
-import { candidatePage, candidateView, suggestedField } from "./fixtures-m4";
+import { candidatePage, candidateView, suggestedField } from "./fixtures-metadata";
 
 const status = (over: Record<string, unknown> = {}) => ({
   enabled: true,

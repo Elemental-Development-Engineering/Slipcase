@@ -337,6 +337,8 @@ a positive answer (`docs/reviews/m6-review.md`).
   `::test_an_agent_image_delete_is_refused_with_no_proposal`.
 - `integration/test_catalog_m1_gate.py::test_agent_dry_runs_then_adds_a_second_copy`;
   `integration/test_catalog_idempotency_audit.py::test_agent_writes_record_the_sponsor`.
+- `integration/test_proposals_api.py::test_terminal_proposal_transitions_are_refused` checks
+  that a proposal already decided or withdrawn cannot change state again.
 - `frontend/e2e/review.spec.ts::"an agent's proposal is approved from the queue and the change appears"`
   and `::"stale: a person's edits since the proposal survive approval, also through a second conflict"`.
 
@@ -466,9 +468,9 @@ and upgrade-rollback drill (V-16).
   and `::test_read_only_token_cannot_write`;
   `integration/test_intake_commit.py::test_concurrent_retries_produce_one_holding`.
 - `frontend/e2e/scan-retry.spec.ts::"a commit whose response is lost is retried with the same key and saves exactly one copy"`.
-- `clients/slipcasectl/tests/test_live_server.py::test_bad_token_is_exit_3` and
-  `::test_read_only_token_cannot_add`. These are opt-in and need a live server. They were run
-  against a disposable instance on 2026-11-09 and passed.
+- `clients/slipcasectl/tests/test_cli.py::test_bearer_401_shows_reason` and
+  `::test_insufficient_scope_shows_required_scope` verify CLI errors and exit codes with mocked
+  transport.
 
 **Human / device / host:** none.
 
@@ -516,9 +518,9 @@ VMs from the README alone (V-06).
 
 **Deviations:** V-06 is **blocked until the repository and the ghcr package are public**. They are
 private until v1.0 (`docs/release.md` "Going public"; V-06). The scenario's final proof is
-therefore after publication, not before the tag. CI's install test (spec §13) is manual-only
-during the build-from-scratch phase. `make ci` is its local equivalent, and the triggers are
-re-enabled before going public (plan M8-11).
+therefore after publication, not before the tag. The Docker installer rehearsal runs locally
+through `make ci`. GitHub CI runs on pushes to `master` and `main`, on pull requests, and on manual
+dispatch.
 
 ## Scenario 17 — Plain-HTTP degraded mode
 
@@ -630,7 +632,7 @@ checklist).
 |---|---|---|
 | P2 | `make test-backend` failed on the base branch (`m8-hardening` at `ac72406`). `unit/test_doc_links.py::test_the_docs_index_lists_every_document` failed because the merge of wave 1-C added `docs/performance.md` after wave 2 had added the docs-index check, and the index never gained the new file. | Fixed: `docs/README.md` lists `performance.md` and `acceptance.md`. |
 | P3 | security.md T6/T7 (host-trust threats) had no row in `docs/security-test-matrix.md`, and the app's part of the control had only partial tests | Fixed: "Host isolation (T6, T7)" matrix section; new `integration/test_admin_cli.py::test_doctor_warns_when_the_data_dir_is_readable_by_others` and `clients/slipcasectl/tests/test_mcp_bridge.py::test_no_cli_module_can_reach_the_database_docker_or_the_host` |
-| P3 | Three opt-in CLI live-server tests have been stale since the M6 review policy: `clients/slipcasectl/tests/test_live_server.py::test_m1_gate_agent_flow`, `::test_m2_catalog_scenario` and `::test_m3_scan_scenario`. They have an agent token create unverified Works and Releases directly, which now correctly answers `REVIEW_REQUIRED` (SC-05, ADR-0006). `make test-cli` skips them without a live server, so nothing caught the drift. | Marked `xfail(strict=True)` at M8-10. **Fixed in M8 review round 1B (R1B-12):** the mark is gone and the three flows were rewritten for the review policy. A person (REST) creates the VERIFIED Release and approves the proposals; the agent adds copies with `EXACT_IDENTIFIER` evidence and files the rest with `--review-fallback proposal`; `REVIEW_REQUIRED` (exit 7) is asserted only at the steps where it is expected. They are still opt-in and ran against a live server (see "Commands run"). |
+| P3 | Opt-in CLI tests had drifted from the M6 review policy because routine runs skipped them. | The M8 review corrected and ran the live scenarios. Wave 7b retired the opt-in suite. Backend integration tests cover the review policy and write outcomes. The CLI suite covers request shapes and error handling with mocked transport. |
 
 ## M8 gate status
 
@@ -642,13 +644,13 @@ checklist).
 |---|---|---|
 | Successful restore drill | **Ready, needs V-16 at first install** | Automated: `integration/test_restore.py`, `integration/test_upgrade_rehearsal.py`, the scenario-13 test. `make backup && make restore-test` ran locally on 2026-11-09 (see "Commands run"). Real host: V-16. |
 | At least one real phone-scanning pass per platform | **Pending V-01, V-02, V-09 (and V-10) at first install** | Emulated e2e passes in Chromium with a fake camera, and on plain HTTP with photo capture. iPhone Safari and Android Chrome are not tested yet. |
-| Full agent permission negative test suite | **PASS (automated)** | `integration/test_permission_matrix.py`: every REST route, MCP tool and CLI command, with each bad credential (security-test-matrix.md "Agent permission negative suite"). A real agent adds V-14. |
+| Full agent permission negative test suite | **PASS (automated)** | `integration/test_permission_matrix.py` covers REST routes, MCP tools and CLI commands with invalid or insufficient credentials. `integration/test_permission_matrix.py::test_route_refuses_the_human_role` also checks that viewers cannot mutate the catalog or admin settings and that editors without review access cannot decide proposals or access admin routes. A real agent adds V-14. |
 | Clean-host install from the published image | **Ready, needs V-06 after publication** | `make smoke` and `scripts/m1_gate_demo.sh` against a locally built image. The release workflow smokes each pushed per-platform digest. The published image is private until v1.0, so V-06 can run only after going public (docs/release.md). |
 
 **Release decision:** the release is not shipped until V-01/V-02/V-09, V-16 and V-06 are recorded
 in `docs/verification-pending.md`. Everything that can be checked from a checkout passes.
 
-## Commands run (2026-11-09, this branch)
+## Commands run (2026-11-09, historical M8 review)
 
 | Command | Result |
 |---|---|

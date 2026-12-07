@@ -46,11 +46,14 @@ def test_triggers_are_version_tags_only(wf: dict[str, Any]) -> None:
     assert on["push"] == {"tags": ["v*"]}
 
 
-def test_ci_workflow_is_still_manual_only() -> None:
-    # Re-enabling push/pull_request is a deliberate release step (docs/release.md).
+def test_ci_workflow_runs_on_main_branch_pushes_pull_requests_and_manual_dispatch() -> None:
     ci = yaml.safe_load(CI.read_text(encoding="utf-8"))
     on = ci.get("on", ci.get(True))
-    assert set(on) == {"workflow_dispatch"}
+    assert on == {
+        "push": {"branches": ["master", "main"]},
+        "pull_request": None,
+        "workflow_dispatch": None,
+    }
 
 
 def test_build_pushes_both_platforms_by_digest_with_attestations(wf: dict[str, Any]) -> None:

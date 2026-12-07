@@ -13,8 +13,9 @@ Dependency and image scans: `make audit`, `make image-scan` (§ "Supply chain").
 
 `integration/test_permission_matrix.py` generates its cases from FastAPI's route registry and the
 MCP server's `tools/list`. A served route or listed tool without a matrix entry is a failing case,
-so a new route cannot ship without a permission decision. Every case also asserts that no table
-(token `last_used_at` aside) and no file under `$DATA_DIR` changed.
+so a new route cannot ship without a permission decision. Refused calls leave database rows and
+files under `$DATA_DIR` unchanged. The database fingerprint excludes agent token `last_used_at`,
+and the file fingerprint excludes SQLite's own files.
 
 | Control | Test |
 |---|---|
@@ -31,6 +32,17 @@ so a new route cannot ship without a permission decision. Every case also assert
 | A bad bearer cannot end a session through logout | `…::test_logout_with_a_bad_token_touches_nothing` |
 
 Generated case counts (2026-11-08): 427 REST, 78 MCP, 15 CLI.
+
+## Human permission negative suite
+
+The same route registry generates the human cases. Both roles log in and send valid CSRF
+credentials. Every refusal names the required capability and leaves the database and
+`$DATA_DIR` unchanged.
+
+| Control | Test |
+|---|---|
+| Viewer → `403 INSUFFICIENT_SCOPE` on catalog, image, proposal, AI analysis and admin mutations | `integration/test_permission_matrix.py::test_route_refuses_the_human_role[* [viewer]]` |
+| Editor with `can_review=false` → `403 INSUFFICIENT_SCOPE` on proposal approval and rejection and every admin route | `integration/test_permission_matrix.py::test_route_refuses_the_human_role[* [editor]]` |
 
 ## Authentication, sessions and setup (T1, T2, T5, T15, T16)
 
@@ -86,6 +98,8 @@ Generated case counts (2026-11-08): 427 REST, 78 MCP, 15 CLI.
 | Cross-profile activity (404 vs 403), FTS has no activity | `integration/test_m5_gate.py::test_no_person_sees_or_edits_ungranted_history`, `::test_a_scoped_token_handles_only_permitted_people`, `integration/test_activity_api.py::test_activity_never_touches_the_search_index`, `::test_search_service_checks_the_activity_grant_itself` |
 | Change feed never shows ungranted activity | `integration/test_changes_api.py::test_visibility_per_actor`, `integration/test_m6_gate.py::test_m6_09_reference_agent_story` |
 | Proposals: fallback needs `proposals:write`; submission validated as the submitter; stale `409`; self-approval; inactive submitter | `integration/test_catalog_permissions.py::test_review_fallback_needs_proposals_write`, `integration/test_proposals_api.py::test_submission_validates_each_operation_as_the_submitter`, `::test_stale_approval_conflicts_stays_pending_then_resolved`, `::test_self_decisions_and_break_glass`, `::test_an_inactive_submitter_blocks_approval` |
+| Approved, rejected and withdrawn proposals refuse further decisions with `409 PROPOSAL_NOT_PENDING` | `integration/test_proposals_api.py::test_terminal_proposal_transitions_are_refused[*]`, `::test_scenario_pending_proposal_approval`, `::test_self_decisions_and_break_glass` |
+| Viewers cannot accept metadata candidates. Accepted, declined and expired candidates refuse further decisions with `409 CANDIDATE_NOT_OPEN` | `integration/test_metadata.py::test_viewer_cannot_accept`, `::test_expired_candidates_cannot_be_accepted`, `::test_other_terminal_candidate_transitions_are_refused[*]`, `::test_accept_applies_only_the_chosen_fields`, `::test_conflicting_candidates_stay_separate_and_decline` |
 | R4-05: reviewer scopes checked before a skip is decided (and for applied ops) | `integration/test_proposals_api.py::test_r4_05_reviewer_scopes_are_checked_before_a_skip_is_decided[*]` |
 | Agent cannot approve; AI analyses are persons only (refused before the body is read) | `integration/test_permission_matrix.py::test_route_refuses_the_credential[POST /api/v1/proposals/{id}/approve [agent_human_only]]`, `[POST /api/v1/ai/analyses [agent_human_only]]` |
 | T18 idempotency: scoped per actor, mismatch `409`, secret routes refuse keys | `integration/test_catalog_idempotency_audit.py::test_keys_are_scoped_per_actor_and_operation`, `::test_same_key_different_payload_conflicts`, `integration/test_agent_tokens_api.py::test_create_refuses_idempotency_key` |

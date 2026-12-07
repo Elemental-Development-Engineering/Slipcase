@@ -92,7 +92,6 @@ def test_decisions_are_numbered_and_cover_the_brief() -> None:
         "max_attempts: 1",
         "AI_INFERRED",
         "ai_candidate_not_verifiable",
-        "no DB-007",
         "169.254/16",
     ):
         assert needle in decisions, needle

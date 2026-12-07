@@ -5,7 +5,7 @@ import { act, renderHook, screen, waitFor, within } from "@testing-library/react
 import userEvent from "@testing-library/user-event";
 import { adminUser, apiError, loggedIn, meBody, mockApi, renderApp } from "./helpers";
 import { identifierView, releaseDetail, workDetail } from "./fixtures";
-import { candidatePage, candidateView, jobView, provEntry, suggestedField } from "./fixtures-m4";
+import { candidatePage, candidateView, jobView, provEntry, suggestedField } from "./fixtures-metadata";
 import { POLL, useEnrich } from "@/features/metadata/useEnrich";
 
 const acceptOk = (over: Record<string, unknown> = {}) => ({

@@ -6,7 +6,7 @@ import { PHOTO_POLL } from "@/features/images/PhotoPanel";
 import { isHostBlocked, resetHostBlocked, setCsrfToken, type Schemas } from "@/lib/api/client";
 import { apiError, loggedIn, mockApi, renderApp } from "./helpers";
 import { noImages, releaseDetail } from "./fixtures";
-import { candidatePage, jobView } from "./fixtures-m4";
+import { candidatePage, jobView } from "./fixtures-metadata";
 
 /** Minimal XMLHttpRequest double: records the request, lets a test script progress and the reply. */
 class FakeXHR {

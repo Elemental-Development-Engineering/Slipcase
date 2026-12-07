@@ -3,7 +3,7 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { resetSessionForTests } from "@/features/scan/session";
 import { apiError, loggedIn, mockApi, renderApp, type MockReply } from "./helpers";
-import { candidateView, suggestedField } from "./fixtures-m4";
+import { candidateView, suggestedField } from "./fixtures-metadata";
 
 vi.mock("@/lib/scanner/decoder", () => ({
   loadDecoder: async () => ({ label: "fake", native: false, decode: async () => [] }),

@@ -74,27 +74,13 @@ The workflow refuses a stable tag whose `compose.yaml` does not pin that version
   examples that name a version. [deployment.md](deployment.md) uses `TAG=v1.0.0`.
 - [ ] `make ci` again. Commit as `Release 1.0.0`.
 
-### 3. Re-enable the CI triggers
+### 3. Verify CI
 
-CI is `workflow_dispatch`-only to save Actions minutes during the build-from-scratch phase. Before
-going public:
+CI runs on pushes to `master` and `main`, on pull requests, and on manual dispatch.
+`backend/tests/unit/test_release_workflow.py` checks those triggers and the release workflow's
+version-tag trigger.
 
-- [ ] In `.github/workflows/ci.yml` replace the trigger block with
-
-  ```yaml
-  on:
-    push:
-      branches: [mvp]       # the default branch
-    pull_request:
-    workflow_dispatch:
-  ```
-
-  and delete the "Manual only" comment above it.
-- [ ] `backend/tests/unit/test_release_workflow.py::test_ci_workflow_is_still_manual_only` asserts
-  the manual-only state, so it fails on this edit. Change that test to assert the new triggers
-  (that is its purpose: the change must be deliberate).
-- [ ] Do **not** touch `release.yml`'s trigger; it stays tags-only.
-- [ ] Push and watch one CI run go green before moving on.
+- [ ] Verify that a CI run passes before going public.
 
 ### 4. Make the repository public
 

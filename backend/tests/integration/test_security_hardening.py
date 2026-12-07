@@ -65,8 +65,9 @@ def test_a_foreign_host_is_refused_on_every_route_before_anything_else(
     with ``400 HOST_NOT_ALLOWED`` before routing, authentication or body parsing."""
     client, _db = configured
     url = path.replace("{path:path}", "index.html")
-    url = url.replace("{size}", "320").replace("{code}", "DVD")
+    url = url.replace("{size}", "320").replace("{code}", "DVD").replace("{name}", "tmdb")
     url = url.replace("{id}", "00000000-0000-4000-8000-000000000000")
+    assert "{" not in url, url
     r = client.request(
         method,
         url,

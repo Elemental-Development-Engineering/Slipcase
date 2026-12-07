@@ -1194,6 +1194,45 @@ def test_reject_and_withdraw(
     ]
 
 
+@pytest.mark.parametrize(
+    ("status", "decide", "retry"),
+    [
+        ("REJECTED", "reject", "approve"),
+        ("REJECTED", "reject", "reject"),
+        ("REJECTED", "reject", "withdraw"),
+        ("APPROVED", "approve", "reject"),
+        ("APPROVED", "approve", "withdraw"),
+        ("WITHDRAWN", "withdraw", "withdraw"),
+    ],
+)
+def test_terminal_proposal_transitions_are_refused(
+    client: TestClient,
+    catalog_db: Database,
+    set_actor: SetActor,
+    malcador: Actor,
+    reviewer: Actor,
+    status: str,
+    decide: str,
+    retry: str,
+) -> None:
+    filed = submit(client)
+    url = f"{PROPOSALS}/{filed['id']}"
+    set_actor(malcador if decide == "withdraw" else reviewer)
+    decided = client.post(f"{url}/{decide}", json={})
+    assert decided.status_code == 200, decided.text
+    assert decided.json()["status"] == status
+
+    set_actor(malcador if retry == "withdraw" else reviewer)
+    before = load(client, filed["id"])
+    audit_before = audit_rows(catalog_db)
+    holding_before = holding_row(catalog_db)
+    response = client.post(f"{url}/{retry}", json={})
+    assert error(response, 409, "PROPOSAL_NOT_PENDING")["details"]["status"] == status
+    assert load(client, filed["id"]) == before
+    assert audit_rows(catalog_db) == audit_before
+    assert holding_row(catalog_db) == holding_before
+
+
 def test_an_inactive_submitter_blocks_approval(
     client: TestClient,
     catalog_db: Database,

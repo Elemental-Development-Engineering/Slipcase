@@ -87,7 +87,6 @@ def test_decisions_are_numbered_and_cover_the_brief() -> None:
         "BACKUP_SCHEDULE",
         "BACKUP_RETENTION",
         "rotate",
-        "Amends ADR-0007",
         "test-only",
         "diagnostics",
     ):
@@ -130,6 +129,4 @@ def test_restore_cli_flags_are_documented() -> None:
 
 
 def test_the_drill_has_a_verification_item() -> None:
-    pending = (DOCS / "verification-pending.md").read_text(encoding="utf-8")
-    assert re.search(r"^\| V-16 \| M8-03", pending, re.MULTILINE)
     assert "V-16" in _section("15.5")

@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import { apiError, loggedIn, mockApi, renderApp } from "./helpers";
 import { page } from "./fixtures";
-import { activityMe, personView, userView } from "./fixtures-m5";
+import { activityMe, personView, userView } from "./fixtures-activity";
 
 const people = page([
   personView({ id: "p1", display_name: "Ada", linked_user: { id: "u1", username: "ada" } }),

@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { apiError, loggedIn, mockApi, renderApp } from "./helpers";
 import { page, workDetail } from "./fixtures";
-import { ADA, BEN, CLEO, activityMe, entry, personActivityHandler, profilesAll, session, sessionResponse } from "./fixtures-m5";
+import { ADA, BEN, CLEO, activityMe, entry, personActivityHandler, profilesAll, session, sessionResponse } from "./fixtures-activity";
 import { localToday } from "@/features/activity/model";
 
 beforeEach(() => localStorage.clear());

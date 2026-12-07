@@ -112,16 +112,15 @@ async function check(page: Page, label: string, failures: Findings): Promise<voi
   }
 }
 
-async function settled(page: Page): Promise<void> {
+async function waitForLoadingToFinish(page: Page): Promise<void> {
   await expect(page.getByText(/^Loading…$/)).toHaveCount(0);
-  await page.waitForLoadState("networkidle");
 }
 
 /** Opens `path`, waits for `ready`, then runs axe. */
 async function screen(page: Page, label: string, path: string, ready: () => Promise<unknown>, failures: Findings): Promise<void> {
   await page.goto(path);
   await ready();
-  await settled(page);
+  await waitForLoadingToFinish(page);
   await check(page, label, failures);
 }
 
@@ -144,7 +143,7 @@ for (const scheme of ["light", "dark"] as const) {
 
       await screen(page, "Library, grid", "/library", () => expect(page.getByRole("link", { name: /A11y Book/ }).first()).toBeVisible(), failures);
       await screen(page, "Library, table", "/library?view=table", () => expect(page.getByRole("table")).toBeVisible(), failures);
-      await screen(page, "Library, filtered to nothing", "/library?q=zzzznothingmatches", () => expect(page.getByRole("main")).toBeVisible(), failures);
+      await screen(page, "Library, filtered to nothing", "/library?q=zzzznothingmatches", () => expect(page.getByText(/No matches for/)).toBeVisible(), failures);
       await screen(page, "Work", `/works/${fx.work}`, () => expect(page.getByRole("region", { name: "Photos" }).getByTestId("photo")).toHaveCount(2), failures);
       await page.getByRole("button", { name: "Edit work" }).click();
       await expect(page.getByRole("form", { name: "Edit work" })).toBeVisible();
@@ -229,7 +228,7 @@ for (const scheme of ["light", "dark"] as const) {
       await screen(page, "Error, unknown page", "/no-such-page", () => expect(page.getByText("That page does not exist.")).toBeVisible(), failures);
       await page.goto("/works/00000000-0000-4000-8000-000000000000");
       await expect(page.getByRole("alert").or(page.getByText(/not found|does not exist/i)).first()).toBeVisible();
-      await settled(page);
+      await waitForLoadingToFinish(page);
       await check(page, "Error, Work not found", failures);
       await page.route("**/api/v1/search?*", (route) => route.fulfill({ status: 500, json: { error: { code: "INTERNAL", message: "Something went wrong." } } }));
       await screen(page, "Error, library API failing", "/library", () => expect(page.getByRole("alert").first()).toBeVisible(), failures);
@@ -253,8 +252,12 @@ for (const scheme of ["light", "dark"] as const) {
       await screen(page, "About data sources", "/about/data-sources", () => expect(h1(page)).toBeVisible(), failures);
       // Routes a viewer may not use send them to the library or say so; the page they land on is checked too.
       await screen(page, "Review (no access)", "/review", () => expect(h1(page)).toBeVisible(), failures);
-      await screen(page, "Scan (redirected)", "/scan", () => expect(page).toHaveURL(/\/library/), failures);
-      await screen(page, "Settings (redirected)", "/settings", () => expect(page).toHaveURL(/\/library/), failures);
+      const redirectedToLibrary = async () => {
+        await expect(page).toHaveURL(/\/library/);
+        await expect(page.getByRole("link", { name: /A11y Book/ }).first()).toBeVisible();
+      };
+      await screen(page, "Scan (redirected)", "/scan", redirectedToLibrary, failures);
+      await screen(page, "Settings (redirected)", "/settings", redirectedToLibrary, failures);
       await page.goto("/library");
       await page.getByRole("button", { name: /^More/ }).click();
       await expect(page.getByRole("link", { name: "Account" })).toBeVisible();

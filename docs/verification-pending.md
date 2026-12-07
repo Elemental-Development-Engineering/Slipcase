@@ -477,7 +477,6 @@ change nothing it says it does not change.
    enough).
 7. **An adopted volume** (`docker volume create` by hand, then `--use-existing-data`): every
    command treats it as this install's; another engine's volume of the same name is refused.
-   On Docker Desktop an empty hand-made volume fails first ([follow-ups.md](follow-ups.md)).
 
 ## V-09 checklist: Scan screen on real phones (M3-08)
 

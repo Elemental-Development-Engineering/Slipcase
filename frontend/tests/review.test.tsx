@@ -2,7 +2,7 @@ import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import { apiError, loggedIn, meBody, mockApi, openMore, renderApp } from "./helpers";
-import { op, view } from "./fixtures-m6";
+import { op, view } from "./fixtures-proposals";
 import type { ProposalOperation, ProposalView } from "@/lib/api/proposals";
 
 const reviewer = { ...loggedIn, "GET /api/v1/auth/me": { body: { ...meBody, effective_scopes: [...meBody.effective_scopes, "proposals:approve"] } } };

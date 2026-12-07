@@ -11,8 +11,10 @@ import httpx
 import pytest
 
 from slipcasectl import cli
+from slipcasectl.client import ApiError, SlipcaseClient
 
-TOKEN = "slp_abcdefghijkl_" + "S" * 43
+SECRET = "S" * 43
+TOKEN = "slp_abcdefghijkl_" + SECRET
 URL = "https://catalog.example.lan"
 ENV = {"SLIPCASE_URL": URL, "SLIPCASE_TOKEN": TOKEN}
 
@@ -179,6 +181,35 @@ def test_work_show(capsys: pytest.CaptureFixture[str]) -> None:
     assert rec.requests[0].url.path == f"/api/v1/works/{WORK_ID}"
     out = capsys.readouterr().out
     assert "release a41e  Paperback  owned=2" in out
+
+
+def test_relative_ui_url_resolved_in_human_output_raw_in_json(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    f = tmp_path / "e.json"
+    f.write_text(json.dumps(ENTRY))
+    rec = respond(201, ENTRY_RESULT)
+    assert (
+        invoke(rec, "catalog", "add", "--file", str(f), "--api-url", "http://h.example:8080/") == 0
+    )
+    out = capsys.readouterr().out
+    assert "http://h.example:8080/works/x" in out
+    assert "http://h.example:8080/releases/a" in out
+    assert "http://h.example:8080/holdings/1" in out
+
+    assert invoke(rec, "catalog", "add", "--file", str(f), "--json") == 0
+    raw = json.loads(capsys.readouterr().out)
+    assert raw["work"]["ui_url"] == "/works/x"
+
+
+@pytest.mark.parametrize(
+    ("ui_url", "shown"),
+    [("/works/1", f"{URL}/works/1"), ("https://x/w/1", "https://x/w/1")],
+)
+def test_work_show_ui_url(ui_url: str, shown: str, capsys: pytest.CaptureFixture[str]) -> None:
+    rec = respond(200, {"id": WORK_ID, "title": "T", "ui_url": ui_url, "releases": []})
+    assert invoke(rec, "work", "show", WORK_ID) == 0
+    assert f"url:      {shown}" in capsys.readouterr().out
 
 
 def test_work_id_is_path_escaped() -> None:
@@ -369,16 +400,19 @@ def test_review_required_shows_reasons_and_json_has_proposal(
     }
 
 
-def test_bearer_401_shows_reason(capsys: pytest.CaptureFixture[str]) -> None:
+@pytest.mark.parametrize("reason", ["revoked", "invalid"])
+def test_bearer_401_shows_reason(reason: str, capsys: pytest.CaptureFixture[str]) -> None:
     body = error_body(
         "UNAUTHENTICATED",
-        "This token has been revoked.",
-        details={"reason": "revoked"},
+        "This token is no longer usable.",
+        details={"reason": reason},
         hint="Ask an administrator for a new token.",
     )
     rec = respond(401, body, {"WWW-Authenticate": "Bearer"})
     assert invoke(rec, "auth", "check") == 3
-    assert "reason: revoked" in capsys.readouterr().err
+    report = capsys.readouterr()
+    assert f"reason: {reason}" in report.err
+    assert TOKEN not in report.out + report.err
 
 
 def test_insufficient_scope_shows_required_scope(
@@ -393,6 +427,21 @@ def test_insufficient_scope_shows_required_scope(
     )
     assert invoke(respond(403, body), "catalog", "add", "--file", str(f)) == 3
     assert "required scope: catalog:write" in capsys.readouterr().err
+
+
+def test_unknown_search_type_is_validation_error(capsys: pytest.CaptureFixture[str]) -> None:
+    body = error_body(
+        "VALIDATION_FAILED",
+        details={
+            "errors": [
+                {"loc": ["query", "type"], "code": "invalid_type", "message": "Unknown work type."}
+            ]
+        },
+    )
+    rec = respond(422, body)
+    assert invoke(rec, "search", "x", "--type", "movie") == 6
+    assert rec.requests[0].url.params["type"] == "MOVIE"
+    assert "invalid_type" in capsys.readouterr().err
 
 
 def test_validation_errors_are_listed(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
@@ -468,7 +517,8 @@ def test_control_characters_in_server_text_are_neutralised(
 def test_missing_url_is_usage_error(capsys: pytest.CaptureFixture[str]) -> None:
     rec = respond(200, {})
     assert invoke(rec, "auth", "check", env={"SLIPCASE_TOKEN": TOKEN}) == 2
-    assert "SLIPCASE_URL" in capsys.readouterr().err
+    out = capsys.readouterr().err
+    assert "--api-url" in out and "SLIPCASE_URL" in out
     assert rec.requests == []
 
 
@@ -479,10 +529,19 @@ def test_missing_token_is_auth_error(capsys: pytest.CaptureFixture[str]) -> None
     assert rec.requests == []
 
 
-def test_url_flag_overrides_env() -> None:
+@pytest.mark.parametrize("flag", ["--api-url", "--url"])
+def test_url_flag_overrides_env(flag: str) -> None:
     rec = respond(200, {"actor": {}})
-    assert invoke(rec, "auth", "check", "--url", "https://other.example") == 0
+    assert invoke(rec, "auth", "check", flag, "https://other.example") == 0
     assert rec.requests[0].url.host == "other.example"
+
+
+def test_help_mentions_api_url(capsys: pytest.CaptureFixture[str]) -> None:
+    with pytest.raises(SystemExit):
+        cli.build_parser().parse_args(["auth", "check", "--help"])
+    out = capsys.readouterr().out
+    assert "--api-url" in out
+    assert "--url" in out
 
 
 def test_url_with_credentials_rejected(capsys: pytest.CaptureFixture[str]) -> None:
@@ -592,3 +651,132 @@ def test_token_never_printed_on_errors(capsys: pytest.CaptureFixture[str]) -> No
     assert invoke(rec, "auth", "check", "--verbose") == 3
     cap = capsys.readouterr()
     assert TOKEN not in cap.err + cap.out
+
+
+# ---------- token validation and redaction ----------
+
+
+BAD_TOKENS = {
+    "inner_newline_comment": TOKEN + "\n# note",
+    "non_ascii": "slp_abcdefghijkl_" + "é" * 43,
+    "space_inside": TOKEN[:20] + " " + TOKEN[21:],
+    "tab_inside": TOKEN[:20] + "\t" + TOKEN[21:],
+    "short": "slp_abcdefghijkl_short",
+    "uppercase_public": "slp_ABCDEFGHIJKL_" + SECRET,
+    "no_prefix": "abcdefghijkl_" + SECRET,
+    "trailing_junk": TOKEN + "x",
+}
+LEAK_PARTS = ("S" * 10, "é", "abcdefghijkl", "ABCDEFGHIJKL", "short")
+
+
+@pytest.mark.parametrize("name", list(BAD_TOKENS))
+def test_malformed_env_token_is_exit_3_and_never_echoed(
+    name: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    rec = respond(200, {})
+    env = {"SLIPCASE_URL": URL, "SLIPCASE_TOKEN": BAD_TOKENS[name]}
+    assert invoke(rec, "auth", "check", env=env) == 3
+    cap = capsys.readouterr()
+    assert rec.requests == []
+    assert "SLIPCASE_TOKEN" in cap.err
+    assert "slp_<12" in cap.err
+    for part in LEAK_PARTS:
+        assert part not in cap.err + cap.out
+
+
+@pytest.mark.parametrize("name", list(BAD_TOKENS))
+def test_malformed_token_file_is_exit_3_and_never_echoed(
+    name: str, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    tf = tmp_path / "tok"
+    tf.write_text(BAD_TOKENS[name] + "\n", encoding="utf-8")
+    tf.chmod(0o600)
+    rec = respond(200, {})
+    assert invoke(rec, "auth", "check", "--token-file", str(tf), env={"SLIPCASE_URL": URL}) == 3
+    cap = capsys.readouterr()
+    assert rec.requests == []
+    assert "token file" in cap.err or "--token-file" in cap.err
+    for part in LEAK_PARTS:
+        assert part not in cap.err + cap.out
+
+
+def test_token_file_rejects_a_comment_line_without_echoing_the_token(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    tf = tmp_path / "tok"
+    tf.write_text(TOKEN + "\n# note\n")
+    tf.chmod(0o600)
+    rec = respond(200, {})
+    assert invoke(rec, "auth", "check", "--token-file", str(tf), env={"SLIPCASE_URL": URL}) == 3
+    cap = capsys.readouterr()
+    assert "exactly one token line" in cap.err
+    assert SECRET not in cap.err + cap.out
+    assert rec.requests == []
+
+
+def test_token_file_tolerates_surrounding_blank_lines(tmp_path: Path) -> None:
+    tf = tmp_path / "tok"
+    tf.write_text(f"\n  {TOKEN}  \r\n\n")
+    tf.chmod(0o600)
+    rec = respond(200, {"actor": {}})
+    assert invoke(rec, "auth", "check", "--token-file", str(tf), env={"SLIPCASE_URL": URL}) == 0
+    assert rec.requests[0].headers["Authorization"] == f"Bearer {TOKEN}"
+
+
+def test_empty_token_file_is_exit_3(tmp_path: Path) -> None:
+    tf = tmp_path / "tok"
+    tf.write_text("\n")
+    assert invoke(respond(200, {}), "auth", "check", "--token-file", str(tf)) == 3
+
+
+def test_scrub_covers_repr_bytes_and_secret_part_forms() -> None:
+    odd = "slp_abcdefghijkl_" + "ab\nc" + "é" * 4 + "Z" * 35  # invalid token: defence in depth
+    secret = odd.rsplit("_", 1)[-1]
+    forms = [
+        odd,
+        repr(odd),
+        repr(odd.encode()),
+        odd.encode("unicode_escape").decode(),
+        json.dumps(odd),
+        secret,
+        repr(secret),
+    ]
+    with SlipcaseClient(URL, odd) as client:
+        for form in forms:
+            scrubbed = client._scrub(f"Illegal header value {form} end")
+            assert "Z" * 10 not in scrubbed
+            assert "slp_abcdefghijkl" not in scrubbed
+
+
+def test_illegal_header_value_error_text_is_scrubbed() -> None:
+    """Library-level repro: h11 echoes the repr-escaped header value in its error."""
+    bad = TOKEN + "\n# note"
+
+    def boom(request: httpx.Request) -> httpx.Response:
+        raise httpx.LocalProtocolError(f"Illegal header value {request.headers['Authorization']!r}")
+
+    client = SlipcaseClient(URL, bad, transport=httpx.MockTransport(boom))
+    with client, pytest.raises(ApiError) as info:
+        client.request("GET", "/api/v1/auth/me")
+    assert info.value.__cause__ is None
+    assert SECRET not in info.value.message
+    assert TOKEN not in info.value.message
+
+
+def test_non_ascii_token_never_reaches_a_traceback() -> None:
+    token = "slp_abcdefghijkl_" + "é" * 43
+    client = SlipcaseClient(URL, token, transport=respond(200, {}).transport)
+    with client, pytest.raises(ApiError) as info:
+        client.request("GET", "/x")
+    assert info.value.code == "CLIENT_TRANSPORT_ERROR"
+    assert "é" not in info.value.message
+
+
+def test_secret_part_with_underscores_is_fully_scrubbed() -> None:
+    secret = "AbCdEfGhIjKlMnOpQrStUvWx_yz0123456789_abcde"
+    assert len(secret) == 43
+    token = f"slp_abcdefghijkl_{secret}"
+    client = SlipcaseClient("http://127.0.0.1:1", token)
+    scrubbed = client._scrub(f"secret only: {secret}; full {token}")
+    assert secret not in scrubbed and "_abcde" not in scrubbed
+    assert "yz0123456789" not in scrubbed

@@ -1,5 +1,5 @@
 # Slipcase developer commands (plan §4.3). This Makefile wraps real commands; it is not a
-# runtime dependency. Targets whose feature lands in a later milestone fail loudly (exit 1).
+# runtime dependency.
 
 SHELL := /bin/sh
 .DEFAULT_GOAL := help
@@ -16,10 +16,6 @@ TS       := $(shell date -u +%Y%m%dT%H%M%SZ)
 
 # Dev server env: data under .dev-data.
 DEV_ENV = DATA_DIR=$(DEV_DATA)/data BACKUP_DIR=$(DEV_DATA)/backups
-
-define NOT_IMPLEMENTED
-	@echo "make $@: not implemented until $(1) ($(2))" >&2; exit 1
-endef
 
 help: ## List targets
 	@awk 'BEGIN{FS=":.*## "} /^[a-zA-Z0-9_-]+:.*## /{printf "  %-16s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -59,8 +55,8 @@ test-frontend: ## Vitest for frontend/
 test-cli: ## pytest for clients/slipcasectl
 	cd clients/slipcasectl && uv sync --locked --quiet && uv run pytest
 
-test-e2e: ## Playwright browser suite: real backend (temp DATA_DIR) + built frontend, headless Chromium
-	cd frontend && pnpm install --frozen-lockfile && pnpm exec playwright install chromium && pnpm build && pnpm e2e
+test-e2e: ## Playwright browser suite: real backend + built frontend in Chromium, Firefox and WebKit
+	cd frontend && pnpm install --frozen-lockfile && pnpm exec playwright install chromium firefox webkit && pnpm build && pnpm e2e
 
 api-schema: ## Regenerate backend/openapi.json and frontend TS types
 	cd backend && uv run python -m slipcase.openapi_snapshot
@@ -124,7 +120,7 @@ audit: ## Known-vulnerability scan of locked production dependencies (needs netw
 smoke: ## Install smoke test: build image, empty volume, arbitrary UID, setup, /readyz
 	sh scripts/install_smoke.sh
 
-install-e2e: ## install.sh end to end on real Docker: bundle of IMAGE, install, claim, status, backup, update, uninstall
+install-e2e: ## Installer end to end on Docker: bundle install, claim, rerun, backup, restore, doctor
 	E2E_IMAGE=$(IMAGE) sh scripts/install_e2e.sh
 
 image-scan: ## Trivy scan of the built image (IMAGE=slipcase:dev); fails on fixable CRITICAL/HIGH
@@ -151,7 +147,7 @@ perf: ## M8-06 load test: seed 10k Works / 20k Holdings, start a real server, be
 	  --workdir $(PERF_DIR)/work --json $(PERF_DIR)/result.json --doc ../docs/performance.md \
 	  $(if $(PERF_IMAGE),--image $(PERF_IMAGE))
 
-ci: ## Everything GitHub CI runs, locally (CI is manual-only for now)
+ci: ## Run the GitHub CI checks and container verification locally
 	$(MAKE) lint test test-e2e api-schema-check licenses notices-check audit build
 	SMOKE_IMAGE=$(IMAGE) sh scripts/install_smoke.sh
 	E2E_IMAGE=$(IMAGE) sh scripts/install_e2e.sh

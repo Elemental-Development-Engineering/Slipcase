@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it } from "vitest";
 import { loggedIn, mockApi, renderApp } from "./helpers";
 import { page } from "./fixtures";
-import { personView, userView } from "./fixtures-m5";
+import { personView, userView } from "./fixtures-activity";
 
 const SECRET = "slp_abcdefghij12_SECRETSECRETSECRETSECRETSECRETSECRETSECRETS";
 
