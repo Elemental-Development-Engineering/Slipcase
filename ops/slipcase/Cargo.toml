@@ -1,0 +1,19 @@
+[package]
+name = "slipcase-host"
+version = "1.0.0-rc.3"
+edition = "2024"
+rust-version = "1.89"
+license = "MIT"
+
+[[bin]]
+name = "slipcase"
+path = "src/main.rs"
+
+[dependencies]
+
+[profile.release]
+strip = true
+lto = true
+codegen-units = 1
+opt-level = "s"
+panic = "abort"

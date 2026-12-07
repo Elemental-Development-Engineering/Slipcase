@@ -1,0 +1,4 @@
+# The Linux host executable should also run on machines with an older libc.
+# musl targets already link the C runtime statically. macOS uses libSystem.
+[target.'cfg(all(target_os = "linux", target_env = "gnu"))']
+rustflags = ["-C", "target-feature=+crt-static"]
