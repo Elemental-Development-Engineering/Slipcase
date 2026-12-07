@@ -1662,21 +1662,13 @@ export interface components {
              * @enum {string}
              */
             ownership_kind: "PHYSICAL" | "OWNED_FILE" | "STOREFRONT_ENTITLEMENT";
-            /**
-             * Status
-             * @enum {string}
-             */
-            status: "OWNED" | "NO_LONGER_OWNED" | "LOST";
+            status: components["schemas"]["HoldingStatus"];
         };
         /** ActivitySession */
         ActivitySession: {
-            /**
-             * Activity Type
-             * @enum {string}
-             */
-            activity_type: "READ" | "WATCH";
+            activity_type: components["schemas"]["ActivityType"];
             /** Allowed Transitions */
-            allowed_transitions: ("WANT_TO_READ" | "READING" | "PAUSED" | "PLAN_TO_WATCH" | "WATCHING" | "COMPLETED" | "DID_NOT_FINISH" | "STOPPED")[];
+            allowed_transitions: components["schemas"]["ActivityState"][];
             /** Can Edit */
             can_edit: boolean;
             /** Completed On */
@@ -1700,11 +1692,7 @@ export interface components {
             revision: number;
             /** Started On */
             started_on: string | null;
-            /**
-             * State
-             * @enum {string}
-             */
-            state: "WANT_TO_READ" | "READING" | "PAUSED" | "PLAN_TO_WATCH" | "WATCHING" | "COMPLETED" | "DID_NOT_FINISH" | "STOPPED";
+            state: components["schemas"]["ActivityState"];
             /**
              * Tracking Level
              * @enum {string}
@@ -1740,23 +1728,15 @@ export interface components {
             release_id?: string | null;
             /** Started On */
             started_on?: string | null;
-            /**
-             * State
-             * @enum {string}
-             */
-            state: "WANT_TO_READ" | "READING" | "PAUSED" | "PLAN_TO_WATCH" | "WATCHING" | "COMPLETED" | "DID_NOT_FINISH" | "STOPPED";
+            state: components["schemas"]["ActivityState"];
             /** Work Id */
             work_id: string;
         };
         /** ActivitySessionCreateResponse */
         ActivitySessionCreateResponse: {
-            /**
-             * Activity Type
-             * @enum {string}
-             */
-            activity_type: "READ" | "WATCH";
+            activity_type: components["schemas"]["ActivityType"];
             /** Allowed Transitions */
-            allowed_transitions: ("WANT_TO_READ" | "READING" | "PAUSED" | "PLAN_TO_WATCH" | "WATCHING" | "COMPLETED" | "DID_NOT_FINISH" | "STOPPED")[];
+            allowed_transitions: components["schemas"]["ActivityState"][];
             /** Can Edit */
             can_edit: boolean;
             /** Completed On */
@@ -1787,11 +1767,7 @@ export interface components {
             revision: number;
             /** Started On */
             started_on: string | null;
-            /**
-             * State
-             * @enum {string}
-             */
-            state: "WANT_TO_READ" | "READING" | "PAUSED" | "PLAN_TO_WATCH" | "WATCHING" | "COMPLETED" | "DID_NOT_FINISH" | "STOPPED";
+            state: components["schemas"]["ActivityState"];
             /**
              * Tracking Level
              * @enum {string}
@@ -1830,21 +1806,13 @@ export interface components {
             release_id?: string | null;
             /** Started On */
             started_on?: string | null;
-            /**
-             * State
-             * @enum {string}
-             */
-            state?: "WANT_TO_READ" | "READING" | "PAUSED" | "PLAN_TO_WATCH" | "WATCHING" | "COMPLETED" | "DID_NOT_FINISH" | "STOPPED";
+            state?: components["schemas"]["ActivityState"];
         };
         /** ActivitySessionResponse */
         ActivitySessionResponse: {
-            /**
-             * Activity Type
-             * @enum {string}
-             */
-            activity_type: "READ" | "WATCH";
+            activity_type: components["schemas"]["ActivityType"];
             /** Allowed Transitions */
-            allowed_transitions: ("WANT_TO_READ" | "READING" | "PAUSED" | "PLAN_TO_WATCH" | "WATCHING" | "COMPLETED" | "DID_NOT_FINISH" | "STOPPED")[];
+            allowed_transitions: components["schemas"]["ActivityState"][];
             /** Can Edit */
             can_edit: boolean;
             /** Completed On */
@@ -1873,11 +1841,7 @@ export interface components {
             revision: number;
             /** Started On */
             started_on: string | null;
-            /**
-             * State
-             * @enum {string}
-             */
-            state: "WANT_TO_READ" | "READING" | "PAUSED" | "PLAN_TO_WATCH" | "WATCHING" | "COMPLETED" | "DID_NOT_FINISH" | "STOPPED";
+            state: components["schemas"]["ActivityState"];
             /**
              * Tracking Level
              * @enum {string}
@@ -1891,6 +1855,11 @@ export interface components {
             warnings: components["schemas"]["WarningModel"][];
             work: components["schemas"]["WorkRef"];
         };
+        /**
+         * ActivityState
+         * @enum {string}
+         */
+        ActivityState: "WANT_TO_READ" | "READING" | "PAUSED" | "PLAN_TO_WATCH" | "WATCHING" | "COMPLETED" | "DID_NOT_FINISH" | "STOPPED";
         /** ActivitySummary */
         ActivitySummary: {
             completed_this_year: components["schemas"]["CompletedCounts"];
@@ -1902,6 +1871,11 @@ export interface components {
             /** Year */
             year: number;
         };
+        /**
+         * ActivityType
+         * @enum {string}
+         */
+        ActivityType: "READ" | "WATCH";
         /** ActorRef */
         ActorRef: {
             /** Id */
@@ -1957,12 +1931,8 @@ export interface components {
             description?: string | null;
             /** Identifiers */
             identifiers?: components["schemas"]["IdentifierInput"][];
-            /**
-             * Metadata State
-             * @default PROVISIONAL
-             * @enum {string}
-             */
-            metadata_state: "VERIFIED" | "PROVISIONAL" | "NEEDS_VERIFICATION";
+            /** @default PROVISIONAL */
+            metadata_state: components["schemas"]["MetadataState"];
             /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
@@ -2165,11 +2135,7 @@ export interface components {
             /** Scopes */
             scopes: string[];
             sponsor: components["schemas"]["TokenSponsor"];
-            /**
-             * Status
-             * @enum {string}
-             */
-            status: "ACTIVE" | "REVOKED" | "EXPIRED" | "SPONSOR_DISABLED";
+            status: components["schemas"]["TokenStatus"];
             /** Warnings */
             warnings?: components["schemas"]["WarningModel"][];
         };
@@ -2261,11 +2227,7 @@ export interface components {
             /** Scopes */
             scopes: string[];
             sponsor: components["schemas"]["TokenSponsor"];
-            /**
-             * Status
-             * @enum {string}
-             */
-            status: "ACTIVE" | "REVOKED" | "EXPIRED" | "SPONSOR_DISABLED";
+            status: components["schemas"]["TokenStatus"];
             /** Warnings */
             warnings?: components["schemas"]["WarningModel"][];
         };
@@ -2301,11 +2263,7 @@ export interface components {
             /** Scopes */
             scopes: string[];
             sponsor: components["schemas"]["TokenSponsor"];
-            /**
-             * Status
-             * @enum {string}
-             */
-            status: "ACTIVE" | "REVOKED" | "EXPIRED" | "SPONSOR_DISABLED";
+            status: components["schemas"]["TokenStatus"];
         };
         /**
          * AiAnalysisCreate
@@ -2515,11 +2473,7 @@ export interface components {
             kind: "RELEASE" | "WORK";
             /** Label */
             label: string;
-            /**
-             * Metadata State
-             * @enum {string}
-             */
-            metadata_state: "VERIFIED" | "PROVISIONAL" | "NEEDS_VERIFICATION";
+            metadata_state: components["schemas"]["MetadataState"];
             /** Owned Holding Count */
             owned_holding_count: number;
             /** Release Id */
@@ -3339,11 +3293,7 @@ export interface components {
             ownership_kind: "PHYSICAL" | "OWNED_FILE" | "STOREFRONT_ENTITLEMENT";
             /** Revision */
             revision: number;
-            /**
-             * Status
-             * @enum {string}
-             */
-            status: "OWNED" | "NO_LONGER_OWNED" | "LOST";
+            status: components["schemas"]["HoldingStatus"];
             /** Ui Url */
             ui_url: string;
         };
@@ -3353,11 +3303,7 @@ export interface components {
             id: string;
             /** Label */
             label: string;
-            /**
-             * Metadata State
-             * @enum {string}
-             */
-            metadata_state: "VERIFIED" | "PROVISIONAL" | "NEEDS_VERIFICATION";
+            metadata_state: components["schemas"]["MetadataState"];
             /** Revision */
             revision: number;
             /** Ui Url */
@@ -3367,11 +3313,7 @@ export interface components {
         EntryWork: {
             /** Id */
             id: string;
-            /**
-             * Metadata State
-             * @enum {string}
-             */
-            metadata_state: "VERIFIED" | "PROVISIONAL" | "NEEDS_VERIFICATION";
+            metadata_state: components["schemas"]["MetadataState"];
             /** Revision */
             revision: number;
             /** Title */
@@ -3521,11 +3463,7 @@ export interface components {
             ownership_kind: "PHYSICAL" | "OWNED_FILE" | "STOREFRONT_ENTITLEMENT";
             /** Revision */
             revision: number;
-            /**
-             * Status
-             * @enum {string}
-             */
-            status: "OWNED" | "NO_LONGER_OWNED" | "LOST";
+            status: components["schemas"]["HoldingStatus"];
             /** Ui Url */
             ui_url: string;
         };
@@ -3558,12 +3496,8 @@ export interface components {
             purchase_amount_minor?: number | null;
             /** Release Id */
             release_id: string;
-            /**
-             * Status
-             * @default OWNED
-             * @enum {string}
-             */
-            status: "OWNED" | "NO_LONGER_OWNED" | "LOST";
+            /** @default OWNED */
+            status: components["schemas"]["HoldingStatus"];
         };
         /**
          * HoldingFields
@@ -3594,12 +3528,8 @@ export interface components {
             ownership_kind: "PHYSICAL" | "OWNED_FILE" | "STOREFRONT_ENTITLEMENT";
             /** Purchase Amount Minor */
             purchase_amount_minor?: number | null;
-            /**
-             * Status
-             * @default OWNED
-             * @enum {string}
-             */
-            status: "OWNED" | "NO_LONGER_OWNED" | "LOST";
+            /** @default OWNED */
+            status: components["schemas"]["HoldingStatus"];
         };
         /** HoldingLocation */
         HoldingLocation: {
@@ -3643,11 +3573,7 @@ export interface components {
             purchase_amount_minor?: number | null;
             /** Release Id */
             release_id?: string;
-            /**
-             * Status
-             * @enum {string}
-             */
-            status?: "OWNED" | "NO_LONGER_OWNED" | "LOST";
+            status?: components["schemas"]["HoldingStatus"];
         };
         /**
          * HoldingResponse
@@ -3689,11 +3615,7 @@ export interface components {
             review?: components["schemas"]["ReviewInfo"] | null;
             /** Revision */
             revision: number;
-            /**
-             * Status
-             * @enum {string}
-             */
-            status: "OWNED" | "NO_LONGER_OWNED" | "LOST";
+            status: components["schemas"]["HoldingStatus"];
             /** Ui Url */
             ui_url: string;
             /** Updated At */
@@ -3703,6 +3625,11 @@ export interface components {
             /** Works */
             works: components["schemas"]["WorkRef"][];
         };
+        /**
+         * HoldingStatus
+         * @enum {string}
+         */
+        HoldingStatus: "OWNED" | "NO_LONGER_OWNED" | "LOST";
         /**
          * HoldingSummary
          * @description A Holding inside Work detail: which Release it is a copy of.
@@ -3723,11 +3650,7 @@ export interface components {
             release: components["schemas"]["ReleaseRef"];
             /** Revision */
             revision: number;
-            /**
-             * Status
-             * @enum {string}
-             */
-            status: "OWNED" | "NO_LONGER_OWNED" | "LOST";
+            status: components["schemas"]["HoldingStatus"];
             /** Ui Url */
             ui_url: string;
         };
@@ -3763,11 +3686,7 @@ export interface components {
             release: components["schemas"]["ReleaseRef"];
             /** Revision */
             revision: number;
-            /**
-             * Status
-             * @enum {string}
-             */
-            status: "OWNED" | "NO_LONGER_OWNED" | "LOST";
+            status: components["schemas"]["HoldingStatus"];
             /** Ui Url */
             ui_url: string;
             /** Updated At */
@@ -3977,11 +3896,7 @@ export interface components {
             kind: "RELEASE" | "WORK";
             /** Label */
             label: string;
-            /**
-             * Metadata State
-             * @enum {string}
-             */
-            metadata_state: "VERIFIED" | "PROVISIONAL" | "NEEDS_VERIFICATION";
+            metadata_state: components["schemas"]["MetadataState"];
             /** Normalized Value */
             normalized_value: string;
             /** Owned Holding Count */
@@ -4844,6 +4759,11 @@ export interface components {
             warnings: components["schemas"]["WarningModel"][];
         };
         /**
+         * MetadataState
+         * @enum {string}
+         */
+        MetadataState: "VERIFIED" | "PROVISIONAL" | "NEEDS_VERIFICATION";
+        /**
          * MovedBase
          * @description A base entity a person (or anyone) changed since the proposal was filed (§13.3).
          */
@@ -4894,12 +4814,8 @@ export interface components {
             identifiers?: components["schemas"]["IdentifierInput"][];
             /** Language */
             language?: string | null;
-            /**
-             * Metadata State
-             * @default PROVISIONAL
-             * @enum {string}
-             */
-            metadata_state: "VERIFIED" | "PROVISIONAL" | "NEEDS_VERIFICATION";
+            /** @default PROVISIONAL */
+            metadata_state: components["schemas"]["MetadataState"];
             /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
@@ -4931,12 +4847,8 @@ export interface components {
             description?: string | null;
             /** Identifiers */
             identifiers?: components["schemas"]["IdentifierInput"][];
-            /**
-             * Metadata State
-             * @default PROVISIONAL
-             * @enum {string}
-             */
-            metadata_state: "VERIFIED" | "PROVISIONAL" | "NEEDS_VERIFICATION";
+            /** @default PROVISIONAL */
+            metadata_state: components["schemas"]["MetadataState"];
             /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
@@ -5623,7 +5535,7 @@ export interface components {
             /** Format Kinds */
             format_kinds: ("PHYSICAL" | "DIGITAL")[];
             /** Holding Statuses */
-            holding_statuses: ("OWNED" | "NO_LONGER_OWNED" | "LOST")[];
+            holding_statuses: components["schemas"]["HoldingStatus"][];
             /** Identifier Input Schemes */
             identifier_input_schemes: ("ISBN_10" | "ISBN_13" | "UPC_A" | "UPC_E" | "EAN_13" | "EAN_8" | "GTIN_14" | "OPEN_LIBRARY_WORK" | "OPEN_LIBRARY_EDITION" | "GOOGLE_BOOKS_VOLUME" | "TMDB_MOVIE" | "TMDB_TV" | "CUSTOM")[];
             /** Identifier Schemes */
@@ -5631,7 +5543,7 @@ export interface components {
             /** Identifier Sources */
             identifier_sources: ("OPTICAL_SCAN" | "MANUAL_ENTRY" | "PROVIDER" | "AI_INFERRED" | "IMPORT")[];
             /** Metadata States */
-            metadata_states: ("VERIFIED" | "PROVISIONAL" | "NEEDS_VERIFICATION")[];
+            metadata_states: components["schemas"]["MetadataState"][];
             /** Ownership Kinds */
             ownership_kinds: ("PHYSICAL" | "OWNED_FILE" | "STOREFRONT_ENTITLEMENT")[];
             /** Provider Kinds */
@@ -5773,12 +5685,8 @@ export interface components {
             identifiers?: components["schemas"]["IdentifierInput"][];
             /** Language */
             language?: string | null;
-            /**
-             * Metadata State
-             * @default PROVISIONAL
-             * @enum {string}
-             */
-            metadata_state: "VERIFIED" | "PROVISIONAL" | "NEEDS_VERIFICATION";
+            /** @default PROVISIONAL */
+            metadata_state: components["schemas"]["MetadataState"];
             /** Notes */
             notes?: string | null;
             /** Packaging */
@@ -5825,11 +5733,7 @@ export interface components {
             label: string;
             /** Language */
             language: string | null;
-            /**
-             * Metadata State
-             * @enum {string}
-             */
-            metadata_state: "VERIFIED" | "PROVISIONAL" | "NEEDS_VERIFICATION";
+            metadata_state: components["schemas"]["MetadataState"];
             /** Modified By */
             modified_by: string;
             /** Notes */
@@ -5917,11 +5821,7 @@ export interface components {
             formats?: components["schemas"]["ReleaseFormatInput"][];
             /** Language */
             language?: string | null;
-            /**
-             * Metadata State
-             * @enum {string}
-             */
-            metadata_state?: "VERIFIED" | "PROVISIONAL" | "NEEDS_VERIFICATION";
+            metadata_state?: components["schemas"]["MetadataState"];
             /** Notes */
             notes?: string | null;
             /** Packaging */
@@ -5980,11 +5880,7 @@ export interface components {
             label: string;
             /** Language */
             language: string | null;
-            /**
-             * Metadata State
-             * @enum {string}
-             */
-            metadata_state: "VERIFIED" | "PROVISIONAL" | "NEEDS_VERIFICATION";
+            metadata_state: components["schemas"]["MetadataState"];
             /** Modified By */
             modified_by: string;
             /** Notes */
@@ -6027,11 +5923,7 @@ export interface components {
             identifiers: components["schemas"]["IdentifierSummary"][];
             /** Label */
             label: string;
-            /**
-             * Metadata State
-             * @enum {string}
-             */
-            metadata_state: "VERIFIED" | "PROVISIONAL" | "NEEDS_VERIFICATION";
+            metadata_state: components["schemas"]["MetadataState"];
             /** Owned Holding Count */
             owned_holding_count: number;
             /** Release Year */
@@ -6547,6 +6439,11 @@ export interface components {
             /** Username */
             username: string;
         };
+        /**
+         * TokenStatus
+         * @enum {string}
+         */
+        TokenStatus: "ACTIVE" | "NEEDS_ROTATION" | "SPONSOR_DISABLED" | "EXPIRED" | "REVOKED";
         /** User */
         User: {
             /** Can Review */
@@ -6719,11 +6616,7 @@ export interface components {
          * @description One viewable person's activity on a Work (``WorkDetail.activity``, §12.5).
          */
         WorkActivityEntry: {
-            /**
-             * Activity Type
-             * @enum {string}
-             */
-            activity_type: "READ" | "WATCH";
+            activity_type: components["schemas"]["ActivityType"];
             /** Completed Count */
             completed_count: number;
             current_session: components["schemas"]["ActivitySession"];
@@ -6751,12 +6644,8 @@ export interface components {
             description?: string | null;
             /** Identifiers */
             identifiers?: components["schemas"]["IdentifierInput"][];
-            /**
-             * Metadata State
-             * @default PROVISIONAL
-             * @enum {string}
-             */
-            metadata_state: "VERIFIED" | "PROVISIONAL" | "NEEDS_VERIFICATION";
+            /** @default PROVISIONAL */
+            metadata_state: components["schemas"]["MetadataState"];
             /** Original Year */
             original_year?: number | null;
             /** Primary Language */
@@ -6796,11 +6685,7 @@ export interface components {
             /** Identifiers */
             identifiers: components["schemas"]["IdentifierView"][];
             images: components["schemas"]["ImagesSummary"];
-            /**
-             * Metadata State
-             * @enum {string}
-             */
-            metadata_state: "VERIFIED" | "PROVISIONAL" | "NEEDS_VERIFICATION";
+            metadata_state: components["schemas"]["MetadataState"];
             /** Modified By */
             modified_by: string;
             /** Original Year */
@@ -6856,11 +6741,7 @@ export interface components {
             description?: string | null;
             /** Expected Revision */
             expected_revision?: number | null;
-            /**
-             * Metadata State
-             * @enum {string}
-             */
-            metadata_state?: "VERIFIED" | "PROVISIONAL" | "NEEDS_VERIFICATION";
+            metadata_state?: components["schemas"]["MetadataState"];
             /** Original Year */
             original_year?: number | null;
             /** Primary Language */
@@ -6917,11 +6798,7 @@ export interface components {
             /** Identifiers */
             identifiers: components["schemas"]["IdentifierView"][];
             images: components["schemas"]["ImagesSummary"];
-            /**
-             * Metadata State
-             * @enum {string}
-             */
-            metadata_state: "VERIFIED" | "PROVISIONAL" | "NEEDS_VERIFICATION";
+            metadata_state: components["schemas"]["MetadataState"];
             /** Modified By */
             modified_by: string;
             /** Original Year */
@@ -6966,11 +6843,7 @@ export interface components {
             id: string;
             /** Matched On */
             matched_on: ("title" | "creators" | "series" | "releases" | "identifiers")[];
-            /**
-             * Metadata State
-             * @enum {string}
-             */
-            metadata_state: "VERIFIED" | "PROVISIONAL" | "NEEDS_VERIFICATION";
+            metadata_state: components["schemas"]["MetadataState"];
             /** Original Year */
             original_year: number | null;
             /** Owned Formats */
@@ -7006,7 +6879,7 @@ export interface operations {
         parameters: {
             query?: {
                 work_id?: string | null;
-                activity_type?: ("READ" | "WATCH") | null;
+                activity_type?: components["schemas"]["ActivityType"] | null;
                 state?: string;
                 work_type?: string;
                 current?: boolean | null;
@@ -7550,7 +7423,7 @@ export interface operations {
     list_agent_tokens: {
         parameters: {
             query?: {
-                status?: ("ACTIVE" | "REVOKED" | "EXPIRED" | "SPONSOR_DISABLED") | null;
+                status?: components["schemas"]["TokenStatus"] | null;
                 limit?: number;
                 offset?: number;
             };
@@ -11746,7 +11619,7 @@ export interface operations {
         parameters: {
             query?: {
                 work_id?: string | null;
-                activity_type?: ("READ" | "WATCH") | null;
+                activity_type?: components["schemas"]["ActivityType"] | null;
                 state?: string;
                 work_type?: string;
                 current?: boolean | null;

@@ -38,6 +38,7 @@ from slipcase.schemas.catalog import HoldingView, ReleaseDetail, WorkDetail, Wor
 from slipcase.schemas.intake import ResolveResult
 from slipcase.schemas.proposals import ProposalPage, ProposalView
 from slipcase.schemas.reference import ReferenceData
+from slipcase.security.host_origin import invalidate_hosts_cache
 from slipcase.security.tokens import generate_token
 from slipcase.services.agent_guide import load_agent_guide
 from slipcase.services.app_settings import store_setting
@@ -96,6 +97,8 @@ class Live:
     def store(self, key: str, value: Any) -> None:
         with self.db.write() as s:
             store_setting(s, key, value, actor_label="system:test", now=utc_now_iso())
+        if key in {"base_url", "allowed_hosts"}:
+            invalidate_hosts_cache()
 
     def token(
         self, scopes: list[str], *, sponsor: str = EDITOR, revoked: bool = False
@@ -761,3 +764,46 @@ async def test_catalog_get_work_without_activity_read_has_null_activity(
     async with connect(live, read_token) as client:
         work = await client.call_tool("catalog_get_work", {"work_id": SHARED_BOOK})
     assert work.structured_content["activity"] is None
+
+
+def test_tool_request_resolves_its_actor_once(
+    app: FastAPI, catalog_db: Database, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from fastapi.testclient import TestClient
+
+    from slipcase.mcp import context, mount
+
+    live = Live("http://localhost", catalog_db)
+    live.store("mcp_enabled", True)
+    token, token_id = live.token(["catalog:read"])
+    resolutions = []
+    resolve = mount.bearer_actor
+
+    def counted(*args: Any, **kwargs: Any) -> Any:
+        resolutions.append(None)
+        return resolve(*args, **kwargs)
+
+    monkeypatch.setattr(mount, "bearer_actor", counted)
+    monkeypatch.setattr(context, "bearer_actor", counted)
+    with TestClient(app, base_url=live.url) as client:
+        call = {
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "tools/call",
+            "params": {"name": "catalog_search", "arguments": {}},
+        }
+        headers = {**ACCEPT, **bearer(token)}
+        response = client.post("/mcp", json=call, headers=headers)
+        assert response.status_code == 200
+        assert not response.json()["result"].get("isError")
+        assert len(resolutions) == 1
+        with catalog_db.write() as session:
+            session.execute(
+                text(
+                    "UPDATE agent_tokens SET revoked_at=:stamp, revoked_by_user_id=:admin "
+                    "WHERE id=:id"
+                ),
+                {"stamp": utc_now_iso(), "admin": ADMIN, "id": token_id},
+            )
+        assert client.post("/mcp", json=call, headers=headers).status_code == 401
+        assert len(resolutions) == 2

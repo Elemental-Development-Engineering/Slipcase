@@ -10,6 +10,7 @@ from typing import Literal
 
 from pydantic import AwareDatetime, BaseModel, Field
 
+from slipcase.domain.agent_tokens import TokenStatus
 from slipcase.schemas.common import ActorRef, DryRunFields, Page, WarningModel, WriteModel
 
 __all__ = [
@@ -37,7 +38,7 @@ __all__ = [
 
 Role = Literal["admin", "editor", "viewer"]
 PermissionLiteral = Literal["view", "edit"]
-TokenStatusLiteral = Literal["ACTIVE", "REVOKED", "EXPIRED", "SPONSOR_DISABLED"]
+TokenStatusLiteral = TokenStatus
 
 
 # --------------------------------------------------------------------------- setup / login

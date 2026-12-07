@@ -54,8 +54,11 @@ ACTOR_NOT_ALLOWED: Final = "actor_not_allowed"
 class JobError(Exception):
     retryable: ClassVar[bool] = True
 
-    def __init__(self, message: str, *, retry_after: float | None = None) -> None:
+    def __init__(
+        self, message: str, *, retry_after: float | None = None, code: str | None = None
+    ) -> None:
         super().__init__(message)
+        self.code = code
         self.retry_after = retry_after
 
 

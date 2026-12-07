@@ -206,7 +206,9 @@ async def start_analysis_route(
 
 
 @router.api_route(**spec("GET", "/ai/analyses/{id}"))
-def get_analysis_route(id: str, actor: Authenticated, session: ReadSession) -> JSONResponse:
+def get_analysis_route(
+    id: str, actor: Authenticated, session: ReadSession, settings: AppSettings
+) -> JSONResponse:
     """One analysis: its state, validated extraction, cross-check and staged candidates."""
     job = queue.get_job(session, id)
     if (
@@ -215,4 +217,4 @@ def get_analysis_route(id: str, actor: Authenticated, session: ReadSession) -> J
         or not ai.can_read_analysis(actor, job)
     ):
         raise ai.analysis_not_found(id)
-    return JSONResponse(ai.analysis_view(session, job))
+    return JSONResponse(ai.analysis_view(session, job, settings))

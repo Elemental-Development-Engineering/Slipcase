@@ -127,12 +127,14 @@ class AiConfig:
 
     # ------------------------------------------------------------------ usability
 
-    def reason(self) -> UnusableReason | None:
+    def reason(self, *, key_configured: bool | None = None) -> UnusableReason | None:
         if not self.enabled:
             return "disabled"
         if self.endpoint is None or self.model is None:
             return "not_configured"
-        if self.settings.ai_api_key_file is not None and self.api_key() is None:
+        if self.settings.ai_api_key_file is not None and not (
+            self.api_key() is not None if key_configured is None else key_configured
+        ):
             return "key_file_unreadable"
         return None
 
@@ -189,15 +191,17 @@ class AiConfig:
 
     def setting_view(self) -> dict[str, Any]:
         """``AiSettingView`` (the ``ai`` block of ``GET /settings``, §14.6)."""
+        key_configured = self.api_key() is not None
+        reason = self.reason(key_configured=key_configured)
         return {
             "enabled": self.enabled,
-            "usable": self.usable,
-            "reason": self.reason(),
+            "usable": reason is None,
+            "reason": reason,
             "endpoint_host": self.host,
             "endpoint_scheme": self.scheme,
             "endpoint_port": self.port,
             "model": self.model,
-            "api_key_configured": self.key_source is not None and self.api_key() is not None,
+            "api_key_configured": key_configured,
             "api_key_env": self.key_source,
             "image_transfer": self.settings.ai_image_transfer,
             "max_image_bytes": self.settings.ai_max_image_bytes,

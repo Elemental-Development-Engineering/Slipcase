@@ -8,10 +8,6 @@ are checked by the catalog commands with the pure rules in ``slipcase.domain``. 
 follow JSON merge-patch: an absent field is unchanged, ``null`` clears a nullable field, ``null``
 on a required field is a validation error, and an array replaces the whole set.
 
-The M1 classes are extended in place to their M2 shape (api-contract §8.11 lists every change).
-Until wave 2 wires a field into its command, setting it gives ``422 m2_field_not_yet_supported``
-(``slipcase.services.catalog.commands.reject_unwired_m2_fields``).
-
 Responses are built as plain dicts by ``slipcase.services.catalog.views`` (so the idempotency
 store can replay them verbatim); the models below document them in OpenAPI and are used by the
 contract tests to check every key.
@@ -239,7 +235,7 @@ class WorkFields(WriteModel):
     description: Description = None
     original_year: Year | None = None
     primary_language: LanguageTag = None
-    metadata_state: MetadataState = "PROVISIONAL"
+    metadata_state: MetadataState = MetadataState.PROVISIONAL
     creators: Creators = Field(default_factory=list)
     series: SeriesList = Field(default_factory=list)
     identifiers: Identifiers = Field(default_factory=list)
@@ -296,7 +292,7 @@ class ReleaseFields(WriteModel):
     language: LanguageTag = None
     packaging: Packaging = None
     cut: Cut | None = None
-    metadata_state: MetadataState = "PROVISIONAL"
+    metadata_state: MetadataState = MetadataState.PROVISIONAL
     notes: ReleaseNotes = None
 
 
@@ -397,7 +393,7 @@ class HoldingFields(WriteModel):
     """
 
     ownership_kind: OwnershipKind
-    status: HoldingStatus = "OWNED"
+    status: HoldingStatus = HoldingStatus.OWNED
     owner_person_id: OptUuid = None
     location_id: OptUuid = None
     digital_provider_id: OptUuid = None

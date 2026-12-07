@@ -52,7 +52,7 @@ from slipcase.providers.http import (
     system_resolver,
 )
 from slipcase.providers.mock import MOCK_ADDRESS, MOCK_HOST, MockProvider, MockRecord, MockServer
-from slipcase.providers.throttle import ProviderThrottle, ThrottleRegistry
+from slipcase.providers.throttle import ProviderThrottle, ThrottleRegistry, ThrottleState
 from slipcase.services.app_settings import store_setting
 from tests.conftest import RealNetworkUsed
 from tests.factory import make_settings
@@ -635,10 +635,13 @@ def test_throttle_window_interval_and_cooldown() -> None:
         sleep=mono.sleep,
         max_wait=1.0,
     )
+    assert throttle.state() == ThrottleState.OPEN
     throttle.acquire()
+    assert throttle.state() == ThrottleState.MIN_INTERVAL
     start = mono.t
     throttle.acquire()  # waits out the 0.5 s spacing (short: it sleeps)
     assert mono.t == pytest.approx(start + 0.5)
+    assert throttle.state() == ThrottleState.WINDOW_FULL
     with pytest.raises(ProviderRateLimited) as exc:
         throttle.acquire()  # the window is full for ~59.5 s: too long to wait
     assert exc.value.retry_after is not None and exc.value.retry_after > 50
@@ -646,6 +649,7 @@ def test_throttle_window_interval_and_cooldown() -> None:
     throttle.acquire()
     throttle.penalize(120)
     assert throttle.cooldown_remaining() == pytest.approx(120)
+    assert throttle.state() == ThrottleState.COOLDOWN
     with pytest.raises(ProviderRateLimited):
         throttle.acquire()
 

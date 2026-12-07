@@ -57,6 +57,7 @@ const STATUS: Record<AgentTokenStatus, { label: string; className: string }> = {
   ACTIVE: { label: "Active", className: "bg-muted" },
   REVOKED: { label: "Revoked", className: "bg-danger-bg text-danger" },
   EXPIRED: { label: "Expired", className: "bg-warn-bg" },
+  NEEDS_ROTATION: { label: "Needs rotation", className: "bg-warn-bg" },
   SPONSOR_DISABLED: { label: "Sponsor disabled", className: "bg-warn-bg" },
 };
 const when = (iso: string | null | undefined, never = "Never") => (iso ? new Date(iso).toLocaleString() : never);

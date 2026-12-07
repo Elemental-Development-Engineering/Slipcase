@@ -28,7 +28,7 @@ body limit bound what one caller can make the server do (ADR-0009 §3). The SDK'
 is also set to :data:`~slipcase.api.middleware.JSON_BODY_LIMIT`, the same as the app-wide
 ``BodySizeLimitMiddleware`` that answers first (``413 REQUEST_TOO_LARGE``).
 
-Each tool call re-resolves the agent from its own headers (:mod:`slipcase.mcp.server`).
+Each tool call receives the authenticated actor in its own ASGI request scope.
 
 **Lifespan.** :meth:`McpMount.serve` runs inside the app lifespan. It builds a fresh SDK app and
 session manager for that run (a manager runs once only) and registers it for the running event
@@ -221,6 +221,7 @@ class McpMount:
             await self._reject(scope, receive, send, error)
             return
         state: dict[str, Any] = scope.setdefault("state", {})
+        state["mcp_actor"] = actor
         state["actor_label"] = actor.label
         replay = await _read_body(receive)
         sdk_app = self.service.sdk_app()

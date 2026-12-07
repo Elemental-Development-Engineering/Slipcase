@@ -13,15 +13,48 @@ import threading
 import time
 from collections import deque
 from collections.abc import Callable
+from enum import StrEnum
 from typing import Final
 
+from slipcase.domain.state_machine import StateMachine
 from slipcase.providers.base import ProviderPolicy, ProviderRateLimited, ProviderTimedOut
 
-__all__ = ["ProviderThrottle", "ThrottleRegistry"]
+__all__ = [
+    "THROTTLE_STATE_MACHINE",
+    "ProviderThrottle",
+    "ThrottleRegistry",
+    "ThrottleState",
+]
 
 DEFAULT_MAX_WAIT: Final = 1.0
 #: Cooldown after a 5xx when the provider gave no ``Retry-After``.
 SERVER_ERROR_COOLDOWN: Final = 30.0
+
+
+class ThrottleState(StrEnum):
+    OPEN = "OPEN"
+    MIN_INTERVAL = "MIN_INTERVAL"
+    WINDOW_FULL = "WINDOW_FULL"
+    COOLDOWN = "COOLDOWN"
+
+
+THROTTLE_STATE_MACHINE = StateMachine(
+    "provider throttle",
+    {
+        ThrottleState.OPEN: frozenset(
+            {ThrottleState.MIN_INTERVAL, ThrottleState.WINDOW_FULL, ThrottleState.COOLDOWN}
+        ),
+        ThrottleState.MIN_INTERVAL: frozenset(
+            {ThrottleState.OPEN, ThrottleState.WINDOW_FULL, ThrottleState.COOLDOWN}
+        ),
+        ThrottleState.WINDOW_FULL: frozenset(
+            {ThrottleState.OPEN, ThrottleState.MIN_INTERVAL, ThrottleState.COOLDOWN}
+        ),
+        ThrottleState.COOLDOWN: frozenset(
+            {ThrottleState.OPEN, ThrottleState.MIN_INTERVAL, ThrottleState.WINDOW_FULL}
+        ),
+    },
+)
 
 
 class ProviderThrottle:
@@ -37,21 +70,35 @@ class ProviderThrottle:
         self.clock = clock
         self.sleep = sleep
         self.max_wait = max_wait
+        self._state = ThrottleState.OPEN
         self._events: deque[float] = deque()
         self._last: float | None = None
         self._cooldown_until = 0.0
         self._lock = threading.Lock()
 
-    def _delay(self, now: float) -> float:
+    def _limit(self, now: float) -> tuple[ThrottleState, float]:
         window = self.policy.rate_window
         while self._events and self._events[0] <= now - window:
             self._events.popleft()
-        delay = max(0.0, self._cooldown_until - now)
-        if len(self._events) >= self.policy.rate_limit:
-            delay = max(delay, self._events[0] + window - now)
-        if self._last is not None and self.policy.min_interval > 0:
-            delay = max(delay, self._last + self.policy.min_interval - now)
-        return delay
+        cooldown = self._cooldown_until - now
+        full = self._events[0] + window - now if len(self._events) >= self.policy.rate_limit else 0
+        spacing = self._last + self.policy.min_interval - now if self._last is not None else 0
+        delay = max(cooldown, full, spacing, 0.0)
+        if cooldown > 0:
+            state = ThrottleState.COOLDOWN
+        elif full > 0:
+            state = ThrottleState.WINDOW_FULL
+        elif spacing > 0:
+            state = ThrottleState.MIN_INTERVAL
+        else:
+            state = ThrottleState.OPEN
+        if self._state is not state:
+            self._state = THROTTLE_STATE_MACHINE.assert_transition(self._state, state)
+        return state, delay
+
+    def state(self) -> ThrottleState:
+        with self._lock:
+            return self._limit(self.clock())[0]
 
     def acquire(self, budget: float | None = None) -> None:
         """Take a request slot, waiting up to ``max_wait`` seconds; else ProviderRateLimited.
@@ -62,7 +109,7 @@ class ProviderThrottle:
         while True:
             with self._lock:
                 now = self.clock()
-                delay = self._delay(now)
+                _, delay = self._limit(now)
                 if delay <= 0:
                     self._events.append(now)
                     self._last = now

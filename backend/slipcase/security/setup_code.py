@@ -16,10 +16,20 @@ import hmac
 import logging
 import secrets
 import threading
+from enum import StrEnum
 
+from slipcase.domain.state_machine import StateMachine
 from slipcase.log import log_always
 
-__all__ = ["CROCKFORD_ALPHABET", "SetupCode", "announce", "format_code", "normalize_code"]
+__all__ = [
+    "CROCKFORD_ALPHABET",
+    "SETUP_CODE_STATE_MACHINE",
+    "SetupCode",
+    "SetupCodeState",
+    "announce",
+    "format_code",
+    "normalize_code",
+]
 
 log = logging.getLogger("slipcase.setup")
 
@@ -65,14 +75,33 @@ def _digest(code: str) -> bytes:
     return hashlib.sha256(code.encode("ascii")).digest()
 
 
+class SetupCodeState(StrEnum):
+    UNISSUED = "UNISSUED"
+    ISSUED = "ISSUED"
+    CONSUMED = "CONSUMED"
+
+
+SETUP_CODE_STATE_MACHINE = StateMachine(
+    "setup code",
+    {
+        SetupCodeState.UNISSUED: frozenset({SetupCodeState.ISSUED, SetupCodeState.CONSUMED}),
+        SetupCodeState.ISSUED: frozenset({SetupCodeState.ISSUED, SetupCodeState.CONSUMED}),
+        SetupCodeState.CONSUMED: frozenset(),
+    },
+)
+
+
 class SetupCode:
     """Holds the hash of the current code. Thread-safe; one instance per app."""
 
     def __init__(self) -> None:
         self._digest: bytes | None = None
-        self._consumed = False
-        self._issued = False
+        self._state = SetupCodeState.UNISSUED
         self._lock = threading.Lock()
+
+    @property
+    def state(self) -> SetupCodeState:
+        return self._state
 
     @property
     def active(self) -> bool:
@@ -80,21 +109,22 @@ class SetupCode:
 
     @property
     def consumed(self) -> bool:
-        return self._consumed
+        return self._state is SetupCodeState.CONSUMED
 
     @property
     def issued(self) -> bool:
         """True once a code was issued in this process (even if since consumed)."""
-        return self._issued
+        return self._state is not SetupCodeState.UNISSUED
 
     def issue(self) -> str:
         """Generate a new code, replacing any previous one; returns the plain code (log it)."""
         symbols = "".join(secrets.choice(CROCKFORD_ALPHABET) for _ in range(_SYMBOLS))
         code = format_code(symbols)
         with self._lock:
+            self._state = SETUP_CODE_STATE_MACHINE.assert_transition(
+                self._state, SetupCodeState.ISSUED
+            )
             self._digest = _digest(code)
-            self._consumed = False
-            self._issued = True
         return code
 
     def issue_and_announce(self) -> str:
@@ -113,5 +143,8 @@ class SetupCode:
 
     def discard(self) -> None:
         with self._lock:
-            self._digest = None
-            self._consumed = True
+            if self._state is not SetupCodeState.CONSUMED:
+                self._state = SETUP_CODE_STATE_MACHINE.assert_transition(
+                    self._state, SetupCodeState.CONSUMED
+                )
+                self._digest = None

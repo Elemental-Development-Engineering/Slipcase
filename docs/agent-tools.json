@@ -321,6 +321,15 @@
             "title": "CreatorBrief",
             "type": "object"
           },
+          "MetadataState": {
+            "enum": [
+              "VERIFIED",
+              "PROVISIONAL",
+              "NEEDS_VERIFICATION"
+            ],
+            "title": "MetadataState",
+            "type": "string"
+          },
           "WorkSummary": {
             "properties": {
               "creators": {
@@ -349,13 +358,7 @@
                 "type": "array"
               },
               "metadata_state": {
-                "enum": [
-                  "VERIFIED",
-                  "PROVISIONAL",
-                  "NEEDS_VERIFICATION"
-                ],
-                "title": "Metadata State",
-                "type": "string"
+                "$ref": "#/$defs/MetadataState"
               },
               "original_year": {
                 "anyOf": [
@@ -508,13 +511,7 @@
                 "type": "string"
               },
               "status": {
-                "enum": [
-                  "OWNED",
-                  "NO_LONGER_OWNED",
-                  "LOST"
-                ],
-                "title": "Status",
-                "type": "string"
+                "$ref": "#/$defs/HoldingStatus"
               }
             },
             "required": [
@@ -528,26 +525,11 @@
           "ActivitySession": {
             "properties": {
               "activity_type": {
-                "enum": [
-                  "READ",
-                  "WATCH"
-                ],
-                "title": "Activity Type",
-                "type": "string"
+                "$ref": "#/$defs/ActivityType"
               },
               "allowed_transitions": {
                 "items": {
-                  "enum": [
-                    "WANT_TO_READ",
-                    "READING",
-                    "PAUSED",
-                    "PLAN_TO_WATCH",
-                    "WATCHING",
-                    "COMPLETED",
-                    "DID_NOT_FINISH",
-                    "STOPPED"
-                  ],
-                  "type": "string"
+                  "$ref": "#/$defs/ActivityState"
                 },
                 "title": "Allowed Transitions",
                 "type": "array"
@@ -637,18 +619,7 @@
                 "title": "Started On"
               },
               "state": {
-                "enum": [
-                  "WANT_TO_READ",
-                  "READING",
-                  "PAUSED",
-                  "PLAN_TO_WATCH",
-                  "WATCHING",
-                  "COMPLETED",
-                  "DID_NOT_FINISH",
-                  "STOPPED"
-                ],
-                "title": "State",
-                "type": "string"
+                "$ref": "#/$defs/ActivityState"
               },
               "tracking_level": {
                 "enum": [
@@ -694,6 +665,28 @@
             ],
             "title": "ActivitySession",
             "type": "object"
+          },
+          "ActivityState": {
+            "enum": [
+              "WANT_TO_READ",
+              "READING",
+              "PAUSED",
+              "PLAN_TO_WATCH",
+              "WATCHING",
+              "COMPLETED",
+              "DID_NOT_FINISH",
+              "STOPPED"
+            ],
+            "title": "ActivityState",
+            "type": "string"
+          },
+          "ActivityType": {
+            "enum": [
+              "READ",
+              "WATCH"
+            ],
+            "title": "ActivityType",
+            "type": "string"
           },
           "AiFieldProvenance": {
             "description": "``field_provenance.<field>.ai``: the model and contract behind a value accepted from an\nAI candidate (M7; api-contract §14).",
@@ -964,6 +957,15 @@
             "title": "HoldingLocation",
             "type": "object"
           },
+          "HoldingStatus": {
+            "enum": [
+              "OWNED",
+              "NO_LONGER_OWNED",
+              "LOST"
+            ],
+            "title": "HoldingStatus",
+            "type": "string"
+          },
           "HoldingSummary": {
             "description": "A Holding inside Work detail: which Release it is a copy of.",
             "properties": {
@@ -1037,13 +1039,7 @@
                 "type": "integer"
               },
               "status": {
-                "enum": [
-                  "OWNED",
-                  "NO_LONGER_OWNED",
-                  "LOST"
-                ],
-                "title": "Status",
-                "type": "string"
+                "$ref": "#/$defs/HoldingStatus"
               },
               "ui_url": {
                 "title": "Ui Url",
@@ -1536,6 +1532,15 @@
             "title": "ImagesSummary",
             "type": "object"
           },
+          "MetadataState": {
+            "enum": [
+              "VERIFIED",
+              "PROVISIONAL",
+              "NEEDS_VERIFICATION"
+            ],
+            "title": "MetadataState",
+            "type": "string"
+          },
           "PersonRef": {
             "properties": {
               "display_name": {
@@ -1630,13 +1635,7 @@
                 "type": "string"
               },
               "metadata_state": {
-                "enum": [
-                  "VERIFIED",
-                  "PROVISIONAL",
-                  "NEEDS_VERIFICATION"
-                ],
-                "title": "Metadata State",
-                "type": "string"
+                "$ref": "#/$defs/MetadataState"
               },
               "owned_holding_count": {
                 "title": "Owned Holding Count",
@@ -1851,12 +1850,7 @@
             "description": "One viewable person's activity on a Work (``WorkDetail.activity``, §12.5).",
             "properties": {
               "activity_type": {
-                "enum": [
-                  "READ",
-                  "WATCH"
-                ],
-                "title": "Activity Type",
-                "type": "string"
+                "$ref": "#/$defs/ActivityType"
               },
               "completed_count": {
                 "title": "Completed Count",
@@ -2008,13 +2002,7 @@
             "$ref": "#/$defs/ImagesSummary"
           },
           "metadata_state": {
-            "enum": [
-              "VERIFIED",
-              "PROVISIONAL",
-              "NEEDS_VERIFICATION"
-            ],
-            "title": "Metadata State",
-            "type": "string"
+            "$ref": "#/$defs/MetadataState"
           },
           "modified_by": {
             "title": "Modified By",
@@ -2402,13 +2390,7 @@
                 "type": "integer"
               },
               "status": {
-                "enum": [
-                  "OWNED",
-                  "NO_LONGER_OWNED",
-                  "LOST"
-                ],
-                "title": "Status",
-                "type": "string"
+                "$ref": "#/$defs/HoldingStatus"
               },
               "ui_url": {
                 "title": "Ui Url",
@@ -2454,6 +2436,15 @@
             ],
             "title": "HoldingLocation",
             "type": "object"
+          },
+          "HoldingStatus": {
+            "enum": [
+              "OWNED",
+              "NO_LONGER_OWNED",
+              "LOST"
+            ],
+            "title": "HoldingStatus",
+            "type": "string"
           },
           "IdentifierView": {
             "description": "A stored identifier (``match_key`` is internal and never returned).",
@@ -2877,6 +2868,15 @@
             "title": "ImagesSummary",
             "type": "object"
           },
+          "MetadataState": {
+            "enum": [
+              "VERIFIED",
+              "PROVISIONAL",
+              "NEEDS_VERIFICATION"
+            ],
+            "title": "MetadataState",
+            "type": "string"
+          },
           "PersonRef": {
             "properties": {
               "display_name": {
@@ -3229,13 +3229,7 @@
             "title": "Language"
           },
           "metadata_state": {
-            "enum": [
-              "VERIFIED",
-              "PROVISIONAL",
-              "NEEDS_VERIFICATION"
-            ],
-            "title": "Metadata State",
-            "type": "string"
+            "$ref": "#/$defs/MetadataState"
           },
           "modified_by": {
             "title": "Modified By",
@@ -3431,6 +3425,15 @@
             ],
             "title": "HoldingLocation",
             "type": "object"
+          },
+          "HoldingStatus": {
+            "enum": [
+              "OWNED",
+              "NO_LONGER_OWNED",
+              "LOST"
+            ],
+            "title": "HoldingStatus",
+            "type": "string"
           },
           "ImageOwner": {
             "properties": {
@@ -3878,13 +3881,7 @@
             "type": "integer"
           },
           "status": {
-            "enum": [
-              "OWNED",
-              "NO_LONGER_OWNED",
-              "LOST"
-            ],
-            "title": "Status",
-            "type": "string"
+            "$ref": "#/$defs/HoldingStatus"
           },
           "ui_url": {
             "title": "Ui Url",
@@ -3967,6 +3964,24 @@
             ],
             "title": "ActorRef",
             "type": "object"
+          },
+          "HoldingStatus": {
+            "enum": [
+              "OWNED",
+              "NO_LONGER_OWNED",
+              "LOST"
+            ],
+            "title": "HoldingStatus",
+            "type": "string"
+          },
+          "MetadataState": {
+            "enum": [
+              "VERIFIED",
+              "PROVISIONAL",
+              "NEEDS_VERIFICATION"
+            ],
+            "title": "MetadataState",
+            "type": "string"
           },
           "ReferenceDefaults": {
             "properties": {
@@ -4077,12 +4092,7 @@
               },
               "holding_statuses": {
                 "items": {
-                  "enum": [
-                    "OWNED",
-                    "NO_LONGER_OWNED",
-                    "LOST"
-                  ],
-                  "type": "string"
+                  "$ref": "#/$defs/HoldingStatus"
                 },
                 "title": "Holding Statuses",
                 "type": "array"
@@ -4145,12 +4155,7 @@
               },
               "metadata_states": {
                 "items": {
-                  "enum": [
-                    "VERIFIED",
-                    "PROVISIONAL",
-                    "NEEDS_VERIFICATION"
-                  ],
-                  "type": "string"
+                  "$ref": "#/$defs/MetadataState"
                 },
                 "title": "Metadata States",
                 "type": "array"
@@ -4716,13 +4721,7 @@
                 "type": "string"
               },
               "status": {
-                "enum": [
-                  "OWNED",
-                  "NO_LONGER_OWNED",
-                  "LOST"
-                ],
-                "title": "Status",
-                "type": "string"
+                "$ref": "#/$defs/HoldingStatus"
               }
             },
             "required": [
@@ -4736,26 +4735,11 @@
           "ActivitySession": {
             "properties": {
               "activity_type": {
-                "enum": [
-                  "READ",
-                  "WATCH"
-                ],
-                "title": "Activity Type",
-                "type": "string"
+                "$ref": "#/$defs/ActivityType"
               },
               "allowed_transitions": {
                 "items": {
-                  "enum": [
-                    "WANT_TO_READ",
-                    "READING",
-                    "PAUSED",
-                    "PLAN_TO_WATCH",
-                    "WATCHING",
-                    "COMPLETED",
-                    "DID_NOT_FINISH",
-                    "STOPPED"
-                  ],
-                  "type": "string"
+                  "$ref": "#/$defs/ActivityState"
                 },
                 "title": "Allowed Transitions",
                 "type": "array"
@@ -4845,18 +4829,7 @@
                 "title": "Started On"
               },
               "state": {
-                "enum": [
-                  "WANT_TO_READ",
-                  "READING",
-                  "PAUSED",
-                  "PLAN_TO_WATCH",
-                  "WATCHING",
-                  "COMPLETED",
-                  "DID_NOT_FINISH",
-                  "STOPPED"
-                ],
-                "title": "State",
-                "type": "string"
+                "$ref": "#/$defs/ActivityState"
               },
               "tracking_level": {
                 "enum": [
@@ -4902,6 +4875,37 @@
             ],
             "title": "ActivitySession",
             "type": "object"
+          },
+          "ActivityState": {
+            "enum": [
+              "WANT_TO_READ",
+              "READING",
+              "PAUSED",
+              "PLAN_TO_WATCH",
+              "WATCHING",
+              "COMPLETED",
+              "DID_NOT_FINISH",
+              "STOPPED"
+            ],
+            "title": "ActivityState",
+            "type": "string"
+          },
+          "ActivityType": {
+            "enum": [
+              "READ",
+              "WATCH"
+            ],
+            "title": "ActivityType",
+            "type": "string"
+          },
+          "HoldingStatus": {
+            "enum": [
+              "OWNED",
+              "NO_LONGER_OWNED",
+              "LOST"
+            ],
+            "title": "HoldingStatus",
+            "type": "string"
           },
           "PersonRef": {
             "properties": {
@@ -5265,13 +5269,7 @@
                 "type": "string"
               },
               "metadata_state": {
-                "enum": [
-                  "VERIFIED",
-                  "PROVISIONAL",
-                  "NEEDS_VERIFICATION"
-                ],
-                "title": "Metadata State",
-                "type": "string"
+                "$ref": "#/$defs/MetadataState"
               },
               "normalized_value": {
                 "title": "Normalized Value",
@@ -5517,6 +5515,15 @@
             ],
             "title": "MetadataCandidateView",
             "type": "object"
+          },
+          "MetadataState": {
+            "enum": [
+              "VERIFIED",
+              "PROVISIONAL",
+              "NEEDS_VERIFICATION"
+            ],
+            "title": "MetadataState",
+            "type": "string"
           },
           "NormalizedIdentifier": {
             "description": "One equivalent form of the code (canonical first, then the input and equivalent forms).",
@@ -6756,6 +6763,15 @@
             ],
             "title": "EvidenceIdentifier",
             "type": "object"
+          },
+          "HoldingStatus": {
+            "enum": [
+              "OWNED",
+              "NO_LONGER_OWNED",
+              "LOST"
+            ],
+            "title": "HoldingStatus",
+            "type": "string"
           }
         },
         "additionalProperties": false,
@@ -6921,13 +6937,8 @@
             "description": "\"proposal\": if the change needs human review, file it as a proposal and return {proposal_id, status, origin, reasons, ui_url, warnings} instead of the REVIEW_REQUIRED error. Needs proposals:write. Omit it to get the error, whose details.proposal you may pass unchanged to catalog_propose_change."
           },
           "status": {
-            "default": "OWNED",
-            "enum": [
-              "OWNED",
-              "NO_LONGER_OWNED",
-              "LOST"
-            ],
-            "type": "string"
+            "$ref": "#/$defs/HoldingStatus",
+            "default": "OWNED"
           }
         },
         "required": [
@@ -7160,13 +7171,7 @@
                 "type": "integer"
               },
               "status": {
-                "enum": [
-                  "OWNED",
-                  "NO_LONGER_OWNED",
-                  "LOST"
-                ],
-                "title": "Status",
-                "type": "string"
+                "$ref": "#/$defs/HoldingStatus"
               },
               "ui_url": {
                 "title": "Ui Url",
@@ -7216,6 +7221,15 @@
             ],
             "title": "HoldingResponse",
             "type": "object"
+          },
+          "HoldingStatus": {
+            "enum": [
+              "OWNED",
+              "NO_LONGER_OWNED",
+              "LOST"
+            ],
+            "title": "HoldingStatus",
+            "type": "string"
           },
           "ImageOwner": {
             "properties": {
@@ -7660,6 +7674,17 @@
       },
       "description": "Change one Holding: move it (location_id / digital_provider_id), set status (OWNED, NO_LONGER_OWNED, LOST), condition, owner, dates, purchase or notes. Send only the fields to change; null clears a field. expected_revision is the Holding's current revision (from catalog_get_holding): a newer edit is REVISION_CONFLICT, never overwritten. For an agent every change needs human review: expect REVIEW_REQUIRED, or use review_fallback=\"proposal\" to file it. Several holdings at once = one catalog_propose_change with one operation each, not a loop (PATCH /api/v1/holdings/{id}).",
       "inputSchema": {
+        "$defs": {
+          "HoldingStatus": {
+            "enum": [
+              "OWNED",
+              "NO_LONGER_OWNED",
+              "LOST"
+            ],
+            "title": "HoldingStatus",
+            "type": "string"
+          }
+        },
         "additionalProperties": false,
         "properties": {
           "acquired_on": {
@@ -7828,12 +7853,7 @@
             "description": "\"proposal\": if the change needs human review, file it as a proposal and return {proposal_id, status, origin, reasons, ui_url, warnings} instead of the REVIEW_REQUIRED error. Needs proposals:write. Omit it to get the error, whose details.proposal you may pass unchanged to catalog_propose_change."
           },
           "status": {
-            "enum": [
-              "OWNED",
-              "NO_LONGER_OWNED",
-              "LOST"
-            ],
-            "type": "string"
+            "$ref": "#/$defs/HoldingStatus"
           }
         },
         "required": [
@@ -8066,13 +8086,7 @@
                 "type": "integer"
               },
               "status": {
-                "enum": [
-                  "OWNED",
-                  "NO_LONGER_OWNED",
-                  "LOST"
-                ],
-                "title": "Status",
-                "type": "string"
+                "$ref": "#/$defs/HoldingStatus"
               },
               "ui_url": {
                 "title": "Ui Url",
@@ -8122,6 +8136,15 @@
             ],
             "title": "HoldingResponse",
             "type": "object"
+          },
+          "HoldingStatus": {
+            "enum": [
+              "OWNED",
+              "NO_LONGER_OWNED",
+              "LOST"
+            ],
+            "title": "HoldingStatus",
+            "type": "string"
           },
           "ImageOwner": {
             "properties": {
@@ -8700,14 +8723,8 @@
                 "type": "array"
               },
               "metadata_state": {
-                "default": "PROVISIONAL",
-                "enum": [
-                  "VERIFIED",
-                  "PROVISIONAL",
-                  "NEEDS_VERIFICATION"
-                ],
-                "title": "Metadata State",
-                "type": "string"
+                "$ref": "#/$defs/MetadataState",
+                "default": "PROVISIONAL"
               },
               "mode": {
                 "const": "new",
@@ -9078,14 +9095,8 @@
                 "title": "Purchase Amount Minor"
               },
               "status": {
-                "default": "OWNED",
-                "enum": [
-                  "OWNED",
-                  "NO_LONGER_OWNED",
-                  "LOST"
-                ],
-                "title": "Status",
-                "type": "string"
+                "$ref": "#/$defs/HoldingStatus",
+                "default": "OWNED"
               }
             },
             "required": [
@@ -9093,6 +9104,15 @@
             ],
             "title": "HoldingFields",
             "type": "object"
+          },
+          "HoldingStatus": {
+            "enum": [
+              "OWNED",
+              "NO_LONGER_OWNED",
+              "LOST"
+            ],
+            "title": "HoldingStatus",
+            "type": "string"
           },
           "IdentifierInput": {
             "additionalProperties": false,
@@ -9220,6 +9240,15 @@
             ],
             "title": "IdentifierInput",
             "type": "object"
+          },
+          "MetadataState": {
+            "enum": [
+              "VERIFIED",
+              "PROVISIONAL",
+              "NEEDS_VERIFICATION"
+            ],
+            "title": "MetadataState",
+            "type": "string"
           },
           "NewReleaseInput": {
             "additionalProperties": false,
@@ -9357,14 +9386,8 @@
                 "title": "Language"
               },
               "metadata_state": {
-                "default": "PROVISIONAL",
-                "enum": [
-                  "VERIFIED",
-                  "PROVISIONAL",
-                  "NEEDS_VERIFICATION"
-                ],
-                "title": "Metadata State",
-                "type": "string"
+                "$ref": "#/$defs/MetadataState",
+                "default": "PROVISIONAL"
               },
               "mode": {
                 "const": "new",
@@ -9498,14 +9521,8 @@
                 "type": "array"
               },
               "metadata_state": {
-                "default": "PROVISIONAL",
-                "enum": [
-                  "VERIFIED",
-                  "PROVISIONAL",
-                  "NEEDS_VERIFICATION"
-                ],
-                "title": "Metadata State",
-                "type": "string"
+                "$ref": "#/$defs/MetadataState",
+                "default": "PROVISIONAL"
               },
               "mode": {
                 "const": "new",
@@ -10056,13 +10073,7 @@
                 "type": "integer"
               },
               "status": {
-                "enum": [
-                  "OWNED",
-                  "NO_LONGER_OWNED",
-                  "LOST"
-                ],
-                "title": "Status",
-                "type": "string"
+                "$ref": "#/$defs/HoldingStatus"
               },
               "ui_url": {
                 "title": "Ui Url",
@@ -10090,13 +10101,7 @@
                 "type": "string"
               },
               "metadata_state": {
-                "enum": [
-                  "VERIFIED",
-                  "PROVISIONAL",
-                  "NEEDS_VERIFICATION"
-                ],
-                "title": "Metadata State",
-                "type": "string"
+                "$ref": "#/$defs/MetadataState"
               },
               "revision": {
                 "title": "Revision",
@@ -10124,13 +10129,7 @@
                 "type": "string"
               },
               "metadata_state": {
-                "enum": [
-                  "VERIFIED",
-                  "PROVISIONAL",
-                  "NEEDS_VERIFICATION"
-                ],
-                "title": "Metadata State",
-                "type": "string"
+                "$ref": "#/$defs/MetadataState"
               },
               "revision": {
                 "title": "Revision",
@@ -10164,6 +10163,24 @@
             ],
             "title": "EntryWork",
             "type": "object"
+          },
+          "HoldingStatus": {
+            "enum": [
+              "OWNED",
+              "NO_LONGER_OWNED",
+              "LOST"
+            ],
+            "title": "HoldingStatus",
+            "type": "string"
+          },
+          "MetadataState": {
+            "enum": [
+              "VERIFIED",
+              "PROVISIONAL",
+              "NEEDS_VERIFICATION"
+            ],
+            "title": "MetadataState",
+            "type": "string"
           },
           "ProposalFiled": {
             "description": "The ``202`` body of ``?review_fallback=proposal`` (api-contract §6.2, §13.4).",
@@ -10293,6 +10310,22 @@
       },
       "description": "Log reading of a book (a BOOK Work) for one person: state WANT_TO_READ, READING, PAUSED, COMPLETED or DID_NOT_FINISH. The book need not be owned. person_id defaults to your token's default person; you may log only for people your token may edit (catalog_get_reference_data people[].can_act_for), otherwise PROFILE_FORBIDDEN. Never invent dates: send started_on / completed_on (YYYY-MM-DD) only when the human gave them. If the person already has an open session on this Work the answer is ACTIVE_SESSION_EXISTS (its details name the session, its state and revision): ask the human, then retry with complete_open=true to finish that session, or alongside_open=true to log a separate past session and keep the open one. A reread is a new session once the last one is finished. Returns the session; moved_open_session says whether complete_open moved the open one (status 200) or a new one was logged (201) (POST /api/v1/activity-sessions).",
       "inputSchema": {
+        "$defs": {
+          "ActivityState": {
+            "enum": [
+              "WANT_TO_READ",
+              "READING",
+              "PAUSED",
+              "PLAN_TO_WATCH",
+              "WATCHING",
+              "COMPLETED",
+              "DID_NOT_FINISH",
+              "STOPPED"
+            ],
+            "title": "ActivityState",
+            "type": "string"
+          }
+        },
         "additionalProperties": false,
         "properties": {
           "alongside_open": {
@@ -10409,6 +10442,7 @@
             "description": "YYYY-MM-DD, only when the human gave it."
           },
           "state": {
+            "$ref": "#/$defs/ActivityState",
             "enum": [
               "WANT_TO_READ",
               "READING",
@@ -10448,13 +10482,7 @@
                 "type": "string"
               },
               "status": {
-                "enum": [
-                  "OWNED",
-                  "NO_LONGER_OWNED",
-                  "LOST"
-                ],
-                "title": "Status",
-                "type": "string"
+                "$ref": "#/$defs/HoldingStatus"
               }
             },
             "required": [
@@ -10464,6 +10492,37 @@
             ],
             "title": "ActivityHoldingRef",
             "type": "object"
+          },
+          "ActivityState": {
+            "enum": [
+              "WANT_TO_READ",
+              "READING",
+              "PAUSED",
+              "PLAN_TO_WATCH",
+              "WATCHING",
+              "COMPLETED",
+              "DID_NOT_FINISH",
+              "STOPPED"
+            ],
+            "title": "ActivityState",
+            "type": "string"
+          },
+          "ActivityType": {
+            "enum": [
+              "READ",
+              "WATCH"
+            ],
+            "title": "ActivityType",
+            "type": "string"
+          },
+          "HoldingStatus": {
+            "enum": [
+              "OWNED",
+              "NO_LONGER_OWNED",
+              "LOST"
+            ],
+            "title": "HoldingStatus",
+            "type": "string"
           },
           "PersonRef": {
             "properties": {
@@ -10584,26 +10643,11 @@
         },
         "properties": {
           "activity_type": {
-            "enum": [
-              "READ",
-              "WATCH"
-            ],
-            "title": "Activity Type",
-            "type": "string"
+            "$ref": "#/$defs/ActivityType"
           },
           "allowed_transitions": {
             "items": {
-              "enum": [
-                "WANT_TO_READ",
-                "READING",
-                "PAUSED",
-                "PLAN_TO_WATCH",
-                "WATCHING",
-                "COMPLETED",
-                "DID_NOT_FINISH",
-                "STOPPED"
-              ],
-              "type": "string"
+              "$ref": "#/$defs/ActivityState"
             },
             "title": "Allowed Transitions",
             "type": "array"
@@ -10732,18 +10776,7 @@
             "title": "Started On"
           },
           "state": {
-            "enum": [
-              "WANT_TO_READ",
-              "READING",
-              "PAUSED",
-              "PLAN_TO_WATCH",
-              "WATCHING",
-              "COMPLETED",
-              "DID_NOT_FINISH",
-              "STOPPED"
-            ],
-            "title": "State",
-            "type": "string"
+            "$ref": "#/$defs/ActivityState"
           },
           "tracking_level": {
             "enum": [
@@ -10809,6 +10842,22 @@
       },
       "description": "Log watching of a film or TV series (a FILM or TV_SERIES Work) for one person: state PLAN_TO_WATCH, WATCHING, COMPLETED or STOPPED. TV is tracked for the series as a whole: COMPLETED never means every season or episode. person_id defaults to your token's default person; you may log only for people your token may edit (catalog_get_reference_data people[].can_act_for), otherwise PROFILE_FORBIDDEN. Never invent dates: send started_on / completed_on (YYYY-MM-DD) only when the human gave them. If the person already has an open session on this Work the answer is ACTIVE_SESSION_EXISTS (its details name the session, its state and revision): ask the human, then retry with complete_open=true to finish that session, or alongside_open=true to log a separate past session and keep the open one. A reread is a new session once the last one is finished. Returns the session; moved_open_session says whether complete_open moved the open one (status 200) or a new one was logged (201) (POST /api/v1/activity-sessions).",
       "inputSchema": {
+        "$defs": {
+          "ActivityState": {
+            "enum": [
+              "WANT_TO_READ",
+              "READING",
+              "PAUSED",
+              "PLAN_TO_WATCH",
+              "WATCHING",
+              "COMPLETED",
+              "DID_NOT_FINISH",
+              "STOPPED"
+            ],
+            "title": "ActivityState",
+            "type": "string"
+          }
+        },
         "additionalProperties": false,
         "properties": {
           "alongside_open": {
@@ -10925,6 +10974,7 @@
             "description": "YYYY-MM-DD, only when the human gave it."
           },
           "state": {
+            "$ref": "#/$defs/ActivityState",
             "enum": [
               "PLAN_TO_WATCH",
               "WATCHING",
@@ -10963,13 +11013,7 @@
                 "type": "string"
               },
               "status": {
-                "enum": [
-                  "OWNED",
-                  "NO_LONGER_OWNED",
-                  "LOST"
-                ],
-                "title": "Status",
-                "type": "string"
+                "$ref": "#/$defs/HoldingStatus"
               }
             },
             "required": [
@@ -10979,6 +11023,37 @@
             ],
             "title": "ActivityHoldingRef",
             "type": "object"
+          },
+          "ActivityState": {
+            "enum": [
+              "WANT_TO_READ",
+              "READING",
+              "PAUSED",
+              "PLAN_TO_WATCH",
+              "WATCHING",
+              "COMPLETED",
+              "DID_NOT_FINISH",
+              "STOPPED"
+            ],
+            "title": "ActivityState",
+            "type": "string"
+          },
+          "ActivityType": {
+            "enum": [
+              "READ",
+              "WATCH"
+            ],
+            "title": "ActivityType",
+            "type": "string"
+          },
+          "HoldingStatus": {
+            "enum": [
+              "OWNED",
+              "NO_LONGER_OWNED",
+              "LOST"
+            ],
+            "title": "HoldingStatus",
+            "type": "string"
           },
           "PersonRef": {
             "properties": {
@@ -11099,26 +11174,11 @@
         },
         "properties": {
           "activity_type": {
-            "enum": [
-              "READ",
-              "WATCH"
-            ],
-            "title": "Activity Type",
-            "type": "string"
+            "$ref": "#/$defs/ActivityType"
           },
           "allowed_transitions": {
             "items": {
-              "enum": [
-                "WANT_TO_READ",
-                "READING",
-                "PAUSED",
-                "PLAN_TO_WATCH",
-                "WATCHING",
-                "COMPLETED",
-                "DID_NOT_FINISH",
-                "STOPPED"
-              ],
-              "type": "string"
+              "$ref": "#/$defs/ActivityState"
             },
             "title": "Allowed Transitions",
             "type": "array"
@@ -11247,18 +11307,7 @@
             "title": "Started On"
           },
           "state": {
-            "enum": [
-              "WANT_TO_READ",
-              "READING",
-              "PAUSED",
-              "PLAN_TO_WATCH",
-              "WATCHING",
-              "COMPLETED",
-              "DID_NOT_FINISH",
-              "STOPPED"
-            ],
-            "title": "State",
-            "type": "string"
+            "$ref": "#/$defs/ActivityState"
           },
           "tracking_level": {
             "enum": [

@@ -9,25 +9,23 @@ runs one ``BEGIN IMMEDIATE`` transaction that:
 * deletes the session the request presented, if any, and issues a brand-new one (fixation);
 * for an admin whose request carried a validated non-loopback ``Origin``, stores ``base_url``
   if — re-checked inside this transaction — it is still unset, audited as
-  ``settings.base_url_derived`` (step 3);
-* purges expired sessions at most once a day.
+  ``settings.base_url_derived`` (step 3).
 
 Login itself is not a canonical mutation and writes no audit row; failures are logged only.
 """
 
 from __future__ import annotations
 
-import threading
-import time
 from dataclasses import dataclass
 
-from sqlalchemy import update
+from sqlalchemy import event, update
 
 from slipcase.config import Settings
 from slipcase.db.models import User
 from slipcase.db.session import Database
 from slipcase.domain.clock import format_timestamp, new_id, utc_now
 from slipcase.security.actor import Actor, Role
+from slipcase.security.host_origin import invalidate_hosts_cache
 from slipcase.security.origins import Origin
 from slipcase.security.passwords import dummy_verify, hash_password, verify_password
 from slipcase.services.accounts import Account, find_account, get_account
@@ -38,14 +36,9 @@ from slipcase.services.sessions import (
     IssuedSession,
     create_session,
     delete_session,
-    purge_expired_sessions,
 )
 
 __all__ = ["Authenticated", "LoginResult", "authenticate", "complete_login"]
-
-PURGE_INTERVAL_SECONDS = 24 * 3600
-_purge_lock = threading.Lock()
-_last_purge: dict[str, float] = {}
 
 
 @dataclass(frozen=True, slots=True)
@@ -72,16 +65,6 @@ def authenticate(db: Database, username: str, password: str) -> Authenticated | 
     if not result.ok or not account.is_active:
         return None
     return Authenticated(account, hash_password(password) if result.needs_rehash else None)
-
-
-def _due_for_purge(key: str) -> bool:
-    now = time.monotonic()
-    with _purge_lock:
-        last = _last_purge.get(key)
-        if last is not None and now - last < PURGE_INTERVAL_SECONDS:
-            return False
-        _last_purge[key] = now
-        return True
 
 
 def complete_login(
@@ -118,6 +101,7 @@ def complete_login(
                 session, settings, origin, actor_label=actor.label, now=stamp
             )
             if derived is not None:
+                event.listen(session, "after_commit", lambda _: invalidate_hosts_cache(), once=True)
                 write_audit_events(
                     session,
                     [derived_audit_entry(derived, source="login")],
@@ -126,6 +110,4 @@ def complete_login(
                     request_id=request_id,
                     occurred_at=stamp,
                 )
-        if _due_for_purge(str(db.engine.url)):
-            purge_expired_sessions(session, now)
     return LoginResult(account, issued, derived)

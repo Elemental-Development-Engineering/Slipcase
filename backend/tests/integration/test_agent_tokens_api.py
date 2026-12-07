@@ -337,7 +337,9 @@ def test_bearer_ignores_cookies_and_is_csrf_exempt(house: Household, db: Databas
     assert me["actor"]["label"] == "agent:malcador"
     r = c.patch(SETTINGS, json={"timezone": "UTC"}, headers=bearer(token))
     assert r.status_code == 403 and _error(r)["code"] == "INSUFFICIENT_SCOPE"  # not CSRF_FAILED
-    assert c.post(LOGOUT, headers=bearer(token)).status_code == 204
+    logout = c.post(LOGOUT, headers=bearer(token))
+    assert logout.status_code == 403  # logout requires a browser session
+    assert "set-cookie" not in logout.headers
     assert count(db, "user_sessions") == 1  # the cookie's session was not touched
     assert c.get(ME).json()["actor"]["label"] == "user:ada"
 
@@ -543,3 +545,27 @@ def test_fixture_tokens_report_their_status(client: TestClient, catalog_db: Data
     active = next(t for t in items if t["public_id"] == "demoactive01")
     # editor_demo has can_review, but proposals:approve is never effective on a token
     assert active["effective_scopes"] == ["catalog:read", "proposals:write"]
+
+
+def test_restored_token_requires_rotation_for_all_actors(house: Household, db: Database) -> None:
+    from slipcase.db.models import Proposal
+    from slipcase.domain.clock import utc_now_iso
+    from slipcase.jobs.actors import InactiveActor, resolve_job_actor
+    from slipcase.services.proposals.service import submitter_inactive_reason
+
+    issued = house.create().json()
+    token_id = issued["agent_token"]["id"]
+    execute(db, "UPDATE agent_tokens SET secret_sha256 = 'redacted-by-backup'")
+    items = house.client.get(TOKENS, params={"status": "NEEDS_ROTATION"}).json()["items"]
+    assert [(item["id"], item["effective_scopes"]) for item in items] == [(token_id, [])]
+    assert house.client.get(TOKENS, params={"status": "ACTIVE"}).json()["total"] == 0
+    assert house.client.get(ME, headers=bearer(issued["token"])).status_code == 401
+    with db.read() as session:
+        with pytest.raises(InactiveActor) as inactive:
+            resolve_job_actor(session, "agent", token_id)
+        assert inactive.value.reason == "needs_rotation"
+        proposal = Proposal(submitter_actor_kind="agent", submitter_actor_id=token_id)
+        assert submitter_inactive_reason(session, proposal, utc_now_iso()) == "needs_rotation"
+    rotated = house.post(f"{TOKENS}/{token_id}/rotate").json()
+    assert rotated["agent_token"]["status"] == "ACTIVE"
+    assert house.client.get(ME, headers=bearer(rotated["token"])).status_code == 200

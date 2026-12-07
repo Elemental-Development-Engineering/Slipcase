@@ -316,3 +316,17 @@ def test_head_readyz_is_503_when_not_ready(tmp_path: Path) -> None:
     with TestClient(app, base_url="http://localhost") as c:
         assert c.head("/readyz").status_code == 503
         assert c.head("/healthz").status_code == 200
+
+
+def test_database_error_invalidates_cached_schema(app: FastAPI, client: TestClient) -> None:
+    from sqlalchemy import text
+    from sqlalchemy.exc import OperationalError
+
+    assert client.get("/readyz").status_code == 200
+    readiness = app.state.readiness
+    assert readiness.snapshot_state()["schema_ok"]
+    with pytest.raises(OperationalError), app.state.db.read() as session:
+        session.execute(text("SELECT * FROM missing_readiness_fixture"))
+    assert not readiness.snapshot_state()["schema_ok"]
+    readiness.require_schema()
+    assert readiness.snapshot_state()["schema_ok"]

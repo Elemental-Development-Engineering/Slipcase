@@ -66,6 +66,7 @@ from slipcase.catalog_lock import lock_unsupported
 from slipcase.config import Settings
 from slipcase.db.engine import make_private_dirs
 from slipcase.db.snapshot import snapshot_database
+from slipcase.domain.agent_tokens import REDACTED_SECRET as REDACTED_SECRET
 from slipcase.domain.clock import format_timestamp, new_id, utc_now
 from slipcase.fs import PRIVATE_CREATE, fsync_dir, publish_file, sibling_temp
 from slipcase.images.store import KEY_PATTERN, ImageStore, UnsafeStorageKey
@@ -118,7 +119,6 @@ DB_MEMBER: Final = "db/catalog.sqlite3"
 JSON_MEMBER: Final = "export/catalog.json"
 MANIFEST: Final = "manifest.json"
 #: Agent token secret hashes in the archive's DB are replaced with this (never a valid digest).
-REDACTED_SECRET: Final = "redacted-by-backup"  # noqa: S105 - a marker, not a secret
 _CHUNK: Final = 1 << 20
 _WORK_DIR: Final = re.compile(r"backup-[0-9a-f]{8}-[0-9a-f]{8}")
 _WORK_LOCK: Final = ".lock"

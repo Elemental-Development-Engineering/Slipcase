@@ -46,6 +46,7 @@ from sqlalchemy import select, update
 from slipcase.db.models import AgentToken, AgentTokenPersonAccess, User
 from slipcase.db.readiness import Readiness
 from slipcase.db.session import Database
+from slipcase.domain.agent_tokens import TokenStatus, evaluate_token_status
 from slipcase.domain.clock import format_timestamp, parse_timestamp, utc_now
 from slipcase.errors import AppError, ErrorCode, FieldError, validation_failed
 from slipcase.security.actor import Actor, Permission, set_actor_resolver
@@ -321,21 +322,24 @@ class SessionAndBearerResolver:
             sponsor_access = person_access(s, sponsor.id)
             s.expunge_all()  # keep the loaded attributes usable after the read rolls back
         now = utc_now()
-        if token.revoked_at is not None:
+        status = evaluate_token_status(token, sponsor, now)
+        if status is TokenStatus.NEEDS_ROTATION:
+            self._invalid(state, ip)
+        if status is TokenStatus.REVOKED:
             raise _unauthenticated(
                 "revoked",
                 "This token has been revoked.",
                 bearer=True,
                 hint="Ask an administrator for a new token.",
             )
-        if token.expires_at is not None and parse_timestamp(token.expires_at) <= now:
+        if status is TokenStatus.EXPIRED:
             raise _unauthenticated(
                 "expired",
                 "This token has expired.",
                 bearer=True,
                 hint="Ask an administrator for a new token.",
             )
-        if not sponsor.is_active:
+        if status is TokenStatus.SPONSOR_DISABLED:
             raise _unauthenticated(
                 "sponsor_disabled",
                 "The token's sponsoring user is disabled.",
@@ -412,20 +416,23 @@ def _schema_ready(app: Any) -> bool:
     return True
 
 
-def ensure_setup_code(app: Any) -> None:
+def ensure_setup_code(app: Any, *, claimed: bool | None = None) -> None:
     """Issue (and log) the setup code if none was issued this boot and ``users`` is empty.
 
     Normally done at start-up; repeated lazily by the setup routes in case the schema was not
     ready at boot (``AUTO_MIGRATE=false`` followed by ``slipcase-admin migrate``).
     """
     state = get_auth_state(app)
-    if state.setup_code.issued or not _schema_ready(app):
-        return
-    db: Database = app.state.db
-    with db.read() as s:
-        empty = not users_exist(s)
+    if claimed is None:
+        if state.setup_code.consumed or not _schema_ready(app):
+            return
+        db: Database = app.state.db
+        with db.read() as s:
+            claimed = users_exist(s)
     with state.lock:
-        if empty and not state.setup_code.issued:
+        if claimed:
+            state.setup_code.discard()
+        elif not state.setup_code.issued:
             state.setup_code.issue_and_announce()
 
 

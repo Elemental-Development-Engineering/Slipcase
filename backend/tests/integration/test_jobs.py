@@ -34,8 +34,10 @@ from slipcase.jobs import (
     RetryableJobError,
     queue,
 )
-from slipcase.main import create_app
+from slipcase.main import create_app, register_housekeeping
+from slipcase.providers import cache as provider_cache
 from slipcase.security.actor import Actor, Role
+from slipcase.services.catalog import candidates
 from tests.conftest import SeededUser, SetActor
 from tests.factory import insert_user, insert_work, make_settings, user_actor
 
@@ -560,10 +562,14 @@ def test_runner_purges_expired_provider_cache_rows(db: Database, settings: Setti
     store = ProviderCacheStore(db, clock=clock)
     store.put("mock", "short", outcome="NOT_FOUND", ttl_seconds=60, http_status=404)
     store.put("mock", "long", outcome="FOUND", ttl_seconds=3600, http_status=200, payload={"a": 1})
-    runner = _runner(db, settings, clock=clock)
-    assert runner.purge_provider_cache() == 0 and _cache_keys(db) == ["long", "short"]
+
+    def purge_cache() -> int:
+        with db.write() as session:
+            return provider_cache.purge_expired(session, now=clock())
+
+    assert purge_cache() == 0 and _cache_keys(db) == ["long", "short"]
     clock.advance(seconds=61)
-    assert runner.purge_provider_cache() == 1 and _cache_keys(db) == ["long"]
+    assert purge_cache() == 1 and _cache_keys(db) == ["long"]
 
 
 def _stage(db: Database, item: str, at: datetime) -> str:
@@ -619,10 +625,14 @@ def test_runner_expires_and_purges_metadata_candidates(db: Database, settings: S
             ),
             {"at": format_timestamp(T0 - timedelta(days=1))},
         )
-    runner = _runner(db, settings, clock=clock)
+
+    def purge_candidates() -> tuple[int, int]:
+        with db.write() as session:
+            return candidates.expire_and_purge(session, now=clock())
+
     # "ancient" (expired 170 days ago) and "declined-old" (decided 91 days ago) are deleted;
     # the overdue OPEN rows become EXPIRED; the fresh and the recent decision stay.
-    assert runner.purge_candidates() == (3, 2)
+    assert purge_candidates() == (3, 2)
     assert _candidates(db) == {
         "fresh": "OPEN",
         "overdue": "EXPIRED",
@@ -632,10 +642,10 @@ def test_runner_expires_and_purges_metadata_candidates(db: Database, settings: S
     # 91 days on: the overdue rows (expired T0-1d) and the decision (T0) pass the retention;
     # "fresh" (expires T0+30d) has only just expired.
     clock.advance(days=91)
-    assert runner.purge_candidates() == (1, 3)
+    assert purge_candidates() == (1, 3)
     assert _candidates(db) == {"fresh": "EXPIRED"}
     clock.advance(days=30)  # 90 days after "fresh" expired
-    assert runner.purge_candidates() == (0, 1) and _candidates(db) == {}
+    assert purge_candidates() == (0, 1) and _candidates(db) == {}
 
 
 def test_worker_loop_purges_the_cache_on_start_and_on_its_interval(
@@ -649,8 +659,8 @@ def test_worker_loop_purges_the_cache_on_start_and_on_its_interval(
     worker = JobWorker(
         _runner(db, settings, clock=lambda: datetime.now(UTC)),
         poll_interval=0.01,
-        purge_interval=0.05,
     )
+    register_housekeeping(worker, settings, purge_interval=0.05)
     worker.start()
     try:
         assert _wait_for(lambda: _cache_keys(db) == [])
@@ -692,7 +702,7 @@ def test_a_busy_claim_logs_one_warning_and_the_next_poll_runs_the_job(
         return real_claim(*args, **kwargs)
 
     monkeypatch.setattr(queue, "claim_next", flaky)
-    worker = JobWorker(runner, poll_interval=0.01, purge_interval=3600)
+    worker = JobWorker(runner, poll_interval=0.01)
     with caplog.at_level("WARNING"):
         worker.start()
         try:
@@ -847,3 +857,27 @@ def test_job_list_is_admin_only_and_filters(
     bad = client.get("/api/v1/jobs", params={"state": "DONE"})
     assert bad.status_code == 422
     assert bad.json()["error"]["details"]["errors"][0]["code"] == "invalid_state"
+
+
+def test_notifications_do_not_advance_periodic_deadlines(db: Database, settings: Settings) -> None:
+    now = 0.0
+    ticks: list[float] = []
+    runner = _runner(db, settings)
+    worker = JobWorker(runner, poll_interval=1.0, clock=lambda: now)
+    worker.register_periodic("probe", 5, lambda: ticks.append(now))
+    polls = 0
+
+    def step():
+        nonlocal polls, now
+        polls += 1
+        if polls == 10:
+            now = 5.0
+        if polls == 11:
+            worker._stop.set()
+        worker.notify()
+        return None
+
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(runner, "run_once", step)
+        worker._loop()
+    assert ticks == [0.0, 5.0]

@@ -34,10 +34,10 @@ from slipcase.ai.config import ADAPTER, AiConfig
 from slipcase.ai.prompt import PROMPT_VERSION
 from slipcase.config import Settings
 from slipcase.db.models import Holding, Image, MetadataCandidate
-from slipcase.domain.clock import format_timestamp, utc_now, utc_now_iso
+from slipcase.domain.clock import format_timestamp, parse_timestamp, utc_now, utc_now_iso
 from slipcase.domain.identifier_rules import IdentifierRejected, lookup_key
 from slipcase.errors import AppError, ErrorCode, FieldError, validation_failed
-from slipcase.images.staging import StagingStore
+from slipcase.images.staging import AiStagingState, StagingStore
 from slipcase.images.store import ImageStore, UnsafeStorageKey
 from slipcase.images.views import stored_variants
 from slipcase.jobs import queue
@@ -298,7 +298,10 @@ class StartAnalysis(CatalogCommand):
         if self.notify is not None:
             ctx.after_commit(self.notify)
         return CommandResult(
-            body={"analysis": analysis_view(ctx.session, job), "created": result.created},
+            body={
+                "analysis": analysis_view(ctx.session, job, self.settings),
+                "created": result.created,
+            },
             status=202,
             resource_type="ai_analysis",
             resource_id=job.id,
@@ -330,19 +333,22 @@ def suggested_state(checks: list[dict[str, Any]]) -> str:
 def _error(job: JobRecord) -> dict[str, str] | None:
     if job.state is not JobState.FAILED:
         return None
-    text = job.last_error or ""
-    for prefix in ("PermanentJobError: ", "RetryableJobError: "):
-        text = text.removeprefix(prefix)
-    code, sep, message = text.partition(": ")
+    code = job.error_code
     if code == ACTOR_NOT_ALLOWED:
         return {"code": code, "message": ACTOR_NOT_ALLOWED_MESSAGE}
-    if sep and code in _ERROR_CODES:
-        return {"code": code, "message": message}
-    if "lease expired" in text:
+    if code == "interrupted":
         return {
-            "code": "interrupted",
+            "code": code,
             "message": "The server stopped while the analysis was running; nothing was staged.",
         }
+    if code in _ERROR_CODES and code is not None:
+        message = (
+            (job.last_error or "")
+            .removeprefix("PermanentJobError: ")
+            .removeprefix("RetryableJobError: ")
+            .removeprefix(f"{code}: ")
+        )
+        return {"code": code, "message": message}
     # Anything else the handler raised: a server fault, not a restart (`interrupted`). The
     # exception text stays in the job's `last_error`; the person gets a fixed message.
     return {"code": "internal", "message": INTERNAL_MESSAGE}
@@ -374,7 +380,7 @@ def _candidate(session: Session, candidate_id: Any) -> dict[str, Any] | None:
     return candidate_view(row) if row is not None else None
 
 
-def analysis_view(session: Session, job: JobRecord) -> dict[str, Any]:
+def analysis_view(session: Session, job: JobRecord, settings: Settings) -> dict[str, Any]:
     """``AiAnalysisView`` (api-contract §14.4)."""
     payload, result = job.payload, job.result or {}
     provider_candidates = [
@@ -383,6 +389,8 @@ def analysis_view(session: Session, job: JobRecord) -> dict[str, Any]:
         if view is not None
     ]
     upload = payload.get("upload") if payload.get("source") == "UPLOAD" else None
+    staging = StagingStore.for_settings(settings)
+    record = ai_staging.staging_record(staging, session, job) if upload is not None else None
     return {
         "id": job.id,
         "state": job.state.value,
@@ -392,10 +400,10 @@ def analysis_view(session: Session, job: JobRecord) -> dict[str, Any]:
             "description": payload.get("description"),
             # Facts only: never the staging path, a storage key or the file (I19).
             "image_kind": upload.get("image_kind") if isinstance(upload, dict) else None,
-            "attachable": ai_staging.is_attachable(job, utc_now_iso())
-            if upload is not None
+            "attachable": ai_staging.is_attachable(staging, job, record, utc_now_iso())
+            if record is not None
             else False,
-            "attached_image_id": result.get("attached_image_id") if upload is not None else None,
+            "attached_image_id": record.attached_image_id if record else None,
         },
         "model": {
             "model": str(result.get("model", payload.get("model", ""))),
@@ -481,7 +489,7 @@ class AiCandidateHandler:
             )
             if upload:
                 self._purge(ctx, send_only=False)
-            raise PermanentJobError(f"{exc.code}: {exc.message}") from None
+            raise PermanentJobError(f"{exc.code}: {exc.message}", code=exc.code) from None
         except BaseException:
             if upload:
                 self._purge(ctx, send_only=False)
@@ -494,7 +502,9 @@ class AiCandidateHandler:
     @staticmethod
     def _purge(ctx: JobContext, *, send_only: bool) -> None:
         try:
-            StagingStore.for_settings(ctx.services.settings).purge(ctx.job.id, send_only=send_only)
+            ai_staging.finish_send(
+                ctx.services.db, ctx.services.settings, ctx.job, succeeded=send_only
+            )
         except OSError:
             log.exception("could not remove a staged AI photo")
 
@@ -506,6 +516,13 @@ class AiCandidateHandler:
             raise PermanentJobError("the job has no staged photo")
         store = StagingStore.for_settings(settings)
         try:
+            with ctx.services.db.read() as session:
+                record = ai_staging.staging_record(store, session, ctx.job)
+            if (
+                record.state is not AiStagingState.STAGED_FOR_SEND
+                or parse_timestamp(record.expires_at) <= utc_now()
+            ):
+                raise AiCallError("image_unavailable", "The uploaded photo is no longer available.")
             data = store.read(store.send_key(ctx.job.id, upload["send_sha256"]))
         except (FileNotFoundError, UnsafeStorageKey) as exc:
             raise AiCallError(

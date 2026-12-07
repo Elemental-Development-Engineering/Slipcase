@@ -347,9 +347,16 @@ def run_backup(args: argparse.Namespace, ctx: CliContext) -> int:
             op=args.op,
         )
     except (ArchiveError, GateTimeout, OSError, sqlite3.Error) as exc:
-        message = DISK_FULL_ERROR if is_disk_full(exc) else f"backup failed: {exc}"
+        full = is_disk_full(exc)
+        message = DISK_FULL_ERROR if full else f"backup failed: {exc}"
         if status.at_head:
-            record_cli_backup(ctx.database, started_at=started, result=None, error=message)
+            record_cli_backup(
+                ctx.database,
+                started_at=started,
+                result=None,
+                error=message,
+                error_code="disk_full" if full else "error",
+            )
         raise CliError(message) from exc
     view = result.view()
     if status.at_head:  # the jobs table exists and matches; an old schema keeps no record

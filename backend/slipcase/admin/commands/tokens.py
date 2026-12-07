@@ -43,7 +43,6 @@ from slipcase.services.agent_tokens import (
     CreateAgentToken,
     RevokeAgentToken,
     RotateAgentToken,
-    TokenAlreadyRevoked,
     TokenGrant,
     TokenSpec,
     TokenStatus,
@@ -347,8 +346,6 @@ def run_revoke(args: argparse.Namespace, ctx: CliContext) -> int:
             MutationOptions(operation="CLI tokens revoke"),
         )
         view = outcome.body
-    except TokenAlreadyRevoked as repeat:
-        view = repeat.view
     except AppError as exc:
         raise CliError(format_app_error(exc)) from exc
     ctx.print(f"agent:{view['name']} ({view['id']}) {view['status']} at {view['revoked_at']}")

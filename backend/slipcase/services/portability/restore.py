@@ -12,7 +12,6 @@ import secrets
 import shutil
 import sqlite3
 import zipfile
-from collections.abc import Mapping
 from dataclasses import dataclass, field
 from enum import StrEnum
 from pathlib import Path
@@ -28,6 +27,7 @@ from slipcase.db.migrations import alembic_config, head_revision, upgrade_to_hea
 from slipcase.db.session import Database
 from slipcase.db.snapshot import verify_database_file
 from slipcase.domain.clock import utc_now
+from slipcase.domain.state_machine import StateMachine
 from slipcase.fs import PRIVATE_CREATE, atomic_symlink_replace, fsync_dir
 from slipcase.images.store import ImageStore, UnsafeStorageKey
 from slipcase.services import search_index
@@ -61,23 +61,25 @@ class RestorePhase(StrEnum):
     REFUSED = "refused"
 
 
-TRANSITIONS: Mapping[RestorePhase, frozenset[RestorePhase]] = {
-    RestorePhase.IDLE: frozenset({RestorePhase.STAGING, RestorePhase.REFUSED}),
-    RestorePhase.STAGING: frozenset({RestorePhase.VERIFIED, RestorePhase.FAILED}),
-    RestorePhase.VERIFIED: frozenset(
-        {RestorePhase.SWAPPED, RestorePhase.COMPLETED, RestorePhase.FAILED}
-    ),
-    RestorePhase.SWAPPED: frozenset({RestorePhase.COMPLETED, RestorePhase.FAILED}),
-    RestorePhase.COMPLETED: frozenset(),
-    RestorePhase.FAILED: frozenset(),
-    RestorePhase.REFUSED: frozenset(),
-}
+RESTORE_STATE_MACHINE = StateMachine(
+    "restore",
+    {
+        RestorePhase.IDLE: frozenset({RestorePhase.STAGING, RestorePhase.REFUSED}),
+        RestorePhase.STAGING: frozenset({RestorePhase.VERIFIED, RestorePhase.FAILED}),
+        RestorePhase.VERIFIED: frozenset(
+            {RestorePhase.SWAPPED, RestorePhase.COMPLETED, RestorePhase.FAILED}
+        ),
+        RestorePhase.SWAPPED: frozenset({RestorePhase.COMPLETED, RestorePhase.FAILED}),
+        RestorePhase.COMPLETED: frozenset(),
+        RestorePhase.FAILED: frozenset(),
+        RestorePhase.REFUSED: frozenset(),
+    },
+)
+TRANSITIONS = RESTORE_STATE_MACHINE.transitions
 
 
 def assert_transition(source: RestorePhase, target: RestorePhase) -> RestorePhase:
-    if target not in TRANSITIONS[source]:
-        raise ValueError(f"invalid restore transition {source} -> {target}")
-    return target
+    return RESTORE_STATE_MACHINE.assert_transition(source, target)
 
 
 class RestoreError(RuntimeError):

@@ -18,25 +18,31 @@ Nothing here logs or returns a path, a storage key or image bytes.
 from __future__ import annotations
 
 import hashlib
-import json
 import logging
-import time
 from collections.abc import Mapping
 from dataclasses import dataclass
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
+from functools import partial
 from typing import IO, Any, Final
 
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from slipcase.config import Settings
-from slipcase.db.models import Image, Job
+from slipcase.db.models import AuditEvent, Image
 from slipcase.db.session import Database
-from slipcase.domain.clock import new_id, parse_timestamp
+from slipcase.domain.clock import format_timestamp, new_id, parse_timestamp, utc_now
 from slipcase.errors import AppError, FieldError, validation_failed
 from slipcase.images import codec
 from slipcase.images.codec import EncodedImage
 from slipcase.images.limits import DECODE_SLOTS
-from slipcase.images.staging import StagingStore
+from slipcase.images.staging import (
+    AI_STAGING_STATE_MACHINE,
+    AiStagingState,
+    StagedFile,
+    StagingRecord,
+    StagingStore,
+)
 from slipcase.images.store import ImageStore, UnsafeStorageKey
 from slipcase.images.views import dedupe_key
 from slipcase.jobs import queue
@@ -113,14 +119,17 @@ def stage_upload(
     master_key = store.master_key(job_id, upload.master.sha256, upload.master.extension)
     send_key = store.send_key(job_id, upload.send.sha256)
 
-    def write() -> None:
-        store.write(master_key, upload.master.data)
-        store.write(send_key, upload.send.data)
+    def remove(key: str) -> None:
+        store.delete(key)
 
-    def undo() -> None:
-        store.purge(job_id)
-
-    ctx.stage_file(write, undo)
+    ctx.stage_file(
+        partial(store.write, master_key, upload.master.data), partial(remove, master_key)
+    )
+    ctx.stage_file(partial(store.write, send_key, upload.send.data), partial(remove, send_key))
+    record = StagingRecord(AiStagingState.STAGED_FOR_SEND, _expires_at(ctx.now))
+    ctx.stage_file(
+        partial(store.save_state, job_id, record), partial(remove, f"{job_id}.state.json")
+    )
 
 
 # --------------------------------------------------------------------------- housekeeping
@@ -134,67 +143,123 @@ def _drop(store: StagingStore, key: str) -> int:
         return 0
 
 
-def purge_staging(db: Database, settings: Settings, *, now: float | None = None) -> int:
-    """Remove staged photos that are no longer needed; how many files were removed.
+def _expires_at(created_at: str) -> str:
+    return format_timestamp(parse_timestamp(created_at) + timedelta(seconds=STAGING_TTL_SECONDS))
 
-    The send copy goes once its job has finished; every file goes when the analysis failed, was
-    cancelled, no longer exists, was already attached, or is older than the TTL.
-    """
+
+def staging_record(store: StagingStore, session: Session, job: JobRecord) -> StagingRecord:
+    record = store.load_state(job.id)
+    if record is None:
+        # Pre-sidecar jobs can still have a live master or an attachment recorded in the job.
+        attached = (job.result or {}).get("attached_image_id")
+        state = AiStagingState.STAGED_FOR_SEND
+        if attached is None and job.state is JobState.SUCCEEDED:
+            # Backups exclude staging files. The catalog audit preserves completed attachments.
+            attached = session.scalar(
+                select(AuditEvent.entity_id)
+                .where(
+                    AuditEvent.action == "image.created",
+                    func.json_extract(AuditEvent.after, "$.analysis_id") == job.id,
+                )
+                .limit(1)
+            )
+        if attached:
+            state = AiStagingState.ATTACHED
+        elif job.state is JobState.SUCCEEDED:
+            state = AiStagingState.AWAITING_ATTACH
+        elif job.state in (JobState.FAILED, JobState.CANCELLED):
+            state = AiStagingState.DISCARDED
+        return StagingRecord(state, _expires_at(job.created_at), attached)
+    if record.state is AiStagingState.ATTACHED:
+        # The private sidecar is published just before SQLite commits. After a process crash
+        # the durable image.created audit distinguishes a committed (even later deleted) image.
+        committed = session.scalar(
+            select(AuditEvent.id)
+            .where(
+                AuditEvent.entity_id == record.attached_image_id,
+                AuditEvent.action == "image.created",
+            )
+            .limit(1)
+        )
+        if committed is None and not (job.result or {}).get("attached_image_id"):
+            return StagingRecord(AiStagingState.AWAITING_ATTACH, record.expires_at)
+    return record
+
+
+def finish_send(db: Database, settings: Settings, job: JobRecord, *, succeeded: bool) -> None:
     store = StagingStore.for_settings(settings)
-    staged = store.files()
-    if not staged:
-        return 0
-    clock = time.time() if now is None else now
-    states: dict[str, tuple[JobState, bool] | None] = {}
-    with db.read() as session:
-        for analysis_id in {f.analysis_id for f in staged}:
-            job = queue.get_job(session, analysis_id)
-            states[analysis_id] = (
-                (job.state, bool((job.result or {}).get("attached_image_id")))
-                if job is not None and job.type == JobType.AI_CANDIDATE.value
-                else None
-            )
+    with db.write() as session:
+        # Acquire the writer lock before touching the sidecar and fence a reclaimed attempt.
+        current = queue.get_job(session, job.id)
+        if (
+            current is None
+            or current.state is not JobState.RUNNING
+            or current.attempts != job.attempts
+        ):
+            return
+        record = staging_record(store, session, current)
+        if record.state is AiStagingState.STAGED_FOR_SEND:
+            target = AiStagingState.AWAITING_ATTACH if succeeded else AiStagingState.DISCARDED
+            if parse_timestamp(record.expires_at) <= utc_now():
+                target = AiStagingState.EXPIRED
+            record = record.transition(target)
+            store.save_state(job.id, record)
+        store.purge(job.id, send_only=record.state is AiStagingState.AWAITING_ATTACH)
+
+
+def purge_staging(db: Database, settings: Settings, *, now: float | None = None) -> int:
+    """Reconcile staged media with the durable job and its canonical UTC expiry."""
+    store = StagingStore.for_settings(settings)
+    moment = utc_now() if now is None else datetime.fromtimestamp(now, UTC)
+    groups: dict[str, list[StagedFile]] = {}
+    for item in store.files():
+        groups.setdefault(item.analysis_id, []).append(item)
     removed = 0
-    for f in staged:
-        state = states.get(f.analysis_id)
-        age = clock - f.mtime
-        if state is None:
-            # No analysis: a rolled-back request, or one committing right now (files are
-            # written just before the commit), so give it a grace period.
-            drop = age > _ORPHAN_GRACE_SECONDS
-        else:
-            job_state, attached = state
-            drop = (
-                age > STAGING_TTL_SECONDS
-                or attached
-                or job_state in (JobState.FAILED, JobState.CANCELLED)
-                or (f.is_send_copy and job_state is JobState.SUCCEEDED)
-            )
-        if drop:
-            removed += _drop(store, f.key)
-    if removed:
-        log.info("purged staged AI photos", extra={"detail": {"files": removed}})
+    for analysis_id, files in groups.items():
+        # Serialize with an entry commit and read the current sidecar under the writer lock.
+        with db.write() as session:
+            job = queue.get_job(session, analysis_id)
+            if job is None or job.type != JobType.AI_CANDIDATE:
+                if all(moment.timestamp() - f.mtime > _ORPHAN_GRACE_SECONDS for f in files):
+                    removed += sum(_drop(store, f.key) for f in files)
+                    store.delete(f"{analysis_id}.state.json")
+                continue
+            record = staging_record(store, session, job)
+            if not AI_STAGING_STATE_MACHINE.is_terminal(record.state):
+                target = record.state
+                if parse_timestamp(record.expires_at) <= moment:
+                    target = AiStagingState.EXPIRED
+                elif job.state in (JobState.FAILED, JobState.CANCELLED):
+                    target = AiStagingState.DISCARDED
+                elif job.state is JobState.SUCCEEDED:
+                    target = AiStagingState.AWAITING_ATTACH
+                if target is not record.state:
+                    record = record.transition(target)
+                    store.save_state(job.id, record)
+            for f in files:
+                if AI_STAGING_STATE_MACHINE.is_terminal(record.state) or (
+                    record.state is AiStagingState.AWAITING_ATTACH and f.is_send_copy
+                ):
+                    removed += _drop(store, f.key)
     return removed
 
 
-# --------------------------------------------------------------------------- attach
-
-
-def is_attachable(job: JobRecord, now: str) -> bool:
-    """A succeeded ``UPLOAD`` analysis whose photo was not attached and is within the TTL."""
-    if job.payload.get("source") != "UPLOAD" or job.state is not JobState.SUCCEEDED:
+def is_attachable(store: StagingStore, job: JobRecord, record: StagingRecord, now: str) -> bool:
+    if job.state is not JobState.SUCCEEDED or record.state is not AiStagingState.AWAITING_ATTACH:
         return False
-    if (job.result or {}).get("attached_image_id"):
-        return False
-    age = parse_timestamp(now) - parse_timestamp(job.created_at)
-    return age < timedelta(seconds=STAGING_TTL_SECONDS)
+    upload = job.payload["upload"]
+    return parse_timestamp(now) < parse_timestamp(record.expires_at) and store.exists(
+        store.master_key(job.id, upload["sha256"], upload["extension"])
+    )
 
 
 def _refuse(code: str, message: str) -> AppError:
     return validation_failed([FieldError(_LOC, code, message)], reason=code)
 
 
-def check_attachable(session: Session, actor: Actor, analysis_id: str, now: str) -> JobRecord:
+def check_attachable(
+    session: Session, actor: Actor, analysis_id: str, now: str, settings: Settings
+) -> JobRecord:
     """``attach_analysis_image``: the caller's own succeeded, unattached photo analysis.
 
     An agent is ``403 HUMAN_REQUIRED`` (I4); another actor's analysis, an unknown id or one that
@@ -214,9 +279,11 @@ def check_attachable(session: Session, actor: Actor, analysis_id: str, now: str)
         or job.payload.get("source") != "UPLOAD"
     ):
         raise analysis_not_found(analysis_id)
-    if (job.result or {}).get("attached_image_id"):
+    store = StagingStore.for_settings(settings)
+    record = staging_record(store, session, job)
+    if record.state is AiStagingState.ATTACHED:
         raise _refuse("analysis_image_used", "This photo was already attached to an entry.")
-    if not is_attachable(job, now):
+    if not is_attachable(store, job, record, now):
         raise _refuse(
             "analysis_image_unavailable",
             "This photo can no longer be attached: the analysis did not succeed, or the photo "
@@ -278,11 +345,8 @@ def attach_staged(
         updated_at=now,
     )
     session.add(row)
-    job_row = session.get(Job, job.id)
-    assert job_row is not None
-    result = dict(job.result or {})
-    result.update({"attached_image_id": image_id, "attached_at": now})
-    job_row.result = json.dumps(result, sort_keys=True)
+    previous = staging_record(staging, session, job)
+    attached = previous.transition(AiStagingState.ATTACHED, image_id)
     session.flush()
     queue.enqueue(
         session,
@@ -299,6 +363,9 @@ def attach_staged(
         images.delete(image_key)
 
     ctx.stage_file(write, undo)
+    ctx.stage_file(
+        partial(staging.save_state, job.id, attached), partial(staging.save_state, job.id, previous)
+    )
 
     def purge() -> None:
         staging.purge(job.id)

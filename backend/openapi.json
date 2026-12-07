@@ -17,13 +17,7 @@
             "type": "string"
           },
           "status": {
-            "enum": [
-              "OWNED",
-              "NO_LONGER_OWNED",
-              "LOST"
-            ],
-            "title": "Status",
-            "type": "string"
+            "$ref": "#/components/schemas/HoldingStatus"
           }
         },
         "required": [
@@ -37,26 +31,11 @@
       "ActivitySession": {
         "properties": {
           "activity_type": {
-            "enum": [
-              "READ",
-              "WATCH"
-            ],
-            "title": "Activity Type",
-            "type": "string"
+            "$ref": "#/components/schemas/ActivityType"
           },
           "allowed_transitions": {
             "items": {
-              "enum": [
-                "WANT_TO_READ",
-                "READING",
-                "PAUSED",
-                "PLAN_TO_WATCH",
-                "WATCHING",
-                "COMPLETED",
-                "DID_NOT_FINISH",
-                "STOPPED"
-              ],
-              "type": "string"
+              "$ref": "#/components/schemas/ActivityState"
             },
             "title": "Allowed Transitions",
             "type": "array"
@@ -146,18 +125,7 @@
             "title": "Started On"
           },
           "state": {
-            "enum": [
-              "WANT_TO_READ",
-              "READING",
-              "PAUSED",
-              "PLAN_TO_WATCH",
-              "WATCHING",
-              "COMPLETED",
-              "DID_NOT_FINISH",
-              "STOPPED"
-            ],
-            "title": "State",
-            "type": "string"
+            "$ref": "#/components/schemas/ActivityState"
           },
           "tracking_level": {
             "enum": [
@@ -285,18 +253,7 @@
             "title": "Started On"
           },
           "state": {
-            "enum": [
-              "WANT_TO_READ",
-              "READING",
-              "PAUSED",
-              "PLAN_TO_WATCH",
-              "WATCHING",
-              "COMPLETED",
-              "DID_NOT_FINISH",
-              "STOPPED"
-            ],
-            "title": "State",
-            "type": "string"
+            "$ref": "#/components/schemas/ActivityState"
           },
           "work_id": {
             "title": "Work Id",
@@ -313,26 +270,11 @@
       "ActivitySessionCreateResponse": {
         "properties": {
           "activity_type": {
-            "enum": [
-              "READ",
-              "WATCH"
-            ],
-            "title": "Activity Type",
-            "type": "string"
+            "$ref": "#/components/schemas/ActivityType"
           },
           "allowed_transitions": {
             "items": {
-              "enum": [
-                "WANT_TO_READ",
-                "READING",
-                "PAUSED",
-                "PLAN_TO_WATCH",
-                "WATCHING",
-                "COMPLETED",
-                "DID_NOT_FINISH",
-                "STOPPED"
-              ],
-              "type": "string"
+              "$ref": "#/components/schemas/ActivityState"
             },
             "title": "Allowed Transitions",
             "type": "array"
@@ -458,18 +400,7 @@
             "title": "Started On"
           },
           "state": {
-            "enum": [
-              "WANT_TO_READ",
-              "READING",
-              "PAUSED",
-              "PLAN_TO_WATCH",
-              "WATCHING",
-              "COMPLETED",
-              "DID_NOT_FINISH",
-              "STOPPED"
-            ],
-            "title": "State",
-            "type": "string"
+            "$ref": "#/components/schemas/ActivityState"
           },
           "tracking_level": {
             "enum": [
@@ -628,18 +559,7 @@
             "title": "Started On"
           },
           "state": {
-            "enum": [
-              "WANT_TO_READ",
-              "READING",
-              "PAUSED",
-              "PLAN_TO_WATCH",
-              "WATCHING",
-              "COMPLETED",
-              "DID_NOT_FINISH",
-              "STOPPED"
-            ],
-            "title": "State",
-            "type": "string"
+            "$ref": "#/components/schemas/ActivityState"
           }
         },
         "title": "ActivitySessionPatch",
@@ -648,26 +568,11 @@
       "ActivitySessionResponse": {
         "properties": {
           "activity_type": {
-            "enum": [
-              "READ",
-              "WATCH"
-            ],
-            "title": "Activity Type",
-            "type": "string"
+            "$ref": "#/components/schemas/ActivityType"
           },
           "allowed_transitions": {
             "items": {
-              "enum": [
-                "WANT_TO_READ",
-                "READING",
-                "PAUSED",
-                "PLAN_TO_WATCH",
-                "WATCHING",
-                "COMPLETED",
-                "DID_NOT_FINISH",
-                "STOPPED"
-              ],
-              "type": "string"
+              "$ref": "#/components/schemas/ActivityState"
             },
             "title": "Allowed Transitions",
             "type": "array"
@@ -789,18 +694,7 @@
             "title": "Started On"
           },
           "state": {
-            "enum": [
-              "WANT_TO_READ",
-              "READING",
-              "PAUSED",
-              "PLAN_TO_WATCH",
-              "WATCHING",
-              "COMPLETED",
-              "DID_NOT_FINISH",
-              "STOPPED"
-            ],
-            "title": "State",
-            "type": "string"
+            "$ref": "#/components/schemas/ActivityState"
           },
           "tracking_level": {
             "enum": [
@@ -855,6 +749,20 @@
         "title": "ActivitySessionResponse",
         "type": "object"
       },
+      "ActivityState": {
+        "enum": [
+          "WANT_TO_READ",
+          "READING",
+          "PAUSED",
+          "PLAN_TO_WATCH",
+          "WATCHING",
+          "COMPLETED",
+          "DID_NOT_FINISH",
+          "STOPPED"
+        ],
+        "title": "ActivityState",
+        "type": "string"
+      },
       "ActivitySummary": {
         "properties": {
           "completed_this_year": {
@@ -885,6 +793,14 @@
         ],
         "title": "ActivitySummary",
         "type": "object"
+      },
+      "ActivityType": {
+        "enum": [
+          "READ",
+          "WATCH"
+        ],
+        "title": "ActivityType",
+        "type": "string"
       },
       "ActorRef": {
         "properties": {
@@ -1037,14 +953,8 @@
             "type": "array"
           },
           "metadata_state": {
-            "default": "PROVISIONAL",
-            "enum": [
-              "VERIFIED",
-              "PROVISIONAL",
-              "NEEDS_VERIFICATION"
-            ],
-            "title": "Metadata State",
-            "type": "string"
+            "$ref": "#/components/schemas/MetadataState",
+            "default": "PROVISIONAL"
           },
           "mode": {
             "const": "new",
@@ -1745,14 +1655,7 @@
             "$ref": "#/components/schemas/TokenSponsor"
           },
           "status": {
-            "enum": [
-              "ACTIVE",
-              "REVOKED",
-              "EXPIRED",
-              "SPONSOR_DISABLED"
-            ],
-            "title": "Status",
-            "type": "string"
+            "$ref": "#/components/schemas/TokenStatus"
           },
           "warnings": {
             "items": {
@@ -2049,14 +1952,7 @@
             "$ref": "#/components/schemas/TokenSponsor"
           },
           "status": {
-            "enum": [
-              "ACTIVE",
-              "REVOKED",
-              "EXPIRED",
-              "SPONSOR_DISABLED"
-            ],
-            "title": "Status",
-            "type": "string"
+            "$ref": "#/components/schemas/TokenStatus"
           },
           "warnings": {
             "items": {
@@ -2189,14 +2085,7 @@
             "$ref": "#/components/schemas/TokenSponsor"
           },
           "status": {
-            "enum": [
-              "ACTIVE",
-              "REVOKED",
-              "EXPIRED",
-              "SPONSOR_DISABLED"
-            ],
-            "title": "Status",
-            "type": "string"
+            "$ref": "#/components/schemas/TokenStatus"
           }
         },
         "required": [
@@ -2867,13 +2756,7 @@
             "type": "string"
           },
           "metadata_state": {
-            "enum": [
-              "VERIFIED",
-              "PROVISIONAL",
-              "NEEDS_VERIFICATION"
-            ],
-            "title": "Metadata State",
-            "type": "string"
+            "$ref": "#/components/schemas/MetadataState"
           },
           "owned_holding_count": {
             "title": "Owned Holding Count",
@@ -5403,13 +5286,7 @@
             "type": "integer"
           },
           "status": {
-            "enum": [
-              "OWNED",
-              "NO_LONGER_OWNED",
-              "LOST"
-            ],
-            "title": "Status",
-            "type": "string"
+            "$ref": "#/components/schemas/HoldingStatus"
           },
           "ui_url": {
             "title": "Ui Url",
@@ -5437,13 +5314,7 @@
             "type": "string"
           },
           "metadata_state": {
-            "enum": [
-              "VERIFIED",
-              "PROVISIONAL",
-              "NEEDS_VERIFICATION"
-            ],
-            "title": "Metadata State",
-            "type": "string"
+            "$ref": "#/components/schemas/MetadataState"
           },
           "revision": {
             "title": "Revision",
@@ -5471,13 +5342,7 @@
             "type": "string"
           },
           "metadata_state": {
-            "enum": [
-              "VERIFIED",
-              "PROVISIONAL",
-              "NEEDS_VERIFICATION"
-            ],
-            "title": "Metadata State",
-            "type": "string"
+            "$ref": "#/components/schemas/MetadataState"
           },
           "revision": {
             "title": "Revision",
@@ -5938,13 +5803,7 @@
             "type": "integer"
           },
           "status": {
-            "enum": [
-              "OWNED",
-              "NO_LONGER_OWNED",
-              "LOST"
-            ],
-            "title": "Status",
-            "type": "string"
+            "$ref": "#/components/schemas/HoldingStatus"
           },
           "ui_url": {
             "title": "Ui Url",
@@ -6093,14 +5952,8 @@
             "type": "string"
           },
           "status": {
-            "default": "OWNED",
-            "enum": [
-              "OWNED",
-              "NO_LONGER_OWNED",
-              "LOST"
-            ],
-            "title": "Status",
-            "type": "string"
+            "$ref": "#/components/schemas/HoldingStatus",
+            "default": "OWNED"
           }
         },
         "required": [
@@ -6224,14 +6077,8 @@
             "title": "Purchase Amount Minor"
           },
           "status": {
-            "default": "OWNED",
-            "enum": [
-              "OWNED",
-              "NO_LONGER_OWNED",
-              "LOST"
-            ],
-            "title": "Status",
-            "type": "string"
+            "$ref": "#/components/schemas/HoldingStatus",
+            "default": "OWNED"
           }
         },
         "required": [
@@ -6396,13 +6243,7 @@
             "type": "string"
           },
           "status": {
-            "enum": [
-              "OWNED",
-              "NO_LONGER_OWNED",
-              "LOST"
-            ],
-            "title": "Status",
-            "type": "string"
+            "$ref": "#/components/schemas/HoldingStatus"
           }
         },
         "title": "HoldingPatch",
@@ -6572,13 +6413,7 @@
             "type": "integer"
           },
           "status": {
-            "enum": [
-              "OWNED",
-              "NO_LONGER_OWNED",
-              "LOST"
-            ],
-            "title": "Status",
-            "type": "string"
+            "$ref": "#/components/schemas/HoldingStatus"
           },
           "ui_url": {
             "title": "Ui Url",
@@ -6628,6 +6463,15 @@
         ],
         "title": "HoldingResponse",
         "type": "object"
+      },
+      "HoldingStatus": {
+        "enum": [
+          "OWNED",
+          "NO_LONGER_OWNED",
+          "LOST"
+        ],
+        "title": "HoldingStatus",
+        "type": "string"
       },
       "HoldingSummary": {
         "description": "A Holding inside Work detail: which Release it is a copy of.",
@@ -6702,13 +6546,7 @@
             "type": "integer"
           },
           "status": {
-            "enum": [
-              "OWNED",
-              "NO_LONGER_OWNED",
-              "LOST"
-            ],
-            "title": "Status",
-            "type": "string"
+            "$ref": "#/components/schemas/HoldingStatus"
           },
           "ui_url": {
             "title": "Ui Url",
@@ -6861,13 +6699,7 @@
             "type": "integer"
           },
           "status": {
-            "enum": [
-              "OWNED",
-              "NO_LONGER_OWNED",
-              "LOST"
-            ],
-            "title": "Status",
-            "type": "string"
+            "$ref": "#/components/schemas/HoldingStatus"
           },
           "ui_url": {
             "title": "Ui Url",
@@ -7527,13 +7359,7 @@
             "type": "string"
           },
           "metadata_state": {
-            "enum": [
-              "VERIFIED",
-              "PROVISIONAL",
-              "NEEDS_VERIFICATION"
-            ],
-            "title": "Metadata State",
-            "type": "string"
+            "$ref": "#/components/schemas/MetadataState"
           },
           "normalized_value": {
             "title": "Normalized Value",
@@ -10254,6 +10080,15 @@
         "title": "MetadataSearchResponse",
         "type": "object"
       },
+      "MetadataState": {
+        "enum": [
+          "VERIFIED",
+          "PROVISIONAL",
+          "NEEDS_VERIFICATION"
+        ],
+        "title": "MetadataState",
+        "type": "string"
+      },
       "MovedBase": {
         "description": "A base entity a person (or anyone) changed since the proposal was filed (§13.3).",
         "properties": {
@@ -10445,14 +10280,8 @@
             "title": "Language"
           },
           "metadata_state": {
-            "default": "PROVISIONAL",
-            "enum": [
-              "VERIFIED",
-              "PROVISIONAL",
-              "NEEDS_VERIFICATION"
-            ],
-            "title": "Metadata State",
-            "type": "string"
+            "$ref": "#/components/schemas/MetadataState",
+            "default": "PROVISIONAL"
           },
           "mode": {
             "const": "new",
@@ -10579,14 +10408,8 @@
             "type": "array"
           },
           "metadata_state": {
-            "default": "PROVISIONAL",
-            "enum": [
-              "VERIFIED",
-              "PROVISIONAL",
-              "NEEDS_VERIFICATION"
-            ],
-            "title": "Metadata State",
-            "type": "string"
+            "$ref": "#/components/schemas/MetadataState",
+            "default": "PROVISIONAL"
           },
           "mode": {
             "const": "new",
@@ -12780,12 +12603,7 @@
           },
           "holding_statuses": {
             "items": {
-              "enum": [
-                "OWNED",
-                "NO_LONGER_OWNED",
-                "LOST"
-              ],
-              "type": "string"
+              "$ref": "#/components/schemas/HoldingStatus"
             },
             "title": "Holding Statuses",
             "type": "array"
@@ -12848,12 +12666,7 @@
           },
           "metadata_states": {
             "items": {
-              "enum": [
-                "VERIFIED",
-                "PROVISIONAL",
-                "NEEDS_VERIFICATION"
-              ],
-              "type": "string"
+              "$ref": "#/components/schemas/MetadataState"
             },
             "title": "Metadata States",
             "type": "array"
@@ -13333,14 +13146,8 @@
             "title": "Language"
           },
           "metadata_state": {
-            "default": "PROVISIONAL",
-            "enum": [
-              "VERIFIED",
-              "PROVISIONAL",
-              "NEEDS_VERIFICATION"
-            ],
-            "title": "Metadata State",
-            "type": "string"
+            "$ref": "#/components/schemas/MetadataState",
+            "default": "PROVISIONAL"
           },
           "notes": {
             "anyOf": [
@@ -13541,13 +13348,7 @@
             "title": "Language"
           },
           "metadata_state": {
-            "enum": [
-              "VERIFIED",
-              "PROVISIONAL",
-              "NEEDS_VERIFICATION"
-            ],
-            "title": "Metadata State",
-            "type": "string"
+            "$ref": "#/components/schemas/MetadataState"
           },
           "modified_by": {
             "title": "Modified By",
@@ -13899,13 +13700,7 @@
             "title": "Language"
           },
           "metadata_state": {
-            "enum": [
-              "VERIFIED",
-              "PROVISIONAL",
-              "NEEDS_VERIFICATION"
-            ],
-            "title": "Metadata State",
-            "type": "string"
+            "$ref": "#/components/schemas/MetadataState"
           },
           "notes": {
             "anyOf": [
@@ -14133,13 +13928,7 @@
             "title": "Language"
           },
           "metadata_state": {
-            "enum": [
-              "VERIFIED",
-              "PROVISIONAL",
-              "NEEDS_VERIFICATION"
-            ],
-            "title": "Metadata State",
-            "type": "string"
+            "$ref": "#/components/schemas/MetadataState"
           },
           "modified_by": {
             "title": "Modified By",
@@ -14342,13 +14131,7 @@
             "type": "string"
           },
           "metadata_state": {
-            "enum": [
-              "VERIFIED",
-              "PROVISIONAL",
-              "NEEDS_VERIFICATION"
-            ],
-            "title": "Metadata State",
-            "type": "string"
+            "$ref": "#/components/schemas/MetadataState"
           },
           "owned_holding_count": {
             "title": "Owned Holding Count",
@@ -15699,6 +15482,17 @@
         "title": "TokenSponsor",
         "type": "object"
       },
+      "TokenStatus": {
+        "enum": [
+          "ACTIVE",
+          "NEEDS_ROTATION",
+          "SPONSOR_DISABLED",
+          "EXPIRED",
+          "REVOKED"
+        ],
+        "title": "TokenStatus",
+        "type": "string"
+      },
       "User": {
         "properties": {
           "can_review": {
@@ -16162,12 +15956,7 @@
         "description": "One viewable person's activity on a Work (``WorkDetail.activity``, §12.5).",
         "properties": {
           "activity_type": {
-            "enum": [
-              "READ",
-              "WATCH"
-            ],
-            "title": "Activity Type",
-            "type": "string"
+            "$ref": "#/components/schemas/ActivityType"
           },
           "completed_count": {
             "title": "Completed Count",
@@ -16253,14 +16042,8 @@
             "type": "array"
           },
           "metadata_state": {
-            "default": "PROVISIONAL",
-            "enum": [
-              "VERIFIED",
-              "PROVISIONAL",
-              "NEEDS_VERIFICATION"
-            ],
-            "title": "Metadata State",
-            "type": "string"
+            "$ref": "#/components/schemas/MetadataState",
+            "default": "PROVISIONAL"
           },
           "original_year": {
             "anyOf": [
@@ -16400,13 +16183,7 @@
             "$ref": "#/components/schemas/ImagesSummary"
           },
           "metadata_state": {
-            "enum": [
-              "VERIFIED",
-              "PROVISIONAL",
-              "NEEDS_VERIFICATION"
-            ],
-            "title": "Metadata State",
-            "type": "string"
+            "$ref": "#/components/schemas/MetadataState"
           },
           "modified_by": {
             "title": "Modified By",
@@ -16604,13 +16381,7 @@
             "title": "Expected Revision"
           },
           "metadata_state": {
-            "enum": [
-              "VERIFIED",
-              "PROVISIONAL",
-              "NEEDS_VERIFICATION"
-            ],
-            "title": "Metadata State",
-            "type": "string"
+            "$ref": "#/components/schemas/MetadataState"
           },
           "original_year": {
             "anyOf": [
@@ -16786,13 +16557,7 @@
             "$ref": "#/components/schemas/ImagesSummary"
           },
           "metadata_state": {
-            "enum": [
-              "VERIFIED",
-              "PROVISIONAL",
-              "NEEDS_VERIFICATION"
-            ],
-            "title": "Metadata State",
-            "type": "string"
+            "$ref": "#/components/schemas/MetadataState"
           },
           "modified_by": {
             "title": "Modified By",
@@ -16979,13 +16744,7 @@
             "type": "array"
           },
           "metadata_state": {
-            "enum": [
-              "VERIFIED",
-              "PROVISIONAL",
-              "NEEDS_VERIFICATION"
-            ],
-            "title": "Metadata State",
-            "type": "string"
+            "$ref": "#/components/schemas/MetadataState"
           },
           "original_year": {
             "anyOf": [
@@ -17101,11 +16860,7 @@
             "schema": {
               "anyOf": [
                 {
-                  "enum": [
-                    "READ",
-                    "WATCH"
-                  ],
-                  "type": "string"
+                  "$ref": "#/components/schemas/ActivityType"
                 },
                 {
                   "type": "null"
@@ -18053,13 +17808,7 @@
             "schema": {
               "anyOf": [
                 {
-                  "enum": [
-                    "ACTIVE",
-                    "REVOKED",
-                    "EXPIRED",
-                    "SPONSOR_DISABLED"
-                  ],
-                  "type": "string"
+                  "$ref": "#/components/schemas/TokenStatus"
                 },
                 {
                   "type": "null"
@@ -24730,11 +24479,7 @@
             "schema": {
               "anyOf": [
                 {
-                  "enum": [
-                    "READ",
-                    "WATCH"
-                  ],
-                  "type": "string"
+                  "$ref": "#/components/schemas/ActivityType"
                 },
                 {
                   "type": "null"

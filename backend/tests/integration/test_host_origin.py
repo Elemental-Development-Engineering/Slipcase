@@ -363,15 +363,42 @@ def test_claimed_without_base_url_uses_the_other_addresses_and_env(
 
 def test_a_user_written_elsewhere_ends_the_exemption_on_the_next_request(
     first_run: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """No cache: the next request sees a user written by another process (create-admin, a
-    restore swapping the database), and an unclaimed database again."""
+    """A claim is seen immediately. External changes to claimed hosts take at most five seconds."""
     from sqlalchemy import text
 
+    clock = 100.0
+    monkeypatch.setattr("slipcase.security.host_origin.monotonic", lambda: clock)
     db: Database = first_run.app_db  # type: ignore[attr-defined]
     assert _version(first_run, "evil.example") == 200
     _claim(first_run)
     assert _version(first_run, "evil.example") == 400
     with db.write() as s:
         s.execute(text("DELETE FROM users"))
+    assert _version(first_run, "evil.example") == 400
+    clock += 5.0
     assert _version(first_run, "evil.example") == 200
+
+
+def test_claimed_host_policy_reuses_and_invalidates_stored_hosts(
+    first_run: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from slipcase import main
+    from slipcase.security.host_origin import invalidate_hosts_cache
+
+    _claim(first_run)
+    reads = []
+    read_base_url = main.stored_base_url
+
+    def counted(session):
+        reads.append(None)
+        return read_base_url(session)
+
+    monkeypatch.setattr(main, "stored_base_url", counted)
+    for _ in range(3):
+        assert _version(first_run, "localhost") == 200
+    assert len(reads) == 1
+    invalidate_hosts_cache()
+    assert _version(first_run, "localhost") == 200
+    assert len(reads) == 2

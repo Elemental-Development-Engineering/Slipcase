@@ -21,9 +21,10 @@ import hashlib
 import io
 import json
 import logging
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from contextlib import nullcontext
 from dataclasses import dataclass, replace
+from enum import StrEnum
 from functools import partial
 from typing import IO, Any, ClassVar, Final, Literal
 
@@ -34,6 +35,7 @@ from slipcase.config import Settings
 from slipcase.db.models import Image
 from slipcase.domain.catalog_review import CatalogChange
 from slipcase.domain.clock import new_id
+from slipcase.domain.state_machine import StateMachine
 from slipcase.errors import AppError, ErrorCode, FieldError, validation_failed
 from slipcase.images import codec
 from slipcase.images.codec import EncodedImage
@@ -73,11 +75,14 @@ from slipcase.services.pipeline import (
 from slipcase.services.portability.gate import MaintenanceGate
 
 __all__ = [
+    "IMAGE_VARIANT_STATE_MACHINE",
     "DeleteImage",
+    "ImageVariantState",
     "ImageVariantsHandler",
     "UpdateImage",
     "UploadImage",
     "fetch_provider_image",
+    "image_variant_state",
     "import_provider_image",
     "prepare_image",
     "too_large",
@@ -156,6 +161,32 @@ def prepare_image(fp: IO[bytes], size: int) -> EncodedImage:
 
 
 # --------------------------------------------------------------------------- shared helpers
+
+
+class ImageVariantState(StrEnum):
+    PENDING = "PENDING"
+    READY = "READY"
+    FAILED = "FAILED"
+
+
+IMAGE_VARIANT_STATE_MACHINE = StateMachine(
+    "image variants",
+    {
+        ImageVariantState.PENDING: frozenset({ImageVariantState.READY, ImageVariantState.FAILED}),
+        ImageVariantState.FAILED: frozenset({ImageVariantState.PENDING}),
+        ImageVariantState.READY: frozenset(),
+    },
+)
+
+
+def image_variant_state(
+    variants: Sequence[Mapping[str, Any]], job_state: JobState | None = None
+) -> ImageVariantState:
+    if variants:
+        return ImageVariantState.READY
+    if job_state in (JobState.FAILED, JobState.CANCELLED, JobState.SUCCEEDED):
+        return ImageVariantState.FAILED
+    return ImageVariantState.PENDING
 
 
 def _file_keys(row: Image) -> list[str]:
@@ -580,7 +611,8 @@ class StoreImageVariants(Command):
                 mutated=False,
             )
         done = stored_variants(row)
-        if done:
+        current = image_variant_state(done)
+        if current is ImageVariantState.READY:
             return CommandResult(
                 {"image_id": self.image_id, "variants": sorted(int(v["size"]) for v in done)},
                 mutated=False,
@@ -603,6 +635,7 @@ class StoreImageVariants(Command):
                     "storage_key": key,
                 }
             )
+        IMAGE_VARIANT_STATE_MACHINE.assert_transition(current, image_variant_state(made))
         row.variants = json.dumps(made, sort_keys=True)
         ctx.audit(
             AuditEntry("image.variants_created", "image", self.image_id, "Created image variants")
@@ -638,7 +671,7 @@ class ImageVariantsHandler:
                 return {"image_id": image_id, "variants": [], "skipped": "image_deleted"}
             key, sha, mime = row.storage_key, row.sha256, row.mime_type
             done = stored_variants(row)
-        if done:
+        if image_variant_state(done) is ImageVariantState.READY:
             return {"image_id": image_id, "variants": sorted(int(v["size"]) for v in done)}
         try:
             data = store.read(key)

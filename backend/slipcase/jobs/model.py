@@ -8,11 +8,13 @@ from enum import StrEnum
 from typing import Any, Final
 
 from slipcase.db.models import Job
+from slipcase.domain.state_machine import StateMachine
 
 __all__ = [
     "ACTIVE_STATES",
     "DEFAULT_LEASE_SECONDS",
     "DEFAULT_MAX_ATTEMPTS",
+    "JOB_STATE_MACHINE",
     "LAST_ERROR_MAX",
     "PAYLOAD_MAX_BYTES",
     "TERMINAL_STATES",
@@ -40,6 +42,18 @@ class JobState(StrEnum):
     CANCELLED = "CANCELLED"
 
 
+JOB_STATE_MACHINE = StateMachine(
+    "job",
+    {
+        JobState.PENDING: frozenset({JobState.RUNNING, JobState.CANCELLED}),
+        JobState.RUNNING: frozenset({JobState.PENDING, JobState.SUCCEEDED, JobState.FAILED}),
+        JobState.SUCCEEDED: frozenset(),
+        JobState.FAILED: frozenset(),
+        JobState.CANCELLED: frozenset(),
+    },
+)
+
+
 #: States in which a ``dedupe_key`` is unique per type (the partial UNIQUE index).
 ACTIVE_STATES: Final = frozenset({JobState.PENDING, JobState.RUNNING})
 TERMINAL_STATES: Final = frozenset({JobState.SUCCEEDED, JobState.FAILED, JobState.CANCELLED})
@@ -49,6 +63,21 @@ DEFAULT_LEASE_SECONDS: Final = 300
 LAST_ERROR_MAX: Final = 2000
 #: A job payload is a small request description (ids, options), never data or secrets.
 PAYLOAD_MAX_BYTES: Final = 16 * 1024
+
+
+def legacy_error_code(stored: str | None) -> str | None:
+    if stored is None:
+        return None
+    # Older rows have plain text with a handler prefix.
+    message = stored.removeprefix("PermanentJobError: ").removeprefix("RetryableJobError: ")
+    if message.startswith("lease expired after attempt "):
+        return "interrupted"
+    if message.startswith("backup failed: disk_full: "):
+        return "disk_full"
+    code, sep, _ = message.partition(": ")
+    return (
+        code if sep and stored.startswith(("PermanentJobError: ", "RetryableJobError: ")) else None
+    )
 
 
 @dataclass(frozen=True, slots=True)
@@ -73,9 +102,17 @@ class JobRecord:
     completed_at: str | None
     created_at: str
     updated_at: str
+    error_code: str | None = None
 
     @classmethod
     def from_row(cls, row: Job) -> JobRecord:
+        result = json.loads(row.result) if row.result is not None else None
+        error_code = None
+        if row.state != JobState.SUCCEEDED and result and "error_code" in result:
+            error_code = result["error_code"]
+            result = None
+        elif row.last_error:
+            error_code = legacy_error_code(row.last_error)
         return cls(
             id=row.id,
             type=row.type,
@@ -90,7 +127,8 @@ class JobRecord:
             lease_expires_at=row.lease_expires_at,
             claimed_at=row.claimed_at,
             last_error=row.last_error,
-            result=json.loads(row.result) if row.result is not None else None,
+            error_code=error_code,
+            result=result,
             dedupe_key=row.dedupe_key,
             completed_at=row.completed_at,
             created_at=row.created_at,
@@ -99,7 +137,7 @@ class JobRecord:
 
     @property
     def is_terminal(self) -> bool:
-        return self.state in TERMINAL_STATES
+        return JOB_STATE_MACHINE.is_terminal(self.state)
 
     def view(self) -> dict[str, Any]:
         """``JobView`` (api-contract §11.5)."""

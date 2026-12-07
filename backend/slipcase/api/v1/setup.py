@@ -81,8 +81,9 @@ def get_setup_status(
     request: Request, session: Annotated[Session, Depends(read_session)]
 ) -> JSONResponse:
     """``setup_required`` is true while no user exists."""
-    ensure_setup_code(request.app)
-    return JSONResponse({"setup_required": not users_exist(session)})
+    claimed = users_exist(session)
+    ensure_setup_code(request.app, claimed=claimed)
+    return JSONResponse({"setup_required": not claimed})
 
 
 @router.post(
@@ -127,11 +128,11 @@ def post_setup(
         raise rate_limited(wait, "Too many setup attempts; try again later.")
     state.setup_limiter.hit(ip)
 
-    ensure_setup_code(request.app)
     with db.read() as s:
-        if users_exist(s):
-            state.setup_code.discard()
-            raise setup_already_complete()
+        claimed = users_exist(s)
+    ensure_setup_code(request.app, claimed=claimed)
+    if claimed:
+        raise setup_already_complete()
     if not state.setup_code.verify(body.setup_code):
         log.warning("setup code rejected", extra={"event": "setup.code_rejected", "client_ip": ip})
         raise AppError(
@@ -150,6 +151,7 @@ def post_setup(
         username=account.username,
         display_name=account.display_name,
         password_hash=hash_password(account.password),
+        consume_code=state.setup_code.discard,
         explicit_base_url=explicit,
         origin=parse_origin(request.headers.get("origin")),
         client_ip=ip,
@@ -167,7 +169,6 @@ def post_setup(
             request_id=getattr(request.state, "request_id", None),
         ),
     )
-    state.setup_code.discard()
     log.info("setup completed", extra={"event": "setup.completed", "client_ip": ip})
     response = outcome_response(outcome)
     assert command.issued is not None

@@ -31,6 +31,7 @@ from sqlalchemy import and_, delete, func, or_, select, update
 from sqlalchemy.orm import Session
 
 from slipcase.db.models import MetadataCandidate
+from slipcase.domain.candidates import CANDIDATE_STATE_MACHINE, CandidateStatus
 from slipcase.domain.clock import format_timestamp, new_id, parse_timestamp, utc_now
 from slipcase.domain.identifier_rules import (
     IdentifierRejected,
@@ -61,6 +62,7 @@ __all__ = [
     "require_open",
     "split_field",
     "stage_candidates",
+    "transition_candidate",
 ]
 
 CANDIDATE_TTL: Final = timedelta(days=30)
@@ -82,9 +84,46 @@ def split_field(dotted: str) -> tuple[str, str]:
 # --------------------------------------------------------------------------- views
 
 
+def transition_candidate(
+    session: Session,
+    target: CandidateStatus,
+    now: str,
+    *,
+    row: MetadataCandidate | None = None,
+    actor: Actor | None = None,
+    work_id: str | None = None,
+    release_id: str | None = None,
+) -> int:
+    """Decide one candidate, or expire all overdue open rows in a single indexed UPDATE."""
+    source = CandidateStatus(row.status) if row is not None else CandidateStatus.OPEN
+    status = CANDIDATE_STATE_MACHINE.assert_transition(source, target)
+    stmt = (
+        update(MetadataCandidate)
+        .where(MetadataCandidate.status == source)
+        .values(status=status, updated_at=now)
+    )
+    if row is None:
+        if target is not CandidateStatus.EXPIRED:
+            raise ValueError("only expiry can apply to multiple candidates")
+        stmt = stmt.where(MetadataCandidate.expires_at <= now)
+    else:
+        stmt = stmt.where(MetadataCandidate.id == row.id)
+    if target in (CandidateStatus.ACCEPTED, CandidateStatus.DECLINED):
+        if actor is None or row is None:
+            raise ValueError("a decision requires an actor and a candidate")
+        stmt = stmt.values(decided_at=now, decided_by_actor=actor.label)
+        if target is CandidateStatus.ACCEPTED:
+            stmt = stmt.values(
+                matched_work_id=row.matched_work_id or work_id,
+                matched_release_id=row.matched_release_id or release_id,
+            )
+    result = session.execute(stmt.execution_options(synchronize_session="evaluate"))
+    return int(getattr(result, "rowcount", 0))
+
+
 def effective_status(row: MetadataCandidate, now: datetime | None = None) -> str:
-    if row.status == "OPEN" and parse_timestamp(row.expires_at) <= (now or utc_now()):
-        return "EXPIRED"
+    if row.status == CandidateStatus.OPEN and parse_timestamp(row.expires_at) <= (now or utc_now()):
+        return CandidateStatus.EXPIRED
     return row.status
 
 
@@ -170,7 +209,7 @@ def candidate_not_open(row: MetadataCandidate, status: str) -> AppError:
 
 def require_open(session: Session, row: MetadataCandidate, now: datetime) -> None:
     status = effective_status(row, now)
-    if status != "OPEN":
+    if status != CandidateStatus.OPEN:
         raise candidate_not_open(row, status)
 
 
@@ -182,24 +221,25 @@ def expire_and_purge(
     moment = now or utc_now()
     stamp = format_timestamp(moment)
     cutoff = format_timestamp(moment - retention)
-    expired = session.execute(
-        update(MetadataCandidate)
-        .where(MetadataCandidate.status == "OPEN", MetadataCandidate.expires_at <= stamp)
-        .values(status="EXPIRED", updated_at=stamp)
-    )
+    expired = transition_candidate(session, CandidateStatus.EXPIRED, stamp)
     deleted = session.execute(
         delete(MetadataCandidate).where(
             or_(
                 and_(
-                    MetadataCandidate.status.in_(("ACCEPTED", "DECLINED")),
+                    MetadataCandidate.status.in_(
+                        (CandidateStatus.ACCEPTED, CandidateStatus.DECLINED)
+                    ),
                     MetadataCandidate.decided_at <= cutoff,
                 ),
-                and_(MetadataCandidate.status == "EXPIRED", MetadataCandidate.expires_at <= cutoff),
+                and_(
+                    MetadataCandidate.status == CandidateStatus.EXPIRED,
+                    MetadataCandidate.expires_at <= cutoff,
+                ),
             )
         )
     )
     return (
-        int(getattr(expired, "rowcount", 0) or 0),
+        expired,
         int(getattr(deleted, "rowcount", 0) or 0),
     )
 
@@ -224,15 +264,21 @@ def list_candidates(
         conditions.append(MetadataCandidate.matched_release_id == release_id)
     if job_id is not None:
         conditions.append(MetadataCandidate.job_id == job_id)
-    if status == "OPEN":
+    if status == CandidateStatus.OPEN:
         conditions.append(
-            and_(MetadataCandidate.status == "OPEN", MetadataCandidate.expires_at > stamp)
+            and_(
+                MetadataCandidate.status == CandidateStatus.OPEN,
+                MetadataCandidate.expires_at > stamp,
+            )
         )
-    elif status == "EXPIRED":
+    elif status == CandidateStatus.EXPIRED:
         conditions.append(
             or_(
-                MetadataCandidate.status == "EXPIRED",
-                and_(MetadataCandidate.status == "OPEN", MetadataCandidate.expires_at <= stamp),
+                MetadataCandidate.status == CandidateStatus.EXPIRED,
+                and_(
+                    MetadataCandidate.status == CandidateStatus.OPEN,
+                    MetadataCandidate.expires_at <= stamp,
+                ),
             )
         )
     elif status is not None:
@@ -289,7 +335,7 @@ def stage_candidates(
             if is_ai
             else session.execute(
                 select(MetadataCandidate).where(
-                    MetadataCandidate.status == "OPEN",
+                    MetadataCandidate.status == CandidateStatus.OPEN,
                     MetadataCandidate.expires_at > stamp,
                     MetadataCandidate.provider == candidate.provider,
                     MetadataCandidate.provider_item_id.is_(candidate.provider_item_id)
@@ -333,7 +379,7 @@ def stage_candidates(
             confidence_category=candidate.confidence,
             provenance=json.dumps(candidate.provenance.to_json(), sort_keys=True),
             provider_cache_key=candidate.cache_key,
-            status="OPEN",
+            status=CandidateStatus.OPEN,
             job_id=job_id,
             expires_at=expires,
             created_by_actor=actor_label,
@@ -574,21 +620,23 @@ def mark_entry_accepted(
 ) -> tuple[MetadataCandidate, AuditEntry]:
     """Mark the candidate ACCEPTED, linked to the new rows; the caller records the audit."""
     row = get_candidate(session, entry.candidate_id)
-    row.status = "ACCEPTED"
-    row.decided_at = now
-    row.decided_by_actor = actor.label
-    row.matched_work_id = row.matched_work_id or work_id
-    row.matched_release_id = row.matched_release_id or release_id
-    row.updated_at = now
-    session.flush()
+    transition_candidate(
+        session,
+        CandidateStatus.ACCEPTED,
+        now,
+        row=row,
+        actor=actor,
+        work_id=work_id,
+        release_id=release_id,
+    )
     audit = AuditEntry(
         action="metadata_candidate.accepted",
         entity_type="metadata_candidate",
         entity_id=row.id,
         summary=f"Candidate from {row.provider} used for a new entry: {', '.join(entry.fields)}",
-        before={"status": "OPEN"},
+        before={"status": CandidateStatus.OPEN},
         after={
-            "status": "ACCEPTED",
+            "status": CandidateStatus.ACCEPTED,
             "fields": list(entry.fields),
             "work_id": work_id,
             "release_id": release_id,

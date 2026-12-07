@@ -34,7 +34,6 @@ from slipcase.jobs.handlers import (
     requires_active_actor,
 )
 from slipcase.jobs.model import JobRecord, JobState
-from slipcase.providers import cache as provider_cache
 from slipcase.security.actor import Actor, check_scopes
 from slipcase.storage import is_database_busy
 
@@ -45,7 +44,7 @@ log = logging.getLogger(__name__)
 POLL_INTERVAL_SECONDS: Final = 2.0
 RECOVERY_INTERVAL_SECONDS: Final = 60.0
 #: How often expired ``provider_cache`` rows are deleted (one cheap indexed ``DELETE``) and
-#: metadata candidates are expired and purged (:meth:`JobRunner.purge_candidates`).
+#: metadata candidates are expired and purged.
 CACHE_PURGE_INTERVAL_SECONDS: Final = 3600.0
 #: Recording a job's outcome (complete/fail) is tried this often while the database is busy,
 #: with an exponential backoff from this delay (0.1 + 0.2 + 0.4 + 0.8 s at most, on top of each
@@ -91,49 +90,6 @@ class JobRunner:
                 },
             )
         return report
-
-    def purge_provider_cache(self) -> int:
-        """Delete expired ``provider_cache`` rows (housekeeping); returns how many."""
-        with self.db.write() as session:
-            purged = provider_cache.purge_expired(session, now=self.clock())
-        if purged:
-            log.info("purged expired provider cache rows", extra={"detail": purged})
-        return purged
-
-    def purge_candidates(self) -> tuple[int, int]:
-        """Mark overdue OPEN candidates ``EXPIRED`` and delete decided/expired ones past the
-        retention (housekeeping, same tick as the cache purge); ``(expired, deleted)``."""
-        # Imported here: the catalog services import this package's models, so a module-level
-        # import would make ``slipcase.jobs`` and ``slipcase.services.catalog`` a cycle.
-        from slipcase.services.catalog import candidates as metadata_candidates
-
-        with self.db.write() as session:
-            counts = metadata_candidates.expire_and_purge(session, now=self.clock())
-        if any(counts):
-            log.info(
-                "expired and purged metadata candidates",
-                extra={"detail": {"expired": counts[0], "deleted": counts[1]}},
-            )
-        return counts
-
-    def purge_ai_staging(self) -> int:
-        """Remove staged AI photos no longer needed, and any past their 24 h TTL (M7, I19)."""
-        from slipcase.services import ai_staging  # services import this package (a cycle)
-
-        return ai_staging.purge_staging(self.db, self.services.settings)
-
-    def schedule_backups(self) -> JobRecord | None:
-        """Queue a scheduled ``BACKUP_CREATE`` when ``BACKUP_SCHEDULE`` says one is due (M8-02)."""
-        if self.registry.get("BACKUP_CREATE") is None:
-            return None
-        from slipcase.services.portability import backups  # services import this package
-
-        job = backups.schedule_due_backup(self.db, self.services.settings, now=self.clock())
-        if job is not None:
-            log.info(
-                "scheduled backup queued", extra={"event": "backup.scheduled", "detail": job.id}
-            )
-        return job
 
     def run_once(self) -> JobRecord | None:
         """Claim one due job and run it; the job as stored afterwards, or ``None`` if none."""
@@ -192,6 +148,7 @@ class JobRunner:
                 job,
                 f"{type(exc).__name__}: {exc}",
                 retryable=retryable,
+                error_code=exc.code if isinstance(exc, JobError) else None,
                 retry_after=retry_after,
                 now=self.clock(),
                 rng=self.rng,
@@ -224,10 +181,16 @@ class JobRunner:
                 actor = Actor.system(handler.job_type, scopes=())
             check_scopes(actor, handler.required_scopes)
         except InactiveActor as exc:
-            self._fail(job, PermanentJobError(f"{ACTOR_NOT_ALLOWED}: {exc}"), retryable=False)
+            self._fail(
+                job,
+                PermanentJobError(f"{ACTOR_NOT_ALLOWED}: {exc}", code=ACTOR_NOT_ALLOWED),
+                retryable=False,
+            )
             return
         except AppError as exc:  # INSUFFICIENT_SCOPE: the actor lost a capability
-            failure = PermanentJobError(f"{ACTOR_NOT_ALLOWED}: {exc.message}")
+            failure = PermanentJobError(
+                f"{ACTOR_NOT_ALLOWED}: {exc.message}", code=ACTOR_NOT_ALLOWED
+            )
             self._fail(job, failure, retryable=False)
             return
 
@@ -288,15 +251,23 @@ class JobWorker:
         *,
         poll_interval: float = POLL_INTERVAL_SECONDS,
         recovery_interval: float = RECOVERY_INTERVAL_SECONDS,
-        purge_interval: float = CACHE_PURGE_INTERVAL_SECONDS,
+        clock: Callable[[], float] = time.monotonic,
     ) -> None:
         self.runner = runner
-        self.purge_interval = purge_interval
+        self.clock = clock
+        self.periodic: dict[str, tuple[float, Callable[[], object]]] = {}
         self.poll_interval = poll_interval
-        self.recovery_interval = recovery_interval
         self._wake = threading.Event()
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
+        self.register_periodic("lease recovery", recovery_interval, runner.recover)
+
+    def register_periodic(
+        self, name: str, interval_seconds: float, fn: Callable[[], object]
+    ) -> None:
+        if self.running or interval_seconds <= 0 or name in self.periodic:
+            raise ValueError("register a unique task with a positive interval before starting")
+        self.periodic[name] = (interval_seconds, fn)
 
     @property
     def running(self) -> bool:
@@ -321,19 +292,16 @@ class JobWorker:
         self._wake.set()
 
     def _loop(self) -> None:
-        elapsed = self.recovery_interval  # recover first, at start-up
-        purge_elapsed = self.purge_interval  # and purge the provider cache at start-up
+        due = dict.fromkeys(self.periodic, float("-inf"))
         while not self._stop.is_set():
             try:
-                if elapsed >= self.recovery_interval:
-                    self.runner.recover()
-                    self.runner.schedule_backups()
-                    elapsed = 0.0
-                if purge_elapsed >= self.purge_interval:
-                    purge_elapsed = 0.0  # a failing purge is retried next interval, not each tick
-                    self.runner.purge_provider_cache()
-                    self.runner.purge_candidates()
-                    self.runner.purge_ai_staging()
+                for name, (interval, fn) in self.periodic.items():
+                    if self.clock() >= due[name]:
+                        try:
+                            fn()
+                        except Exception:
+                            log.exception("periodic job failed", extra={"detail": name})
+                        due[name] = self.clock() + interval
                 record = self.runner.run_once()
             except OperationalError as exc:
                 if is_database_busy(exc):  # claim/recover/purge hit a held lock: next poll
@@ -349,7 +317,6 @@ class JobWorker:
                 record = None
             if record is not None and record.state is not JobState.RUNNING:
                 continue  # more work may be due; do not sleep
-            self._wake.wait(self.poll_interval)
+            wait = max(0.0, min(due.values()) - self.clock())
+            self._wake.wait(min(self.poll_interval, wait))
             self._wake.clear()
-            elapsed += self.poll_interval
-            purge_elapsed += self.poll_interval

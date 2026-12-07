@@ -832,9 +832,9 @@ rejects unknown query parameters (`422 extra_forbidden`). M5 adds
   - the sponsor is inactive.
 - The audit action is `agent_token.created`. The secret is never stored or logged.
 
-**`GET /api/v1/agent-tokens`** takes `?status=ACTIVE|REVOKED|EXPIRED|SPONSOR_DISABLED&limit&offset`, sorted by
+**`GET /api/v1/agent-tokens`** takes `?status=ACTIVE|REVOKED|EXPIRED|SPONSOR_DISABLED|NEEDS_ROTATION&limit&offset`, sorted by
 `-created_at,id`, and returns a page of `agent_token` objects without secrets. **`GET /api/v1/agent-tokens/{id}`** returns
-one of them.
+one of them. A restored token with a redacted secret reports `NEEDS_ROTATION` while its sponsor is active and the token is unexpired and unrevoked. Rotation issues a usable secret.
 
 **`POST /api/v1/agent-tokens/{id}/revoke`** takes `{"reason": "rotated out"}` (optional, ≤200) and
 returns `200 agent_token` with `status: REVOKED`. Revoking an already revoked token returns the
@@ -1019,9 +1019,6 @@ universe (`W1`, `R1` and so on, written out as valid UUIDs).
   `release`, `holding`, `person`, `location`, `digital_provider`, `identifier`,
   `media_format`, `series_group`). An unknown **format code** inside a body is a field error
   (`422 unknown_format_code`), because codes are values rather than resources.
-- **Not yet wired.** Until wave 2 implements a field, the M1 commands reject it with
-  `422 m2_field_not_yet_supported` at its `loc`, so a client never sees an M2 field silently
-  dropped (`slipcase.services.catalog.commands.UNWIRED_M2_FIELDS`).
 
 **Changed M1 shapes.** These changes are additive except the three marked *behaviour*.
 

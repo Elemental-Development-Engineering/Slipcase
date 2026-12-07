@@ -40,6 +40,7 @@ import anyio.to_thread
 from fastapi import Depends, FastAPI
 from fastapi.openapi.utils import get_openapi
 from fastapi.responses import JSONResponse
+from sqlalchemy.orm import Session
 
 from slipcase import __version__
 from slipcase.ai import AiConfig, AiService, install_ai_service
@@ -65,9 +66,11 @@ from slipcase.db.session import Database
 from slipcase.domain.catalog_review import CatalogReviewPolicy
 from slipcase.images.limits import DECODE_SLOTS
 from slipcase.jobs import JobRegistry, JobRunner, JobServices, JobWorker
+from slipcase.jobs.worker import CACHE_PURGE_INTERVAL_SECONDS, RECOVERY_INTERVAL_SECONDS
 from slipcase.log import log_always
 from slipcase.mcp import install_mcp
 from slipcase.providers import ProviderRegistry, ProviderService, install_provider_service
+from slipcase.providers import cache as provider_cache
 from slipcase.providers.openlibrary import OpenLibraryProvider
 from slipcase.providers.tmdb import TmdbProvider
 from slipcase.schemas.ai import AiAnalysisCreate
@@ -77,15 +80,16 @@ from slipcase.security.actor import Actor, NullActorResolver, current_actor
 from slipcase.security.auth import install_auth
 from slipcase.security.host_origin import HostOriginMiddleware, StoredHosts
 from slipcase.security.proxy import ProxyHeadersMiddleware
-from slipcase.services import idempotency
+from slipcase.services import ai_staging, idempotency, sessions
 from slipcase.services.accounts import users_exist
 from slipcase.services.ai import AiCandidateHandler
 from slipcase.services.app_settings import stored_allowed_hosts, stored_base_url
+from slipcase.services.catalog import candidates
 from slipcase.services.images import ImageVariantsHandler
 from slipcase.services.metadata import MetadataFetchHandler
 from slipcase.services.pipeline import Pipeline
 from slipcase.services.portability.archive import sweep_work_dirs
-from slipcase.services.portability.backups import BackupCreateHandler
+from slipcase.services.portability.backups import BackupCreateHandler, schedule_due_backup
 from slipcase.services.portability.gate import MaintenanceGate
 from slipcase.services.proposals import ProposalFiler
 from slipcase.storage import (
@@ -246,6 +250,42 @@ def _openapi_factory(app: FastAPI) -> Callable[[], dict[str, Any]]:
     return openapi
 
 
+def register_housekeeping(
+    worker: JobWorker, settings: Settings, *, purge_interval: float = CACHE_PURGE_INTERVAL_SECONDS
+) -> None:
+    runner = worker.runner
+
+    def transaction(fn: Callable[[Session], object]) -> Callable[[], object]:
+        def run() -> object:
+            with runner.db.write() as session:
+                return fn(session)
+
+        return run
+
+    worker.register_periodic(
+        "provider cache",
+        purge_interval,
+        transaction(lambda s: provider_cache.purge_expired(s, now=runner.clock())),
+    )
+    worker.register_periodic(
+        "metadata candidates",
+        purge_interval,
+        transaction(lambda s: candidates.expire_and_purge(s, now=runner.clock())),
+    )
+    worker.register_periodic(
+        "staged photos", purge_interval, lambda: ai_staging.purge_staging(runner.db, settings)
+    )
+    worker.register_periodic("idempotency", purge_interval, transaction(idempotency.purge_expired))
+    worker.register_periodic(
+        "sessions", 86400, transaction(lambda s: sessions.purge_expired_sessions(s, runner.clock()))
+    )
+    worker.register_periodic(
+        "scheduled backups",
+        RECOVERY_INTERVAL_SECONDS,
+        lambda: schedule_due_backup(runner.db, settings, now=runner.clock()),
+    )
+
+
 def create_app(settings: Settings | None = None, *, web_dir: Path | None = None) -> FastAPI:
     settings = settings or load_settings()
     app = FastAPI(
@@ -283,6 +323,7 @@ def create_app(settings: Settings | None = None, *, web_dir: Path | None = None)
     app.state.job_services = JobServices(db=db, settings=settings, pipeline=app.state.pipeline)
     app.state.jobs = JobRunner(app.state.job_services, app.state.job_registry)
     app.state.job_worker = JobWorker(app.state.jobs)
+    register_housekeeping(app.state.job_worker, settings)
     # Metadata providers (M4): Open Library and TMDB are registered but off until an admin
     # enables them (and, for TMDB, configures TMDB_API_KEY).
     registry = ProviderRegistry(OpenLibraryProvider(), TmdbProvider())

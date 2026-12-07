@@ -144,9 +144,10 @@ def test_restored_instance_serves_search_images_and_logins(
     assert activity.status_code == 200 and activity.json()["total"] > 0
     # a token from before the backup cannot authenticate: its secret hash was redacted
     tokens = c.get("/api/v1/agent-tokens").json()["items"]
-    active = next(t for t in tokens if t["status"] == "ACTIVE")
+    active = next(t for t in tokens if t["status"] == "NEEDS_ROTATION")
     rotated = c.post(f"/api/v1/agent-tokens/{active['id']}/rotate", headers=csrf_headers(csrf))
     assert rotated.status_code == 200, rotated.text
+    assert rotated.json()["agent_token"]["status"] == "ACTIVE"
     secret = rotated.json()["token"]
     assert c.get("/api/v1/auth/me", headers=bearer(secret)).status_code == 200
 

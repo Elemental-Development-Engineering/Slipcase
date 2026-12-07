@@ -21,12 +21,14 @@ explicit ``--base-url`` as ``settings.updated``.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from typing import Any, ClassVar
 
 from slipcase.config import Settings
 from slipcase.domain.clock import parse_timestamp
 from slipcase.errors import AppError, ErrorCode
 from slipcase.security.actor import Scope
+from slipcase.security.host_origin import invalidate_hosts_cache
 from slipcase.security.origins import Origin
 from slipcase.services.accounts import Account, insert_admin, users_exist
 from slipcase.services.app_settings import read_setting, setting_changed_entry, store_setting
@@ -90,6 +92,7 @@ class CompleteSetup(Command):
         username: str,
         display_name: str,
         password_hash: str,
+        consume_code: Callable[[], None],
         explicit_base_url: str | None,
         origin: Origin | None,
         client_ip: str | None,
@@ -104,6 +107,7 @@ class CompleteSetup(Command):
         self.username = username
         self.display_name = display_name
         self.password_hash = password_hash
+        self.consume_code = consume_code
         self.explicit_base_url = explicit_base_url
         self.origin = origin
         self.client_ip = client_ip
@@ -119,8 +123,11 @@ class CompleteSetup(Command):
 
     def execute(self, ctx: CommandContext, pre_state: Any) -> CommandResult:
         session = ctx.session
+        ctx.after_commit(invalidate_hosts_cache)
         if users_exist(session):
+            self.consume_code()
             raise setup_already_complete()
+        ctx.after_commit(self.consume_code)
         label = ctx.actor.label
         insert_admin(
             session,
@@ -244,6 +251,7 @@ class CreateAdmin(Command):
 
     def execute(self, ctx: CommandContext, pre_state: Any) -> CommandResult:
         session = ctx.session
+        ctx.after_commit(invalidate_hosts_cache)
         self.first_user = not users_exist(session)
         insert_admin(
             session,

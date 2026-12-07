@@ -10,7 +10,7 @@ from fastapi.testclient import TestClient
 from slipcase.db.session import Database
 from slipcase.errors import AppError, ErrorCode
 from slipcase.services.app_settings import store_setting
-from slipcase.services.catalog import commands
+from slipcase.services.catalog import entry_commands as commands
 from tests.catalog_support import (
     ENTRIES,
     audit_rows,

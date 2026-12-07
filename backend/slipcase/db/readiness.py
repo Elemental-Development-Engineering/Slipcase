@@ -12,15 +12,26 @@ import os
 import secrets
 import threading
 from dataclasses import dataclass
+from enum import StrEnum
 from pathlib import Path
 from typing import Any
 
-from sqlalchemy import Engine, text
+from sqlalchemy import Engine, ExceptionContext, event, text
+from sqlalchemy.exc import DBAPIError, IntegrityError
 
 from slipcase.db.migrations import current_revision, head_revision
+from slipcase.domain.state_machine import StateMachine
 from slipcase.errors import AppError, ErrorCode
 
-__all__ = ["Readiness", "ReadinessReport", "check_storage_writable"]
+__all__ = [
+    "DB_STATUS_MACHINE",
+    "SCHEMA_STATUS_MACHINE",
+    "DbStatus",
+    "Readiness",
+    "ReadinessReport",
+    "SchemaStatus",
+    "check_storage_writable",
+]
 
 log = logging.getLogger(__name__)
 
@@ -36,10 +47,39 @@ def check_storage_writable(path: Path) -> bool:
     return True
 
 
+class DbStatus(StrEnum):
+    OK = "ok"
+    ERROR = "error"
+
+
+class SchemaStatus(StrEnum):
+    UNKNOWN = "unknown"
+    OK = "ok"
+    NOT_AT_HEAD = "not_at_head"
+
+
+DB_STATUS_MACHINE = StateMachine(
+    "database",
+    {
+        DbStatus.OK: frozenset({DbStatus.ERROR}),
+        DbStatus.ERROR: frozenset({DbStatus.OK}),
+    },
+)
+
+SCHEMA_STATUS_MACHINE = StateMachine(
+    "schema",
+    {
+        SchemaStatus.UNKNOWN: frozenset({SchemaStatus.OK, SchemaStatus.NOT_AT_HEAD}),
+        SchemaStatus.OK: frozenset({SchemaStatus.UNKNOWN, SchemaStatus.NOT_AT_HEAD}),
+        SchemaStatus.NOT_AT_HEAD: frozenset({SchemaStatus.UNKNOWN, SchemaStatus.OK}),
+    },
+)
+
+
 @dataclass(frozen=True, slots=True)
 class ReadinessReport:
-    database: str  # "ok" | "error"
-    schema: str  # "ok" | "not_at_head" | "unknown"
+    database: DbStatus
+    schema: SchemaStatus
     storage: str  # "ok" | "error"
     current: str | None
     head: str
@@ -96,40 +136,51 @@ class Readiness:
     def __init__(self, engine: Engine, data_dir: Path) -> None:
         self.engine = engine
         self.data_dir = data_dir
-        self._schema_ok = False
+        self._schema = SchemaStatus.UNKNOWN
+        self._database: DbStatus | None = None
         self._lock = threading.Lock()
+        event.listen(engine, "handle_error", self._database_error)
+
+    def _database_error(self, context: ExceptionContext) -> None:
+        error = context.sqlalchemy_exception
+        if isinstance(error, DBAPIError) and not isinstance(error, IntegrityError):
+            self._observe(DbStatus.ERROR, SchemaStatus.UNKNOWN)
+
+    def _observe(self, database: DbStatus, schema: SchemaStatus) -> None:
+        with self._lock:
+            if self._database is None:
+                self._database = database
+            elif self._database is not database:
+                self._database = DB_STATUS_MACHINE.assert_transition(self._database, database)
+            if self._schema is not schema:
+                self._schema = SCHEMA_STATUS_MACHINE.assert_transition(self._schema, schema)
 
     def check(self) -> ReadinessReport:
         head = head_revision()
-        database, schema, current = "ok", "unknown", None
+        database, schema, current = DbStatus.OK, SchemaStatus.UNKNOWN, None
         try:
             with self.engine.connect() as conn:
                 conn.execute(text("SELECT 1"))
             current = current_revision(self.engine)
-            schema = "ok" if current == head else "not_at_head"
+            schema = SchemaStatus.OK if current == head else SchemaStatus.NOT_AT_HEAD
         except Exception:  # any driver/IO failure means "not usable"
             log.warning("database readiness check failed", exc_info=True)
-            database = "error"
+            database = DbStatus.ERROR
         db_dir = self.data_dir / "current" / "db"
         writable = check_storage_writable(self.data_dir) and (
             not db_dir.is_dir() or check_storage_writable(db_dir)
         )
         storage = "ok" if writable else "error"
-        with self._lock:
-            self._schema_ok = schema == "ok" and database == "ok"
+        self._observe(database, schema)
         return ReadinessReport(database, schema, storage, current, head, str(self.data_dir))
-
-    def mark_schema_ok(self) -> None:
-        with self._lock:
-            self._schema_ok = True
 
     def require_schema(self) -> None:
         """Raise ``503 SCHEMA_NOT_READY`` unless the schema is at head (re-checked while not)."""
-        if self._schema_ok:
+        if self._schema is SchemaStatus.OK:
             return
         report = self.check()
         if not (report.database == "ok" and report.schema == "ok"):
             raise report.to_error()
 
     def snapshot_state(self) -> dict[str, Any]:
-        return {"schema_ok": self._schema_ok}
+        return {"schema_ok": self._schema is SchemaStatus.OK}

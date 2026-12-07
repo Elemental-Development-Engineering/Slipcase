@@ -40,11 +40,11 @@ __all__ = ["ENUMS", "location_tree", "reference_data"]
 
 #: ``enums`` of the document: domain-model §3 order (the order of each ``Literal``).
 ENUMS: dict[str, list[str]] = {
-    "metadata_states": list(get_args(MetadataState)),
+    "metadata_states": list(MetadataState),
     "content_roles": list(get_args(ContentRole)),
     "cuts": list(get_args(Cut)),
     "ownership_kinds": list(get_args(OwnershipKind)),
-    "holding_statuses": list(get_args(HoldingStatus)),
+    "holding_statuses": list(HoldingStatus),
     "conditions": list(get_args(Condition)),
     "creator_roles": list(get_args(CreatorRole)),
     "series_kinds": list(get_args(SeriesKind)),

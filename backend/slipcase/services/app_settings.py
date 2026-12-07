@@ -24,6 +24,7 @@ from slipcase.config import ENV_NAMES, Settings, effective_base_url
 from slipcase.db.models import AppSetting
 from slipcase.errors import AppError, ErrorCode, FieldError, validation_failed
 from slipcase.security.actor import Scope
+from slipcase.security.host_origin import invalidate_hosts_cache
 from slipcase.security.origins import (
     Origin,
     OriginError,
@@ -456,6 +457,8 @@ class UpdateSettings(Command):
 
     def execute(self, ctx: CommandContext, pre_state: SettingsSnapshot) -> CommandResult:
         values = self._validate()
+        if values.keys() & {"base_url", "allowed_hosts"}:
+            ctx.after_commit(invalidate_hosts_cache)
         for key, value in values.items():
             store_setting(ctx.session, key, value, actor_label=ctx.actor.label, now=ctx.now)
             ctx.audit(setting_changed_entry(key, pre_state.value(key), value))

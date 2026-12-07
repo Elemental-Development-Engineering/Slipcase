@@ -39,6 +39,7 @@ from slipcase.jobs.model import (
     ACTIVE_STATES,
     DEFAULT_LEASE_SECONDS,
     DEFAULT_MAX_ATTEMPTS,
+    JOB_STATE_MACHINE,
     LAST_ERROR_MAX,
     PAYLOAD_MAX_BYTES,
     JobRecord,
@@ -60,6 +61,7 @@ __all__ = [
     "fail",
     "get_job",
     "list_jobs",
+    "record_completed_job",
     "recover_expired",
     "redact_error",
     "retry_delay",
@@ -178,6 +180,36 @@ def enqueue(
     return EnqueueResult(JobRecord.from_row(row), created=True)
 
 
+def record_completed_job(
+    session: Session,
+    *,
+    job_type: JobType,
+    actor: Actor,
+    payload: Mapping[str, Any],
+    started_at: datetime,
+    result: Mapping[str, Any] | None,
+    error: str | None,
+    error_code: str | None = None,
+) -> str:
+    """Record an externally executed job atomically, without claiming unrelated queue work."""
+    queued = enqueue(
+        session, job_type=job_type, actor=actor, payload=payload, max_attempts=1, now=started_at
+    )
+    row = session.get(Job, queued.job.id)
+    assert row is not None
+    row.state = JOB_STATE_MACHINE.assert_transition(JobState(row.state), JobState.RUNNING)
+    row.claimed_at = _ts(started_at)
+    row.attempts = 1
+    target = JobState.SUCCEEDED if error is None else JobState.FAILED
+    row.state = JOB_STATE_MACHINE.assert_transition(JobState(row.state), target)
+    row.completed_at = row.updated_at = _ts(utc_now())
+    row.result = json.dumps(dict(result), sort_keys=True) if result is not None else None
+    if error is not None:
+        row.last_error = redact_error(error)
+        row.result = json.dumps({"error_code": error_code})
+    return row.id
+
+
 def get_job(session: Session, job_id: str) -> JobRecord | None:
     row = session.get(Job, job_id)
     return JobRecord.from_row(row) if row is not None else None
@@ -234,7 +266,7 @@ def claim_next(
         if row is None:
             return None
         seconds = lease_seconds(row.type) if lease_seconds is not None else DEFAULT_LEASE_SECONDS
-        row.state = JobState.RUNNING.value
+        row.state = JOB_STATE_MACHINE.assert_transition(JobState(row.state), JobState.RUNNING)
         row.attempts = row.attempts + 1
         row.claimed_at = stamp
         row.lease_expires_at = _ts(moment + timedelta(seconds=seconds))
@@ -277,7 +309,7 @@ def complete(
             update(Job)
             .where(*_fenced(job))
             .values(
-                state=JobState.SUCCEEDED.value,
+                state=JOB_STATE_MACHINE.assert_transition(job.state, JobState.SUCCEEDED),
                 result=json.dumps(dict(result), sort_keys=True),
                 lease_expires_at=None,
                 completed_at=stamp,
@@ -293,6 +325,7 @@ def fail(
     error: str,
     *,
     retryable: bool,
+    error_code: str | None = None,
     retry_after: float | None = None,
     now: datetime | None = None,
     rng: random.Random | None = None,
@@ -309,7 +342,6 @@ def fail(
         if retry_after is not None:
             delay = max(delay, retry_after)
         values: dict[str, Any] = {
-            "state": JobState.PENDING.value,
             "run_after": _ts(moment + timedelta(seconds=delay)),
             "lease_expires_at": None,
             "last_error": message,
@@ -318,13 +350,14 @@ def fail(
         new_state = JobState.PENDING
     else:
         values = {
-            "state": JobState.FAILED.value,
             "lease_expires_at": None,
             "last_error": message,
             "completed_at": stamp,
             "updated_at": stamp,
         }
         new_state = JobState.FAILED
+    values["result"] = json.dumps({"error_code": error_code})
+    values["state"] = JOB_STATE_MACHINE.assert_transition(job.state, new_state)
     with db.write() as session:
         outcome = session.execute(update(Job).where(*_fenced(job)).values(**values))
         return new_state if getattr(outcome, "rowcount", 0) else None
@@ -351,7 +384,9 @@ def recover_expired(
             row.lease_expires_at = None
             row.updated_at = stamp
             if reclaimable(row.type) and row.attempts < row.max_attempts:
-                row.state = JobState.PENDING.value
+                row.state = JOB_STATE_MACHINE.assert_transition(
+                    JobState(row.state), JobState.PENDING
+                )
                 row.run_after = stamp
                 row.last_error = redact_error(
                     f"lease expired after attempt {row.attempts} (worker stopped or timed out); "
@@ -359,13 +394,16 @@ def recover_expired(
                 )
                 reclaimed.append(row.id)
             else:
-                row.state = JobState.FAILED.value
+                row.state = JOB_STATE_MACHINE.assert_transition(
+                    JobState(row.state), JobState.FAILED
+                )
                 row.completed_at = stamp
                 row.last_error = redact_error(
                     f"lease expired after attempt {row.attempts} (worker stopped or timed out); "
                     "not retried"
                 )
                 failed.append(row.id)
+            row.result = json.dumps({"error_code": "interrupted"})
         session.flush()
     return RecoveryReport(tuple(reclaimed), tuple(failed))
 
@@ -376,6 +414,10 @@ def cancel(session: Session, job_id: str, *, now: datetime | None = None) -> boo
     outcome = session.execute(
         update(Job)
         .where(Job.id == job_id, Job.state == JobState.PENDING.value)
-        .values(state=JobState.CANCELLED.value, completed_at=stamp, updated_at=stamp)
+        .values(
+            state=JOB_STATE_MACHINE.assert_transition(JobState.PENDING, JobState.CANCELLED),
+            completed_at=stamp,
+            updated_at=stamp,
+        )
     )
     return bool(getattr(outcome, "rowcount", 0))

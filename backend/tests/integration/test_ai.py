@@ -1086,9 +1086,11 @@ def test_interrupted_is_only_for_an_expired_lease() -> None:
     from slipcase.jobs.model import JobState
     from slipcase.services.ai import _error
 
-    lease = SimpleNamespace(state=JobState.FAILED, last_error="lease expired after a restart")
+    lease = SimpleNamespace(
+        state=JobState.FAILED, error_code="interrupted", last_error="lease expired after a restart"
+    )
     assert _error(lease)["code"] == "interrupted"  # type: ignore[arg-type]
-    other = SimpleNamespace(state=JobState.FAILED, last_error="RuntimeError: nope")
+    other = SimpleNamespace(state=JobState.FAILED, error_code=None, last_error="RuntimeError: nope")
     assert _error(other)["code"] == "internal"  # type: ignore[arg-type]
 
 
@@ -1100,12 +1102,14 @@ def test_only_the_actor_marker_maps_to_actor_not_allowed_and_no_text_leaks() -> 
 
     probe = SimpleNamespace(
         state=JobState.FAILED,
+        error_code=None,
         last_error="RuntimeError: cache entry expired reading /data/ai-staging/an1-abc.webp",
     )
     err = _error(probe)  # type: ignore[arg-type]
     assert err == {"code": "internal", "message": INTERNAL_MESSAGE}
     marked = SimpleNamespace(
         state=JobState.FAILED,
+        error_code="actor_not_allowed",
         last_error="PermanentJobError: actor_not_allowed: user_disabled /data/x.webp",
     )
     err = _error(marked)  # type: ignore[arg-type]

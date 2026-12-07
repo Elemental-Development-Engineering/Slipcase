@@ -21,14 +21,16 @@ from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any, ClassVar
 
-from sqlalchemy import func, select, text
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from slipcase.config import Settings
-from slipcase.db.models import Proposal, ProposalOperation, User
+from slipcase.db.models import AgentToken, Proposal, ProposalOperation, User
+from slipcase.domain.agent_tokens import TokenStatus, evaluate_token_status
 from slipcase.domain.catalog_review import REVIEW_REASONS
 from slipcase.domain.clock import new_id, parse_timestamp
 from slipcase.domain.identifier_rules import IdentifierRejected, prepare_identifier
+from slipcase.domain.proposals import PROPOSAL_STATE_MACHINE, ProposalStatus
 from slipcase.domain.review import ReviewDecision, ReviewInput, ReviewPolicy
 from slipcase.errors import AppError, ErrorCode, FieldError, validation_failed
 from slipcase.schemas.proposals import (
@@ -155,7 +157,7 @@ def _can_see(actor: Actor, row: Proposal) -> bool:
 
 
 def _can_decide(actor: Actor, row: Proposal) -> bool:
-    if row.status != "PENDING" or not _is_reviewer(actor):
+    if row.status != ProposalStatus.PENDING or not _is_reviewer(actor):
         return False
     return not _is_submitter(actor, row) or actor.role is Role.ADMIN
 
@@ -370,7 +372,7 @@ def _insert_proposal(
         raise insufficient_scope(actor, Scope.PROPOSALS_WRITE.value)
     row = Proposal(
         id=new_id(),
-        status="PENDING",
+        status=ProposalStatus.PENDING,
         origin=origin,
         submitter_actor_kind=actor.kind.value,
         submitter_actor_id=actor.id,
@@ -482,7 +484,7 @@ class ProposalFiler:
         links = views.links_for(ctx.session, self.settings)
         body = {
             "proposal_id": row.id,
-            "status": "PENDING",
+            "status": ProposalStatus.PENDING,
             "origin": "REVIEW_FALLBACK",
             "reasons": list(decision.reasons),
             "ui_url": links.review(row.id),
@@ -601,7 +603,7 @@ class _Decision(_ProposalCommand):
             raise not_found("proposal", self.proposal_id)
         # A decided proposal is 409 for everyone who can see it, before who-may-decide: the
         # submitter re-approving their own decided proposal learns it is decided (R1-16).
-        if row.status != "PENDING":
+        if row.status != ProposalStatus.PENDING:
             raise AppError(
                 409,
                 ErrorCode.PROPOSAL_NOT_PENDING,
@@ -636,12 +638,12 @@ class _Decision(_ProposalCommand):
         self,
         ctx: CommandContext,
         row: Proposal,
-        status: str,
+        status: ProposalStatus,
         note: str | None,
         *,
         reviewer: bool,
     ) -> None:
-        row.status = status
+        row.status = PROPOSAL_STATE_MACHINE.assert_transition(ProposalStatus(row.status), status)
         row.review_note = note
         if reviewer:
             row.reviewer_user_id = ctx.actor.id
@@ -672,25 +674,15 @@ def _reviewer_only(actor: Actor) -> None:
 def submitter_inactive_reason(session: Session, row: Proposal, now: str) -> str | None:
     """Why the submitter can no longer stand behind the proposal (ADR-0006 §6), else None."""
     if row.submitter_actor_kind == "agent":
-        token = (
-            session.execute(
-                text(
-                    "SELECT t.revoked_at, t.expires_at, u.is_active FROM agent_tokens t "
-                    "JOIN users u ON u.id = t.sponsor_user_id WHERE t.id = :id"
-                ),
-                {"id": row.submitter_actor_id},
-            )
-            .mappings()
-            .one_or_none()
-        )
-        if token is None or token["revoked_at"] is not None:
+        pair = session.execute(
+            select(AgentToken, User)
+            .join(User, User.id == AgentToken.sponsor_user_id)
+            .where(AgentToken.id == row.submitter_actor_id)
+        ).one_or_none()
+        if pair is None:
             return "revoked"
-        expires = token["expires_at"]
-        if expires is not None and parse_timestamp(expires) <= parse_timestamp(now):
-            return "expired"
-        if not token["is_active"]:
-            return "sponsor_disabled"
-        return None
+        status = evaluate_token_status(pair[0], pair[1], parse_timestamp(now))
+        return None if status is TokenStatus.ACTIVE else status.value.lower()
     active = session.execute(
         select(User.is_active).where(User.id == row.submitter_actor_id)
     ).scalar_one_or_none()
@@ -875,7 +867,7 @@ class ApproveProposal(_Decision):
             op_row.result = _dumps(outcome)
         resolutions = [r.model_dump(mode="json") for r in self.body.resolutions]
         seen_revisions = [s.model_dump(mode="json") for s in self.body.seen_revisions]
-        self._decide(ctx, row, "APPROVED", self.body.note, reviewer=True)
+        self._decide(ctx, row, ProposalStatus.APPROVED, self.body.note, reviewer=True)
         row.break_glass = 1 if self.body.break_glass else 0
         row.modified_by_reviewer = 1 if modified else 0
         row.applied_result = _dumps(
@@ -883,7 +875,7 @@ class ApproveProposal(_Decision):
         )
         session.flush()
         after: dict[str, Any] = {
-            "status": "APPROVED",
+            "status": ProposalStatus.APPROVED,
             "break_glass": self.body.break_glass,
             "modified_by_reviewer": modified,
             "resolutions": resolutions,
@@ -902,7 +894,7 @@ class ApproveProposal(_Decision):
                 entity_type="proposal",
                 entity_id=row.id,
                 summary=f"{summary}; submitted by {row.submitter_label}",
-                before={"status": "PENDING"},
+                before={"status": ProposalStatus.PENDING},
                 after=after,
             )
         )
@@ -986,7 +978,7 @@ class RejectProposal(_Decision):
 
     def execute(self, ctx: CommandContext, pre_state: DecisionPreState) -> CommandResult:
         row = _get_row(ctx.session, pre_state.proposal_id)
-        self._decide(ctx, row, "REJECTED", self.body.note, reviewer=True)
+        self._decide(ctx, row, ProposalStatus.REJECTED, self.body.note, reviewer=True)
         ctx.session.flush()
         ctx.audit(
             AuditEntry(
@@ -994,8 +986,8 @@ class RejectProposal(_Decision):
                 entity_type="proposal",
                 entity_id=row.id,
                 summary=f"Proposal rejected; submitted by {row.submitter_label}",
-                before={"status": "PENDING"},
-                after={"status": "REJECTED", "note": self.body.note},
+                before={"status": ProposalStatus.PENDING},
+                after={"status": ProposalStatus.REJECTED, "note": self.body.note},
             )
         )
         return self._result(ctx, row)
@@ -1030,7 +1022,7 @@ class WithdrawProposal(_Decision):
 
     def execute(self, ctx: CommandContext, pre_state: DecisionPreState) -> CommandResult:
         row = _get_row(ctx.session, pre_state.proposal_id)
-        self._decide(ctx, row, "WITHDRAWN", self.body.note, reviewer=False)
+        self._decide(ctx, row, ProposalStatus.WITHDRAWN, self.body.note, reviewer=False)
         ctx.session.flush()
         ctx.audit(
             AuditEntry(
@@ -1038,8 +1030,8 @@ class WithdrawProposal(_Decision):
                 entity_type="proposal",
                 entity_id=row.id,
                 summary="Proposal withdrawn by its submitter",
-                before={"status": "PENDING"},
-                after={"status": "WITHDRAWN", "note": self.body.note},
+                before={"status": ProposalStatus.PENDING},
+                after={"status": ProposalStatus.WITHDRAWN, "note": self.body.note},
             )
         )
         return self._result(ctx, row)
@@ -1229,7 +1221,7 @@ def _moved_bases(
 def proposal_view(
     session: Session, settings: Settings, links: UiLinks, actor: Actor, row: Proposal
 ) -> dict[str, Any]:
-    pending = row.status == "PENDING"
+    pending = row.status == ProposalStatus.PENDING
     rows = _operations(session, row.id)
     bases = _bases_now(session, rows)
     operations = [
@@ -1286,7 +1278,7 @@ def _status_filter(value: str | None) -> list[str] | None:
     if value is None:
         return None
     items = [v.strip().upper() for v in value.split(",") if v.strip()]
-    allowed = ("PENDING", "APPROVED", "REJECTED", "WITHDRAWN")
+    allowed = tuple(ProposalStatus)
     unknown = [v for v in items if v not in allowed]
     if unknown:
         raise validation_failed(
@@ -1304,7 +1296,7 @@ def _status_filter(value: str | None) -> list[str] | None:
 def _summary(
     session: Session, links: UiLinks, row: Proposal, ops: list[ProposalOperation]
 ) -> dict[str, Any]:
-    pending = row.status == "PENDING"
+    pending = row.status == ProposalStatus.PENDING
     stale = pending and any(b.moved for b in _bases_now(session, ops).values())
     return {
         "id": row.id,

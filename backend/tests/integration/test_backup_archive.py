@@ -690,9 +690,9 @@ def test_schedule_queues_when_due_and_only_then(
 def test_worker_tick_runs_a_scheduled_backup(
     app: FastAPI, client: TestClient, rich: RichCatalog, settings: Settings
 ) -> None:
-    queued = app.state.jobs.schedule_backups()
+    queued = schedule_due_backup(app.state.db, settings)
     assert queued is not None
-    assert app.state.jobs.schedule_backups() is None  # one at a time
+    assert schedule_due_backup(app.state.db, settings) is None  # one at a time
     (job,) = [j for j in app.state.jobs.drain() if j.type == "BACKUP_CREATE"]
     assert job.state is JobState.SUCCEEDED and job.result is not None
     assert client.get(BACKUPS).json()["last_success"]["trigger"] == "scheduled"

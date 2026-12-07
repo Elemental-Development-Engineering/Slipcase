@@ -26,7 +26,7 @@ from slipcase.images.staging import STAGING_DIR, StagingStore
 from slipcase.images.store import ImageStore
 from slipcase.schemas.images import IMAGE_MAX_BYTES
 from slipcase.security.actor import Role, StaticActorResolver, set_actor_resolver
-from slipcase.services.ai_staging import STAGING_TTL_SECONDS
+from slipcase.services.ai_staging import STAGING_TTL_SECONDS, purge_staging
 from tests import image_fixtures as fx
 from tests.conftest import SeededUser, SetActor
 from tests.factory import agent_actor, insert_user, make_settings, user_actor
@@ -86,7 +86,11 @@ def _photo(
 
 def _staged(settings: Settings) -> list[str]:
     root = settings.data_dir / STAGING_DIR
-    return sorted(p.name for p in root.iterdir()) if root.is_dir() else []
+    return (
+        sorted(p.name for p in root.iterdir() if not p.name.endswith(".state.json"))
+        if root.is_dir()
+        else []
+    )
 
 
 def _no_paths(settings: Settings, body: str) -> None:
@@ -161,6 +165,9 @@ def test_cover_photo_of_a_new_item_to_a_confirmed_entry_with_the_photo(
     body["release"]["edition_name"] = "First edition"
     committed = client.post(ENTRIES, json=body, headers={"Idempotency-Key": "photo-1"})
     assert committed.status_code == 201, committed.text
+    assert (
+        client.get(f"/api/v1/jobs/{view['id']}").json()["result"].get("attached_image_id") is None
+    )
     image_id = committed.json()["attached_image_id"]
     assert image_id is not None
     release_id = committed.json()["release"]["id"]
@@ -196,6 +203,11 @@ def test_cover_photo_of_a_new_item_to_a_confirmed_entry_with_the_photo(
         "kind": "UPLOAD", "image_id": None, "description": None, "image_kind": "COVER",
         "attachable": False, "attached_image_id": image_id,
     }  # fmt: skip
+
+    # A restored catalog excludes ephemeral staging files and still identifies its saved photo.
+    StagingStore.for_settings(settings).delete(f"{view['id']}.state.json")
+    source = client.get(f"{ANALYSES}/{view['id']}").json()["source"]
+    assert source["attached_image_id"] == image_id and not source["attachable"]
 
 
 def test_scan_commit_can_keep_the_photo_too(
@@ -326,11 +338,12 @@ def test_ttl_sweep_and_orphans(
     orphan = StagingStore.master_key("0e000000-0000-4000-8000-000000000001", "ab" * 32, "jpg")
     (root / orphan).write_bytes(b"x")
     (root / "notes.txt").write_bytes(b"left alone")
-    assert app.state.jobs.purge_ai_staging() == 0  # within the TTL and the grace period
+    assert purge_staging(app.state.db, settings) == 0  # within the TTL and the grace period
     old = time.time() - STAGING_TTL_SECONDS - 60
     os.utime(root / kept, (old, old))
     os.utime(root / orphan, (old, old))
-    assert app.state.jobs.purge_ai_staging() == 2
+    assert purge_staging(app.state.db, settings) == 1  # touching media does not expire the photo
+    assert purge_staging(app.state.db, settings, now=time.time() + STAGING_TTL_SECONDS + 1) == 1
     assert _staged(settings) == ["notes.txt"]
     attach = client.post(ENTRIES, json=_new_entry(attach_analysis_image=analysis["id"]))
     assert attach.status_code == 422

@@ -1,7 +1,6 @@
 """Per-call context shared by the MCP tools and resources (ADR-0009 §4).
 
-:func:`begin` re-resolves the agent from the call's own ``Authorization`` header on every tool
-call and resource read; nothing about the caller is cached between calls.
+The mount authenticates each HTTP request. Tools and resources reuse that request's actor.
 """
 
 from __future__ import annotations
@@ -55,8 +54,11 @@ def request_id(ctx: Context[Any, Any] | None) -> str | None:
 
 
 def begin(app: FastAPI, ctx: Context[Any, Any]) -> Call:
-    """Re-resolve the agent from this call's ``Authorization`` header (raises ``AppError``)."""
+    """Use the request actor, resolving credentials here for calls outside the mount."""
     scope = http_scope(ctx)
+    authenticated = scope.get("state", {}).get("mcp_actor")
+    if isinstance(authenticated, Actor):
+        return Call(app, authenticated, request_id_from_scope(scope))
     client = scope.get("client")
     actor = bearer_actor(
         app,

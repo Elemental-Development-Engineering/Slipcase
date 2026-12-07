@@ -17,13 +17,16 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from datetime import date, timedelta
+from enum import StrEnum
 from types import MappingProxyType
-from typing import Final, Literal, get_args
+from typing import Final, Literal
 
+from slipcase.domain.state_machine import StateMachine
 from slipcase.errors import FieldError
 
 __all__ = [
     "ACTIVITY_STATES",
+    "ACTIVITY_STATE_MACHINE",
     "ACTIVITY_TYPES",
     "ACTIVITY_TYPE_OF_WORK",
     "OPEN_STATES",
@@ -45,21 +48,27 @@ __all__ = [
     "transition_error",
 ]
 
-ActivityType = Literal["READ", "WATCH"]
-ActivityState = Literal[
-    "WANT_TO_READ",
-    "READING",
-    "PAUSED",
-    "PLAN_TO_WATCH",
-    "WATCHING",
-    "COMPLETED",
-    "DID_NOT_FINISH",
-    "STOPPED",
-]
+
+class ActivityType(StrEnum):
+    READ = "READ"
+    WATCH = "WATCH"
+
+
+class ActivityState(StrEnum):
+    WANT_TO_READ = "WANT_TO_READ"
+    READING = "READING"
+    PAUSED = "PAUSED"
+    PLAN_TO_WATCH = "PLAN_TO_WATCH"
+    WATCHING = "WATCHING"
+    COMPLETED = "COMPLETED"
+    DID_NOT_FINISH = "DID_NOT_FINISH"
+    STOPPED = "STOPPED"
+
+
 TrackingLevel = Literal["WORK", "SERIES"]
 
-ACTIVITY_TYPES: Final = frozenset(get_args(ActivityType))
-ACTIVITY_STATES: Final = frozenset(get_args(ActivityState))
+ACTIVITY_TYPES: Final = frozenset(ActivityType)
+ACTIVITY_STATES: Final = frozenset(ActivityState)
 #: Display order of each type's states (domain-model §3).
 READ_STATES: Final = ("WANT_TO_READ", "READING", "PAUSED", "COMPLETED", "DID_NOT_FINISH")
 WATCH_STATES: Final = ("PLAN_TO_WATCH", "WATCHING", "COMPLETED", "STOPPED")
@@ -68,29 +77,43 @@ PLANNED_STATES: Final = frozenset({"WANT_TO_READ", "PLAN_TO_WATCH"})
 OPEN_STATES: Final = ACTIVITY_STATES - TERMINAL_STATES
 
 ACTIVITY_TYPE_OF_WORK: Final[Mapping[str, ActivityType]] = MappingProxyType(
-    {"BOOK": "READ", "FILM": "WATCH", "TV_SERIES": "WATCH"}
+    {"BOOK": ActivityType.READ, "FILM": ActivityType.WATCH, "TV_SERIES": ActivityType.WATCH}
 )
 
-#: domain-model §4.5: the allowed next states, in display order. Terminal states have none.
+ACTIVITY_STATE_MACHINE = StateMachine(
+    "activity",
+    {
+        ActivityState.WANT_TO_READ: frozenset({ActivityState.READING, ActivityState.COMPLETED}),
+        ActivityState.READING: frozenset(
+            {ActivityState.PAUSED, ActivityState.COMPLETED, ActivityState.DID_NOT_FINISH}
+        ),
+        ActivityState.PAUSED: frozenset(
+            {ActivityState.READING, ActivityState.COMPLETED, ActivityState.DID_NOT_FINISH}
+        ),
+        ActivityState.PLAN_TO_WATCH: frozenset({ActivityState.WATCHING, ActivityState.COMPLETED}),
+        ActivityState.WATCHING: frozenset({ActivityState.COMPLETED, ActivityState.STOPPED}),
+        ActivityState.COMPLETED: frozenset(),
+        ActivityState.DID_NOT_FINISH: frozenset(),
+        ActivityState.STOPPED: frozenset(),
+    },
+)
+
+# Preserve the contract's per-type grouping and display order.
 TRANSITIONS: Final[Mapping[str, Mapping[str, tuple[str, ...]]]] = MappingProxyType(
     {
-        "READ": MappingProxyType(
+        kind: MappingProxyType(
             {
-                "WANT_TO_READ": ("READING", "COMPLETED"),
-                "READING": ("PAUSED", "COMPLETED", "DID_NOT_FINISH"),
-                "PAUSED": ("READING", "COMPLETED", "DID_NOT_FINISH"),
-                "COMPLETED": (),
-                "DID_NOT_FINISH": (),
+                state: tuple(
+                    target
+                    for target in states
+                    if ACTIVITY_STATE_MACHINE.can_transition(
+                        ActivityState(state), ActivityState(target)
+                    )
+                )
+                for state in states
             }
-        ),
-        "WATCH": MappingProxyType(
-            {
-                "PLAN_TO_WATCH": ("WATCHING", "COMPLETED"),
-                "WATCHING": ("COMPLETED", "STOPPED"),
-                "COMPLETED": (),
-                "STOPPED": (),
-            }
-        ),
+        )
+        for kind, states in (("READ", READ_STATES), ("WATCH", WATCH_STATES))
     }
 )
 

@@ -61,7 +61,11 @@ async def _validation_error(request: Request, exc: Exception) -> JSONResponse:
     errors = [
         {
             "loc": _loc(e.get("loc")),
-            "code": str(e.get("type", "invalid")),
+            "code": "literal_error"
+            if e.get("type") == "enum"
+            and e.get("loc", ())[-1:]
+            in (("status",), ("state",), ("activity_type",), ("metadata_state",))
+            else str(e.get("type", "invalid")),
             "message": str(e.get("msg", "")),
         }
         for e in exc.errors()

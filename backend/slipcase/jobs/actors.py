@@ -16,7 +16,8 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from slipcase.db.models import AgentToken, AgentTokenPersonAccess, User
-from slipcase.domain.clock import parse_timestamp, utc_now
+from slipcase.domain.agent_tokens import TokenStatus, evaluate_token_status
+from slipcase.domain.clock import utc_now
 from slipcase.security.actor import Actor, ActorKind, Permission
 from slipcase.services.accounts import person_access
 
@@ -65,12 +66,9 @@ def _agent(session: Session, token_id: str) -> Actor:
     if row is None:
         raise InactiveActor("token_missing")
     token, sponsor = row
-    if token.revoked_at is not None:
-        raise InactiveActor("revoked")
-    if token.expires_at is not None and parse_timestamp(token.expires_at) <= utc_now():
-        raise InactiveActor("expired")
-    if not sponsor.is_active:
-        raise InactiveActor("sponsor_disabled")
+    status = evaluate_token_status(token, sponsor, utc_now())
+    if status is not TokenStatus.ACTIVE:
+        raise InactiveActor(status.value.lower())
     grants: dict[str, Permission] = {
         pid: "edit" if perm == "edit" else "view"
         for pid, perm in session.execute(

@@ -20,7 +20,6 @@ api-contract §15.1).
 
 from __future__ import annotations
 
-import json
 import sqlite3
 from collections.abc import Mapping
 from datetime import datetime, timedelta
@@ -33,11 +32,10 @@ from slipcase.config import Settings
 from slipcase.db.models import Job
 from slipcase.db.session import Database
 from slipcase.db.snapshot import SnapshotError
-from slipcase.domain.clock import format_timestamp, new_id, parse_timestamp, utc_now
+from slipcase.domain.clock import format_timestamp, parse_timestamp, utc_now
 from slipcase.jobs import queue
 from slipcase.jobs.handlers import JobContext, RetryableJobError
 from slipcase.jobs.model import JobRecord, JobState, JobType
-from slipcase.jobs.queue import redact_error
 from slipcase.security.actor import Actor, Scope
 from slipcase.services.pipeline import Command, CommandContext, CommandResult
 from slipcase.services.portability.archive import (
@@ -107,7 +105,9 @@ class BackupCreateHandler:
             raise RetryableJobError(f"maintenance gate: {exc}", retry_after=60) from exc
         except (ArchiveError, SnapshotError, OSError, sqlite3.Error) as exc:
             if is_disk_full(exc):  # the same reason a full volume gives a request (M8-08)
-                raise RetryableJobError(DISK_FULL_ERROR, retry_after=3600) from exc
+                raise RetryableJobError(
+                    DISK_FULL_ERROR, retry_after=3600, code="disk_full"
+                ) from exc
             raise RetryableJobError(f"backup failed: {exc}") from exc
         return result.view()
 
@@ -199,32 +199,20 @@ def record_cli_backup(
     started_at: datetime,
     result: Mapping[str, Any] | None,
     error: str | None,
+    error_code: str | None = None,
 ) -> str:
     """Store an ``slipcase-admin backup`` run as a finished ``BACKUP_CREATE`` job (its id)."""
-    stamp = format_timestamp(utc_now())
-    job_id = new_id()
     with db.write() as session:
-        session.add(
-            Job(
-                id=job_id,
-                type=JobType.BACKUP_CREATE.value,
-                state=(JobState.SUCCEEDED if error is None else JobState.FAILED).value,
-                payload=json.dumps({"trigger": "cli"}),
-                actor_kind="system",
-                actor_id="admin-cli",
-                actor_label="system:admin-cli",
-                attempts=1,
-                max_attempts=1,
-                run_after=format_timestamp(started_at),
-                claimed_at=format_timestamp(started_at),
-                last_error=redact_error(error) if error is not None else None,
-                result=json.dumps(dict(result), sort_keys=True) if result is not None else None,
-                completed_at=stamp,
-                created_at=format_timestamp(started_at),
-                updated_at=stamp,
-            )
+        return queue.record_completed_job(
+            session,
+            job_type=JobType.BACKUP_CREATE,
+            actor=Actor.system("admin-cli"),
+            payload={"trigger": "cli"},
+            started_at=started_at,
+            result=result,
+            error=error,
+            error_code=error_code,
         )
-    return job_id
 
 
 def _run_view(record: JobRecord) -> dict[str, Any]:
@@ -300,9 +288,7 @@ def backup_status(
                 "message": "The most recent backup failed.",
                 "details": {
                     "job_id": failure.id,
-                    "reason": "disk_full"
-                    if DISK_FULL_ERROR in (failure.last_error or "")
-                    else "error",
+                    "reason": "disk_full" if failure.error_code == "disk_full" else "error",
                 },
             }
         )

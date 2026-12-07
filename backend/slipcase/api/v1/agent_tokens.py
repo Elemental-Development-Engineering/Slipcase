@@ -46,7 +46,6 @@ from slipcase.services.agent_tokens import (
     CreateAgentToken,
     RevokeAgentToken,
     RotateAgentToken,
-    TokenAlreadyRevoked,
     TokenGrant,
     TokenSpec,
     TokenStatus,
@@ -177,13 +176,7 @@ def revoke_agent_token(
         revoked_by_user_id=_issuer_id(actor),
         reason=body.reason if body is not None else None,
     )
-    try:
-        outcome = pipeline.run(command, actor, mutation.options)
-    except TokenAlreadyRevoked as repeat:
-        result: dict[str, Any] = {**repeat.view, "warnings": []}
-        if mutation.options.dry_run:
-            result.update({"dry_run": True, "requires_review": False, "review": None})
-        return JSONResponse(result)
+    outcome = pipeline.run(command, actor, mutation.options)
     return outcome_response(outcome)
 
 

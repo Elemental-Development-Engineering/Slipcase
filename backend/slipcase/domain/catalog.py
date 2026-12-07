@@ -12,9 +12,11 @@ import re
 import unicodedata
 from collections.abc import Sequence
 from datetime import date
+from enum import StrEnum
 from typing import Final, Literal, get_args
 
 from slipcase.domain.currencies import is_currency_code
+from slipcase.domain.state_machine import StateMachine
 
 __all__ = [
     "CONDITIONS",
@@ -23,8 +25,10 @@ __all__ = [
     "CREATOR_ROLES",
     "CUTS",
     "HOLDING_STATUSES",
+    "HOLDING_STATUS_MACHINE",
     "IDENTIFIER_SOURCES",
     "METADATA_STATES",
+    "METADATA_STATE_MACHINE",
     "OWNERSHIP_KINDS",
     "PROVIDER_KINDS",
     "SERIES_KINDS",
@@ -54,11 +58,49 @@ __all__ = [
 ]
 
 WorkType = Literal["BOOK", "FILM", "TV_SERIES"]
-MetadataState = Literal["VERIFIED", "PROVISIONAL", "NEEDS_VERIFICATION"]
+
+
+class MetadataState(StrEnum):
+    VERIFIED = "VERIFIED"
+    PROVISIONAL = "PROVISIONAL"
+    NEEDS_VERIFICATION = "NEEDS_VERIFICATION"
+
+
+METADATA_STATE_MACHINE = StateMachine(
+    "MetadataState",
+    {
+        MetadataState.VERIFIED: frozenset(
+            {MetadataState.PROVISIONAL, MetadataState.NEEDS_VERIFICATION}
+        ),
+        MetadataState.PROVISIONAL: frozenset(
+            {MetadataState.VERIFIED, MetadataState.NEEDS_VERIFICATION}
+        ),
+        MetadataState.NEEDS_VERIFICATION: frozenset(
+            {MetadataState.VERIFIED, MetadataState.PROVISIONAL}
+        ),
+    },
+)
+
 ContentRole = Literal["MAIN", "BONUS", "OTHER"]
 Cut = Literal["THEATRICAL", "EXTENDED", "DIRECTORS_CUT", "UNRATED", "OTHER", "UNKNOWN"]
 OwnershipKind = Literal["PHYSICAL", "OWNED_FILE", "STOREFRONT_ENTITLEMENT"]
-HoldingStatus = Literal["OWNED", "NO_LONGER_OWNED", "LOST"]
+
+
+class HoldingStatus(StrEnum):
+    OWNED = "OWNED"
+    NO_LONGER_OWNED = "NO_LONGER_OWNED"
+    LOST = "LOST"
+
+
+HOLDING_STATUS_MACHINE = StateMachine(
+    "HoldingStatus",
+    {
+        HoldingStatus.OWNED: frozenset({HoldingStatus.NO_LONGER_OWNED, HoldingStatus.LOST}),
+        HoldingStatus.NO_LONGER_OWNED: frozenset({HoldingStatus.OWNED, HoldingStatus.LOST}),
+        HoldingStatus.LOST: frozenset({HoldingStatus.OWNED, HoldingStatus.NO_LONGER_OWNED}),
+    },
+)
+
 Condition = Literal["NEW", "LIKE_NEW", "GOOD", "FAIR", "POOR", "DAMAGED"]
 # DB-002 (M2) vocabularies.
 CreatorRole = Literal[
@@ -80,11 +122,11 @@ Symbology = Literal["EAN_13", "EAN_8", "UPC_A", "UPC_E", "ITF_14", "CODE_128", "
 IdentifierSource = Literal["OPTICAL_SCAN", "MANUAL_ENTRY", "PROVIDER", "AI_INFERRED", "IMPORT"]
 
 WORK_TYPES: Final = frozenset(get_args(WorkType))
-METADATA_STATES: Final = frozenset(get_args(MetadataState))
+METADATA_STATES: Final = frozenset(MetadataState)
 CONTENT_ROLES: Final = frozenset(get_args(ContentRole))
 CUTS: Final = frozenset(get_args(Cut))
 OWNERSHIP_KINDS: Final = frozenset(get_args(OwnershipKind))
-HOLDING_STATUSES: Final = frozenset(get_args(HoldingStatus))
+HOLDING_STATUSES: Final = frozenset(HoldingStatus)
 CONDITIONS: Final = frozenset(get_args(Condition))
 CREATOR_ROLES: Final = frozenset(get_args(CreatorRole))
 SERIES_KINDS: Final = frozenset(get_args(SeriesKind))

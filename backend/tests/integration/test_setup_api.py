@@ -177,6 +177,8 @@ def test_create_admin_elsewhere_closes_setup_even_with_the_right_code(
 ) -> None:
     code = fresh_code(app)
     insert_user(db, "operator")
+    assert client.get(SETUP).json() == {"setup_required": False}
+    assert app.state.auth.setup_code.consumed
     r = client.post(SETUP, json=setup_body(code))
     assert r.status_code == 409
     assert not app.state.auth.setup_code.active

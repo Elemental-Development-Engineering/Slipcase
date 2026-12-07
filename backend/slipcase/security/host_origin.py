@@ -3,7 +3,7 @@
 Runs before routing on every route, ``/mcp`` included. ``/healthz`` and ``/readyz`` are always
 exempt.
 
-**Host allowlist** (runtime, re-read on every request so a Settings change applies immediately):
+**Host allowlist** (runtime, invalidated when host settings change):
 
 * ``ALLOWED_HOSTS`` + Settings → Other addresses (``app_settings.allowed_hosts``) + host of the
   effective base URL (``BASE_URL`` env, else ``app_settings.base_url``), on any port;
@@ -19,8 +19,8 @@ A foreign ``Host`` gives ``400 HOST_NOT_ALLOWED``: a small HTML page for a brows
 while the instance is unclaimed (no user exists) and no base URL is configured, the Host check is
 not enforced at all. It ends with the first user (setup, ``create-admin``, a restore), whether or
 not a base URL was derived: a setup on ``http://localhost`` derives none, and the exemption must
-not outlive the claim. Users are counted on every request, in the same read as the stored
-settings, so another process creating one or a restore swapping the database applies at once.
+not outlive the claim. While unclaimed, each request checks for the first user. Once claimed,
+the middleware caches the stored settings for up to five seconds.
 
 **Origin check** on ``POST/PUT/PATCH/DELETE`` (failure → ``403 CSRF_FAILED``, ``reason: origin``).
 Once the instance is claimed or a base URL is configured, an origin matches when it is
@@ -58,6 +58,7 @@ from __future__ import annotations
 import logging
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
+from time import monotonic
 from typing import Any
 
 import anyio.to_thread
@@ -92,6 +93,7 @@ __all__ = [
     "HostPolicy",
     "StoredHosts",
     "build_policy",
+    "invalidate_hosts_cache",
     "origin_matches",
     "same_origin_as_request",
 ]
@@ -253,6 +255,15 @@ def origin_failure(
     return _has_session_cookie(headers)
 
 
+# Per-process invalidation signal. Each middleware instance keeps its own database's values.
+_hosts_generation = object()
+
+
+def invalidate_hosts_cache() -> None:
+    global _hosts_generation
+    _hosts_generation = object()
+
+
 class HostOriginMiddleware:
     """See the module docstring. ``stored_hosts`` reads ``app_settings`` (sync)."""
 
@@ -266,10 +277,23 @@ class HostOriginMiddleware:
         self.app = app
         self.settings = settings
         self.stored_hosts = stored_hosts
+        self._cached: tuple[object, float, StoredHosts] | None = None
 
     async def _policy(self) -> HostPolicy:
         try:
-            stored = await anyio.to_thread.run_sync(self.stored_hosts)
+            while True:
+                generation = _hosts_generation
+                cached = self._cached
+                if cached and cached[0] is generation and monotonic() < cached[1]:
+                    stored = cached[2]
+                    break
+                stored = await anyio.to_thread.run_sync(self.stored_hosts)
+                if generation is _hosts_generation:
+                    # A CLI can claim an empty database between requests. Never retain the
+                    # permissive first-run policy across that boundary.
+                    if stored.claimed:
+                        self._cached = generation, monotonic() + 5, stored
+                    break
         except Exception:
             log.warning("could not read the stored host settings; failing closed", exc_info=True)
             return build_policy(self.settings, None, lookup_failed=True)

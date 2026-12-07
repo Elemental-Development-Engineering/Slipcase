@@ -33,6 +33,7 @@ from sqlalchemy.orm import Session
 from slipcase.config import Settings
 from slipcase.db.models import Identifier, MetadataCandidate, Release, Work
 from slipcase.db.session import Database
+from slipcase.domain.candidates import CandidateStatus
 from slipcase.domain.catalog_review import CatalogChange
 from slipcase.domain.clock import parse_timestamp, utc_now
 from slipcase.errors import AppError, ErrorCode, FieldError, validation_failed
@@ -598,13 +599,15 @@ class AcceptCandidate(CatalogCommand):
             for dotted, name in part.fields.items():
                 (applied if name in changed else unchanged).append(dotted)
         row = get_candidate(session, pre_state.candidate_id)
-        row.status = "ACCEPTED"
-        row.decided_at = ctx.now
-        row.decided_by_actor = ctx.actor.label
-        row.matched_work_id = row.matched_work_id or pre_state.work_id
-        row.matched_release_id = row.matched_release_id or pre_state.release_id
-        row.updated_at = ctx.now
-        session.flush()
+        candidates.transition_candidate(
+            session,
+            CandidateStatus.ACCEPTED,
+            ctx.now,
+            row=row,
+            actor=ctx.actor,
+            work_id=pre_state.work_id,
+            release_id=pre_state.release_id,
+        )
         ctx.audit(
             AuditEntry(
                 action="metadata_candidate.accepted",
@@ -654,11 +657,9 @@ class DeclineCandidate(CatalogCommand):
 
     def execute(self, ctx: CommandContext, pre_state: str) -> CommandResult:
         row = get_candidate(ctx.session, pre_state)
-        row.status = "DECLINED"
-        row.decided_at = ctx.now
-        row.decided_by_actor = ctx.actor.label
-        row.updated_at = ctx.now
-        ctx.session.flush()
+        candidates.transition_candidate(
+            ctx.session, CandidateStatus.DECLINED, ctx.now, row=row, actor=ctx.actor
+        )
         ctx.audit(
             AuditEntry(
                 action="metadata_candidate.declined",

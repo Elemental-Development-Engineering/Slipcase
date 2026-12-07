@@ -12,8 +12,7 @@ Issue-time validation (security.md §4.4 item 1, INV-25), each failure a ``422``
 
 The secret exists only in the create response: the row keeps ``public_id`` and SHA-256(secret),
 the audit row neither. A dry run validates and returns the same body with ``token: null``.
-Revoking an already revoked token changes nothing and returns the same ``200``
-(:class:`TokenAlreadyRevoked` carries that body out of the pipeline without committing).
+Revoking an already revoked token changes nothing and returns the same ``200``.
 
 An edit validates only the fields it sends, with the same codes (plus ``grants_required`` for a
 null ``person_grants`` and ``sponsor_inactive`` at ``sponsor`` when scopes or grants change under
@@ -28,13 +27,18 @@ import re
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime
-from enum import StrEnum
 from typing import Any, ClassVar
 
 from sqlalchemy import Select, and_, case, delete, func, or_, select, update
 from sqlalchemy.orm import Session, aliased
 
 from slipcase.db.models import AgentToken, AgentTokenPersonAccess, AuditEvent, Person, User
+from slipcase.domain.agent_tokens import (
+    REDACTED_SECRET,
+    TOKEN_STATE_MACHINE,
+    TokenStatus,
+    evaluate_token_status,
+)
 from slipcase.domain.clock import format_timestamp, new_id, parse_timestamp, utc_now
 from slipcase.errors import AppError, ErrorCode, FieldError, validation_failed
 from slipcase.security.actor import (
@@ -53,14 +57,15 @@ from slipcase.services.pipeline import Command, CommandContext, CommandResult
 
 __all__ = [
     "NAME_PATTERN",
+    "TOKEN_STATE_MACHINE",
     "CreateAgentToken",
     "RevokeAgentToken",
     "RotateAgentToken",
-    "TokenAlreadyRevoked",
     "TokenGrant",
     "TokenSpec",
     "TokenStatus",
     "UpdateAgentToken",
+    "evaluate_token_status",
     "get_token_view",
     "list_token_audit",
     "list_token_views",
@@ -72,30 +77,11 @@ NAME_PATTERN = re.compile(r"[a-z0-9][a-z0-9_-]{0,39}")
 _SCOPE_ORDER = [s.value for s in Scope]
 
 
-class TokenStatus(StrEnum):
-    ACTIVE = "ACTIVE"
-    REVOKED = "REVOKED"
-    EXPIRED = "EXPIRED"
-    SPONSOR_DISABLED = "SPONSOR_DISABLED"
-
-
 def ordered_scopes(scopes: Iterable[str]) -> list[str]:
     """Scopes in the canonical order of :class:`Scope` (unknown values last, sorted)."""
     given = set(scopes)
     known = [s for s in _SCOPE_ORDER if s in given]
     return known + sorted(given - set(_SCOPE_ORDER))
-
-
-def token_status(
-    *, revoked_at: str | None, expires_at: str | None, sponsor_active: bool, now: datetime
-) -> TokenStatus:
-    if revoked_at is not None:
-        return TokenStatus.REVOKED
-    if expires_at is not None and parse_timestamp(expires_at) <= now:
-        return TokenStatus.EXPIRED
-    if not sponsor_active:
-        return TokenStatus.SPONSOR_DISABLED
-    return TokenStatus.ACTIVE
 
 
 def token_not_found(token_id: str) -> AppError:
@@ -151,12 +137,7 @@ def _view(
     now: datetime,
 ) -> dict[str, Any]:
     scopes = ordered_scopes(json.loads(token.scopes))
-    status = token_status(
-        revoked_at=token.revoked_at,
-        expires_at=token.expires_at,
-        sponsor_active=bool(sponsor.is_active),
-        now=now,
-    )
+    status = evaluate_token_status(token, sponsor, now)
     effective = (
         ordered_scopes(agent_effective_scopes(scopes, sponsor.role, bool(sponsor.can_review)))
         if status is TokenStatus.ACTIVE
@@ -216,6 +197,7 @@ def list_token_views(
             TokenStatus.EXPIRED.value,
         ),
         (_Sponsor.is_active == 0, TokenStatus.SPONSOR_DISABLED.value),
+        (AgentToken.secret_sha256 == REDACTED_SECRET, TokenStatus.NEEDS_ROTATION.value),
         else_=TokenStatus.ACTIVE.value,
     )
     query = _base_query()
@@ -503,14 +485,6 @@ class CreateAgentToken(Command):
 # --------------------------------------------------------------------------- revoke
 
 
-class TokenAlreadyRevoked(Exception):
-    """Raised inside the pipeline for a repeated revoke: nothing changes, nothing is audited."""
-
-    def __init__(self, view: dict[str, Any]) -> None:
-        super().__init__("agent token already revoked")
-        self.view = view
-
-
 class RevokeAgentToken(Command):
     name: ClassVar[str] = "RevokeAgentToken"
     required_scopes: ClassVar[tuple[Scope | str, ...]] = (Scope.ADMIN,)
@@ -538,13 +512,16 @@ class RevokeAgentToken(Command):
         if token.revoked_at is not None:
             view = get_token_view(session, self.token_id, now=now)
             assert view is not None
-            raise TokenAlreadyRevoked(view)
+            return CommandResult(
+                body=view, resource_type="agent_token", resource_id=token.id, mutated=False
+            )
         if session.get(User, self.revoked_by_user_id) is None:
             raise validation_failed(
                 [FieldError(("actor",), "revoker_not_found", "The revoking admin does not exist.")]
             )
         before = get_token_view(session, self.token_id, now=now)
         assert before is not None
+        TOKEN_STATE_MACHINE.assert_transition(TokenStatus(before["status"]), TokenStatus.REVOKED)
         session.execute(
             update(AgentToken)
             .where(AgentToken.id == self.token_id)
@@ -704,6 +681,19 @@ class UpdateAgentToken(Command):
         if "expires_at" in changes:
             expires = changes["expires_at"]
             after["expires_at"] = format_timestamp(expires) if expires is not None else None
+        if before["expires_at"] != after["expires_at"] and token.expires_at is not None:
+            sponsor = session.get(User, token.sponsor_user_id)
+            assert sponsor is not None
+            if evaluate_token_status(token, sponsor, now) is TokenStatus.EXPIRED:
+                raise validation_failed(
+                    [
+                        FieldError(
+                            ("body", "expires_at"),
+                            "token_expired",
+                            "An expired token cannot be reactivated; issue a new token.",
+                        )
+                    ]
+                )
         changed = [k for k in before if before[k] != after[k]]
         if not changed:
             view = get_token_view(session, token.id, now=now)
@@ -795,6 +785,11 @@ class RotateAgentToken(Command):
             raise token_not_found(self.token_id)
         if token.revoked_at is not None:
             raise _token_revoked(self.token_id)
+        sponsor = session.get(User, token.sponsor_user_id)
+        assert sponsor is not None
+        old_status = evaluate_token_status(token, sponsor, now)
+        if old_status is TokenStatus.NEEDS_ROTATION:
+            TOKEN_STATE_MACHINE.assert_transition(old_status, TokenStatus.ACTIVE)
         old_public_id = token.public_id
         issued = generate_token()
         while (
