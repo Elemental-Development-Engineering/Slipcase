@@ -49,6 +49,7 @@ test("typed scan of several items in a row without a page reload", async ({ page
   const video = page.getByLabel("Camera preview");
   await expect(video).toBeVisible();
   await expectCameraLive(page);
+  await expect(page.getByRole("button", { name: "Photo", exact: true })).toBeVisible();
   await page.evaluate(() => ((window as unknown as { __noReload: boolean }).__noReload = true));
   const count = page.getByTestId("added-count");
   await expect(count).toHaveText("0");

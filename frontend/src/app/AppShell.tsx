@@ -1,4 +1,4 @@
-import { useId, useReducer, useRef, useState, type Ref } from "react";
+import { useReducer, useRef, useState, type Ref } from "react";
 import { Link, NavLink, Navigate, Outlet, matchPath, useLocation, useNavigate } from "react-router";
 import { useQuery } from "@tanstack/react-query";
 import {
@@ -169,11 +169,11 @@ function ShellLink({ item, collapsed = false, onClick }: { item: NavItem; collap
       className={({ isActive }) => cn(navRow, isActive && activeRow, collapsed && "relative justify-center px-0")}
     >
       <item.icon className="size-5 shrink-0" aria-hidden />
-      <span className={collapsed ? "sr-only" : "min-w-0"}>{item.label}</span>
+      <span aria-hidden={!!item.count || undefined} className={collapsed ? "sr-only" : "min-w-0"}>{item.label}</span>
       {!!item.count && (
         <>
+          <span className="sr-only">{item.label}, {item.count} waiting</span>
           <CountBadge n={item.count} className={collapsed ? "absolute -right-1 top-0" : "ml-auto"} />
-          <span className="sr-only">, {item.count} waiting</span>
         </>
       )}
     </NavLink>
@@ -241,7 +241,6 @@ function AppShell() {
   const [shell, dispatchShell] = useReducer(shellReducer, { pathname, isDesktop, overlay: { kind: "closed" } });
   const moreTrigger = useRef<HTMLButtonElement>(null);
   const displayTrigger = useRef<HTMLButtonElement>(null);
-  const accountDescriptionId = useId();
 
   // Close More before committing a pathname or layout change, including browser history traversal.
   if (shell.pathname !== pathname || shell.isDesktop !== isDesktop) {
@@ -383,13 +382,17 @@ function AppShell() {
               type="button"
               aria-haspopup="dialog"
               aria-expanded={overlay.kind === "more"}
-              aria-label={pending > 0 ? `More, ${pending} waiting for review` : "More"}
               className={cn(tabClass, overlay.kind === "more" ? activeRow : "text-muted-foreground")}
               onClick={() => dispatchShell({ type: "open", overlay: { kind: "more" } })}
             >
               <Ellipsis className="size-5" aria-hidden />
-              More
-              {pending > 0 && <CountBadge n={pending} className="absolute right-0 top-0" />}
+              <span aria-hidden={pending > 0 || undefined}>More</span>
+              {pending > 0 && (
+                <>
+                  <span className="sr-only">More, {pending} waiting for review</span>
+                  <CountBadge n={pending} className="absolute right-0 top-0" />
+                </>
+              )}
             </button>
           </div>
         </nav>
@@ -400,6 +403,7 @@ function AppShell() {
         onClose={closeOverlay}
         fallbackFocus={moreTrigger}
         title="More"
+        description={user ? `${user.display_name} · ${user.role}` : undefined}
         footer={
           <div className="flex flex-wrap items-center justify-between gap-x-2">
             <Link to={about.to} className={cn(tapLink, "text-sm")} onClick={closeOverlay}>{about.label}</Link>
@@ -416,19 +420,7 @@ function AppShell() {
             <Palette className="size-5 shrink-0" aria-hidden />
             Display preferences
           </button>
-          <NavLink
-            to={account.to}
-            aria-label="Account"
-            aria-describedby={user ? accountDescriptionId : undefined}
-            className={({ isActive }) => cn(navRow, isActive && activeRow)}
-            onClick={closeOverlay}
-          >
-            <UserRound className="size-5 shrink-0" aria-hidden />
-            <span className="min-w-0 py-1">
-              <span className="block">Account</span>
-              {user && <span id={accountDescriptionId} className="block text-xs text-muted-foreground wrap-anywhere">{user.display_name} · {user.role}</span>}
-            </span>
-          </NavLink>
+          <ShellLink item={account} onClick={closeOverlay} />
         </div>
       </Sheet>
       <DisplaySheet open={overlay.kind === "display"} onClose={closeOverlay} fallbackFocus={displayTrigger} />

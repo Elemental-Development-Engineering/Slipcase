@@ -69,7 +69,7 @@ afterEach(() => {
 });
 
 async function openRecent(user: ReturnType<typeof userEvent.setup>, count: number) {
-  await user.click(await screen.findByRole("button", { name: `Recent ${count}` }));
+  await user.click(await screen.findByRole("button", { name: `Recent (${count})` }));
   const sheet = await screen.findByRole("dialog", { name: "Recent scans" });
   return within(sheet).getByTestId("recent-list");
 }

@@ -337,8 +337,8 @@ function WorkPicker({ exclude, onPick }: { exclude: Set<string>; onPick: (w: Wor
               {w.title}
               <span className="text-muted-foreground"> · {labelOf(WORK_TYPES, w.type)}{w.original_year ? ` · ${w.original_year}` : ""}</span>
             </span>
-            <Button type="button" size="sm" variant="outline" disabled={exclude.has(w.id)} aria-label={`Add ${w.title}`} onClick={() => { onPick({ id: w.id, type: w.type as WorkType, title: w.title }); setQ(""); }}>
-              {exclude.has(w.id) ? "Added" : "Add"}
+            <Button type="button" size="sm" variant="outline" disabled={exclude.has(w.id)} onClick={() => { onPick({ id: w.id, type: w.type as WorkType, title: w.title }); setQ(""); }}>
+              <span>{exclude.has(w.id) ? "Added " : "Add "}<span className="sr-only">{w.title}</span></span>
             </Button>
           </li>
         ))}

@@ -565,16 +565,16 @@ describe("photo management", () => {
     const panel = await open();
     // The primary always sorts first, so it cannot move and nothing can move above it.
     const main = await manageSheet(panel, 0, user);
-    expect(within(main).getByRole("button", { name: "Move photo 1 later" })).toBeDisabled();
-    expect(within(main).getByRole("button", { name: "Move photo 1 earlier" })).toBeDisabled();
+    expect(within(main).getByRole("button", { name: "Move later (photo 1)" })).toBeDisabled();
+    expect(within(main).getByRole("button", { name: "Move earlier (photo 1)" })).toBeDisabled();
     await user.keyboard("{Escape}");
     const second = await manageSheet(panel, 1, user);
-    expect(within(second).getByRole("button", { name: "Move photo 2 earlier" })).toBeDisabled();
+    expect(within(second).getByRole("button", { name: "Move earlier (photo 2)" })).toBeDisabled();
     await user.keyboard("{Escape}");
     const third = await manageSheet(panel, 2, user);
-    expect(within(third).getByRole("button", { name: "Move photo 3 later" })).toBeDisabled();
+    expect(within(third).getByRole("button", { name: "Move later (photo 3)" })).toBeDisabled();
 
-    await user.click(within(third).getByRole("button", { name: "Move photo 3 earlier" }));
+    await user.click(within(third).getByRole("button", { name: "Move earlier (photo 3)" }));
     await waitFor(() => expect(api.callsTo("PATCH /api/v1/images/i2")).toHaveLength(1));
     expect(api.callsTo("PATCH /api/v1/images/i3")[0]!.body).toEqual({ position: 0 });
     expect(api.callsTo("PATCH /api/v1/images/i2")[0]!.body).toEqual({ position: 1 });
@@ -589,7 +589,7 @@ describe("photo management", () => {
     api.set("PATCH /api/v1/images/i2", apiError(503, "MAINTENANCE_IN_PROGRESS", "maintenance"));
     const panel = await open();
     const viewer = await manageSheet(panel, 1);
-    const earlier = within(viewer).getByRole("button", { name: "Move photo 2 earlier" });
+    const earlier = within(viewer).getByRole("button", { name: "Move earlier (photo 2)" });
     const reads = api.callsTo(route).length;
     await userEvent.click(earlier);
     expect(await within(viewer).findByTestId("photo-notice")).toHaveTextContent(/maintenance/);
@@ -606,10 +606,10 @@ describe("photo management", () => {
     const user = userEvent.setup();
     const panel = await open();
     const second = await manageSheet(panel, 1, user);
-    expect(within(second).getByRole("button", { name: "Move photo 2 earlier" })).toBeEnabled(); // no primary: all movable
+    expect(within(second).getByRole("button", { name: "Move earlier (photo 2)" })).toBeEnabled(); // no primary: all movable
     await user.keyboard("{Escape}");
     const third = await manageSheet(panel, 2, user);
-    await user.click(within(third).getByRole("button", { name: "Move photo 3 earlier" }));
+    await user.click(within(third).getByRole("button", { name: "Move earlier (photo 3)" }));
     await waitFor(() => expect(api.callsTo("PATCH /api/v1/images/i2")).toHaveLength(1));
     expect(api.callsTo("PATCH /api/v1/images/i3")[0]!.body).toEqual({ position: 1 });
     expect(api.callsTo("PATCH /api/v1/images/i2")[0]!.body).toEqual({ position: 2 });

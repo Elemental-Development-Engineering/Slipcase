@@ -169,18 +169,20 @@ function Thumb({ item, label, onReady, onOpen, onFailed }: { item: Item; label: 
     );
   }
   return (
-    <button type="button" onClick={onOpen} aria-label={`Open ${label}`} aria-haspopup="dialog" className="relative block aspect-[2/3] min-h-11 w-full min-w-11 overflow-hidden rounded-lg border bg-muted">
-      {pending ? (
-        <>
-          {item.preview && <img src={item.preview} alt="" className="size-full object-cover opacity-50" />}
-          <span role="status" className="absolute inset-0 flex items-center justify-center p-2 text-center text-xs text-muted-foreground">
-            {variant.status === "stalled" ? "Still preparing the preview — reload later" : "Preparing preview…"}
-          </span>
-        </>
-      ) : (
-        <img src={variantSrc(view, 320)} alt={alt} loading="lazy" className="size-full object-cover" />
+    <div className="relative">
+      <button type="button" onClick={onOpen} aria-label={`Open ${label}`} aria-haspopup="dialog" className="block aspect-[2/3] min-h-11 w-full min-w-11 overflow-hidden rounded-lg border bg-muted">
+        {pending ? (
+          item.preview && <img src={item.preview} alt="" className="size-full object-cover opacity-50" />
+        ) : (
+          <img src={variantSrc(view, 320)} alt={alt} loading="lazy" className="size-full object-cover" />
+        )}
+      </button>
+      {pending && (
+        <span role="status" className="pointer-events-none absolute inset-0 flex items-center justify-center p-2 text-center text-xs text-muted-foreground">
+          {variant.status === "stalled" ? "Still preparing the preview — reload later" : "Preparing preview…"}
+        </span>
       )}
-    </button>
+    </div>
   );
 }
 
@@ -539,8 +541,12 @@ function OwnerPhotos({ owner, images, canWrite, active = true }: PhotoProps) {
                   <PhotoRoleOptions />
                 </Select>
                 <div className="flex flex-wrap gap-2">
-                  <Button type="button" size="sm" variant="outline" aria-label={`Move photo ${viewIndex + 1} earlier`} disabled={busy || !canMove(viewIndex, -1)} onClick={() => void move(viewIndex, -1)}>Move earlier</Button>
-                  <Button type="button" size="sm" variant="outline" aria-label={`Move photo ${viewIndex + 1} later`} disabled={busy || !canMove(viewIndex, 1)} onClick={() => void move(viewIndex, 1)}>Move later</Button>
+                  <Button type="button" size="sm" variant="outline" disabled={busy || !canMove(viewIndex, -1)} onClick={() => void move(viewIndex, -1)}>
+                    <span>Move earlier{" "}<span className="sr-only">(photo {viewIndex + 1})</span></span>
+                  </Button>
+                  <Button type="button" size="sm" variant="outline" disabled={busy || !canMove(viewIndex, 1)} onClick={() => void move(viewIndex, 1)}>
+                    <span>Move later{" "}<span className="sr-only">(photo {viewIndex + 1})</span></span>
+                  </Button>
                   {!viewing.is_primary && <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => void edit(viewing.id, { is_primary: true })}>Make main photo</Button>}
                 </div>
                 <div className="flex flex-wrap gap-2">

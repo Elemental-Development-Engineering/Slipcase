@@ -244,7 +244,7 @@ test("scan sheets trap keyboard focus and Escape returns to the scanner", async 
   await tabTo(page, result.getByRole("button", { name: "Skip" }));
   await page.keyboard.press("Enter");
   await expect(result).toBeHidden();
-  await dialogRoundTrip(page, page.getByRole("button", { name: "Recent 1" }));
+  await dialogRoundTrip(page, page.getByRole("button", { name: /^Recent (?:1|\(1\))$/ }));
 });
 
 test("review reject dialog: Escape closes, focus returns to Reject", async ({ page }) => {

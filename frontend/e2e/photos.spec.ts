@@ -142,13 +142,13 @@ test("a Work with photos: no horizontal scroll and every control is a 44 px targ
     await page.setViewportSize({ width, height: 740 });
     await page.goto(`/works/${created.work.id}?tab=photos`);
     await expect(panel.getByTestId("photo")).toHaveCount(2);
-    await expect(panel.getByRole("button", { name: "Move photo 1 later" })).toHaveCount(0);
+    await expect(panel.getByRole("button", { name: "Move later (photo 1)" })).toHaveCount(0);
     expect(await horizontalOverflow(page), `Work page at ${width}px`).toBeLessThanOrEqual(0);
     expect(await undersizedControls(page, HEADER), `header at ${width}px`).toEqual([]);
     expect(await undersizedControls(page, 'section[aria-label="Photos"]'), `photo panel at ${width}px`).toEqual([]);
     await panel.getByRole("button", { name: /^Open / }).first().click();
     const viewer = page.getByRole("dialog");
-    await expect(viewer.getByRole("button", { name: "Move photo 1 later" })).toBeVisible();
+    await expect(viewer.getByRole("button", { name: "Move later (photo 1)" })).toBeVisible();
     expect(await undersizedControls(page, '[role="dialog"]'), `viewer at ${width}px`).toEqual([]);
     expect(await horizontalOverflow(page), `viewer at ${width}px`).toBeLessThanOrEqual(0);
     await viewer.getByRole("button", { name: "Close" }).click();

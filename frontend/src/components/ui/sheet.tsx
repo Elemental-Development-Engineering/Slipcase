@@ -44,7 +44,7 @@ export function Sheet({ open, onClose, title, description, children, footer, cla
         )}
       >
         <div aria-hidden className="mx-auto mt-2 h-1 w-9 shrink-0 rounded-full bg-border-strong md:hidden" />
-        <header className="flex shrink-0 items-start justify-between gap-3 px-4 py-3 sm:px-6">
+        <div className="flex shrink-0 items-start justify-between gap-3 px-4 py-3 sm:px-6">
           <div className="min-w-0 self-center [overflow-wrap:anywhere]">
             <h2 id={titleId} className="font-serif text-xl font-semibold">{title}</h2>
             {description && <p id={descriptionId} className="mt-1 text-sm text-muted-foreground">{description}</p>}
@@ -52,9 +52,9 @@ export function Sheet({ open, onClose, title, description, children, footer, cla
           <Button type="button" variant="ghost" aria-label="Close" className="shrink-0 p-0" onClick={onClose}>
             <X aria-hidden className="size-5" />
           </Button>
-        </header>
+        </div>
         <div className="min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain px-4 py-3 sm:px-6">{children}</div>
-        {footer != null && <footer className="min-w-0 shrink-0 border-t px-4 py-3 sm:px-6">{footer}</footer>}
+        {footer != null && <div className="min-w-0 shrink-0 border-t px-4 py-3 sm:px-6">{footer}</div>}
       </div>
     </div>,
     document.body,

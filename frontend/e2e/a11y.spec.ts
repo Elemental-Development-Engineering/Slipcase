@@ -144,11 +144,12 @@ for (const scheme of ["light", "dark"] as const) {
 
       await screen(page, "Library, cozy", "/library", () => expect(page.getByRole("link", { name: /A11y Book/ }).first()).toBeVisible(), failures);
       await screen(page, "Library, compact with filters", "/library?view=compact&type=BOOK&sort=-title", () => expect(page.getByRole("link", { name: /A11y Book/ }).first()).toBeVisible(), failures);
-      await page.getByRole("button", { name: /^Filters/ }).click();
+      const filters = page.getByRole("button", { name: "Filters, 2 active", exact: true });
+      await filters.click();
       await expect(page.getByRole("dialog", { name: "Filter and sort" }).getByRole("button", { name: "Close" })).toBeFocused();
       await check(page, "Library, filters open", failures);
       await page.keyboard.press("Escape");
-      await expect(page.getByRole("button", { name: /^Filters/ })).toBeFocused();
+      await expect(filters).toBeFocused();
       await screen(page, "Library, list", "/library?view=list", () => expect(page.getByRole("link", { name: /A11y Book/ }).first()).toBeVisible(), failures);
       await screen(page, "Library, table", "/library?view=table", () => expect(page.getByRole("table")).toBeVisible(), failures);
       await screen(page, "Library, filtered to nothing", "/library?q=zzzznothingmatches", () => expect(page.getByText(/No matches for/)).toBeVisible(), failures);

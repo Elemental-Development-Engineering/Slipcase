@@ -255,14 +255,18 @@ export function ScanPage() {
     <Button
       type="button"
       variant="outline"
-      aria-label={photoLabel}
       title={photoLabel}
       className={compact ? "shrink-0 px-0 sm:px-3" : "h-auto min-w-0 whitespace-normal"}
       onClick={() => photoInput.current?.click()}
       disabled={busyPhoto}
     >
       <Camera className="size-4 shrink-0" aria-hidden />
-      {compact ? <span className="hidden sm:inline">{busyPhoto ? "Reading…" : "Photo"}</span> : photoLabel}
+      {compact ? (
+        <>
+          <span className="sr-only sm:hidden">{photoLabel}</span>
+          <span className="hidden sm:inline">{busyPhoto ? "Reading…" : "Photo"}</span>
+        </>
+      ) : photoLabel}
     </Button>
   );
   const typedForm = (
@@ -298,16 +302,13 @@ export function ScanPage() {
       className="shrink-0 gap-1 rounded-full px-3"
       aria-haspopup="dialog"
       aria-expanded={recentOpen}
-      aria-label={session.items.length > 0 ? `Recent ${session.items.length}` : "Recent"}
       disabled={busyPhoto}
       onClick={openRecent}
     >
       <History className="hidden size-4 sm:block" aria-hidden />
-      Recent
-      {session.items.length > 0 && (
-        live
-          ? <span className="rounded-full bg-muted px-1.5 text-xs tabular-nums">{session.items.length}</span>
-          : <span>({session.items.length})</span>
+      {!live && session.items.length > 0 ? `Recent (${session.items.length})` : "Recent"}
+      {live && session.items.length > 0 && (
+        <span className="rounded-full bg-muted px-1.5 text-xs tabular-nums">{session.items.length}</span>
       )}
     </Button>
   );

@@ -33,7 +33,7 @@ describe("R1-05: the scan session belongs to one signed-in user", () => {
     act(() => void recordItem({ code: "9780000000026", title: null, outcome: "pending", retry: { body: retryBody, key: "k-1" } }));
     expect(scanKeys()).toEqual([expect.stringContaining("u1")]);
     expect(screen.queryByTestId("recent-list")).not.toBeInTheDocument();
-    const trigger = screen.getByRole("button", { name: "Recent 1" });
+    const trigger = screen.getByRole("button", { name: "Recent (1)" });
     await user.click(trigger);
     const recent = within(screen.getByRole("dialog", { name: "Recent scans" }));
     expect(recent.getByRole("button", { name: "Retry" })).toBeInTheDocument();

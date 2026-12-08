@@ -24,9 +24,9 @@ function matchDesktop(initial: boolean) {
     addEventListener: events.addEventListener.bind(events),
     removeEventListener: events.removeEventListener.bind(events),
   })));
-  return (next: boolean) => {
+  return (next: boolean, notify = true) => {
     matches = next;
-    events.dispatchEvent(new Event("change"));
+    if (notify) events.dispatchEvent(new Event("change"));
   };
 }
 
@@ -125,19 +125,19 @@ describe("Home Shelf", () => {
       ...loggedIn,
       [search]: { body: page([]) },
       "GET /api/v1/auth/me": { body: { ...meBody, effective_scopes: [...meBody.effective_scopes, "proposals:approve"] } },
-      [proposals]: { body: { ...page([]), total: 4 } },
+      [proposals]: { body: { ...page([]), total: 2 } },
     });
     const user = userEvent.setup();
     const { qc } = renderApp("/");
-    expect(await screen.findByRole("link", { name: "4 waiting for review" })).toHaveAttribute("href", "/review");
-    const more = screen.getByRole("button", { name: "More, 4 waiting for review" });
+    expect(await screen.findByRole("link", { name: "2 waiting for review" })).toHaveAttribute("href", "/review");
+    const more = screen.getByRole("button", { name: "More, 2 waiting for review" });
     await user.click(more);
     const dialog = within(screen.getByRole("dialog", { name: "More" }));
-    expect(dialog.getByRole("link", { name: /Review.*4 waiting/ })).toHaveAttribute("href", "/review");
+    expect(dialog.getByRole("link", { name: "Review, 2 waiting" })).toHaveAttribute("href", "/review");
     api.set(proposals, { body: page([]) });
     await act(() => qc.invalidateQueries({ queryKey: PENDING_COUNT_KEY }));
     await waitFor(() => expect(more).toHaveAccessibleName("More"));
-    expect(screen.queryByRole("link", { name: "4 waiting for review" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "2 waiting for review" })).not.toBeInTheDocument();
     expect(dialog.getByRole("link", { name: "Review" })).toBeInTheDocument();
   });
 
@@ -164,6 +164,27 @@ describe("Home Shelf", () => {
 });
 
 describe("Adaptive app shell", () => {
+  it.each([true, false])("returns focus to the desktop Display button after resizing (change event before Escape: %s)", async (notify) => {
+    const resize = matchDesktop(false);
+    mockApi({ ...loggedIn, [search]: { body: page([]) } });
+    const user = userEvent.setup();
+    renderApp("/");
+
+    const mobileTrigger = await screen.findByRole("button", { name: "Display preferences" });
+    await user.click(mobileTrigger);
+    const sheet = screen.getByRole("dialog", { name: "Display preferences" });
+    expect(within(sheet).getByRole("button", { name: "System" })).toHaveFocus();
+
+    // The media query can already match while its change event is still pending.
+    act(() => resize(true, notify));
+    expect(sheet).toBeInTheDocument();
+    await user.keyboard("{Escape}");
+    expect(sheet).not.toBeInTheDocument();
+    expect(mobileTrigger).not.toBeInTheDocument();
+    const desktopTrigger = within(screen.getByRole("complementary")).getByRole("button", { name: "Display preferences" });
+    expect(desktopTrigger).toHaveFocus();
+  });
+
   it("uses mobile bottom tabs and moves between More, Display and a secondary page", async () => {
     mockApi({ ...loggedIn, [search]: { body: page([]) } });
     const user = userEvent.setup();
@@ -191,7 +212,8 @@ describe("Adaptive app shell", () => {
     const moreSheet = within(sheet);
     expect(more).toHaveAttribute("aria-expanded", "true");
     expect(moreSheet.getByRole("button", { name: "Sign out Ada" })).toBeInTheDocument();
-    expect(moreSheet.getByRole("link", { name: "Account" })).toHaveAccessibleDescription("Ada · admin");
+    expect(sheet).toHaveAccessibleDescription("Ada · admin");
+    expect(moreSheet.getByRole("link", { name: "Account" })).toBeInTheDocument();
     expect(moreSheet.getByRole("link", { name: "Add title manually" })).toHaveAttribute("href", "/add");
     await user.keyboard("{Escape}");
     expect(sheet).not.toBeInTheDocument();

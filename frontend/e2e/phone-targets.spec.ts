@@ -219,7 +219,7 @@ test("every main screen: 44 px tap targets and no horizontal scroll at 360 and 3
   await sweep(page, "Scan confirmation");
   await expect(scanResult.getByRole("button", { name: "Add this copy" })).toBeInViewport({ ratio: 1 });
   await scanResult.getByRole("button", { name: "Skip" }).click();
-  await page.getByRole("button", { name: "Recent 1" }).click();
+  await page.getByRole("button", { name: "Recent (1)", exact: true }).click();
   await expect(page.getByRole("dialog", { name: "Recent scans" })).toBeVisible();
   await sweep(page, "Recent scans");
   await visit(page, "/places", () => expect(page.getByRole("heading", { level: 1 })).toBeVisible());
@@ -266,7 +266,8 @@ test("every main screen: 44 px tap targets and no horizontal scroll at 360 and 3
   await sweep(page, "Activity, timeline");
   await visit(page, "/activity?person=all", () => expect(page.getByRole("list", { name: "Household" })).toBeVisible());
   await sweep(page, "Activity, household");
-  await visit(page, `/works/${created.work.id}`, () => expect(page.getByRole("region", { name: "Reading" }).getByRole("button", { name: /^Mark finished/ })).toBeVisible());
+  await visit(page, `/works/${created.work.id}`, () => expect(page.getByRole("region", { name: "Reading" })
+    .getByRole("button", { name: "Mark finished: E2E Phone Sweep (E2E Sweep Reader)", exact: true })).toBeVisible());
   await sweep(page, "Work detail, reading panel");
   await visit(page, `/works/${series.id}`, () => expect(page.getByRole("region", { name: "Watching" }).getByText("Watched (whole series)")).toBeVisible());
   await sweep(page, "Work detail, series watched");

@@ -87,8 +87,14 @@ export function DetailCover({ images, fallback, onOpen, ...props }: DetailCoverP
   const cover = image ? { image_id: image.id, url_320: variantSrc(image, 320) ?? null, width: image.width, height: image.height } : fallback;
 
   return (
-    <button type="button" aria-label="Open photos" onClick={onOpen} className="min-h-11 min-w-11 shrink-0 self-start rounded-lg">
+    <div className="relative shrink-0 self-start">
       <CoverTile {...props} cover={cover} size="md" decorative className="w-20 sm:w-32" />
-    </button>
+      <button
+        type="button"
+        aria-label="Open photos"
+        onClick={onOpen}
+        className="absolute inset-0 min-h-11 min-w-11 rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+      />
+    </div>
   );
 }

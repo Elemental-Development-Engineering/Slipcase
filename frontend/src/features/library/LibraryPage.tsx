@@ -146,15 +146,17 @@ export function LibraryPage() {
               type="button"
               aria-haspopup="dialog"
               aria-expanded={sheet.kind === "open"}
-              aria-label={activeKeys.length > 0 ? `Filters, ${activeKeys.length} active` : undefined}
               onClick={() => dispatchSheet({ type: "open" })}
             >
               <SlidersHorizontal className="size-4" aria-hidden />
-              Filters
+              <span aria-hidden={activeKeys.length > 0 || undefined}>Filters</span>
               {activeKeys.length > 0 && (
-                <span aria-hidden className="rounded-full bg-accent-soft px-1.5 text-xs leading-5 text-accent tabular-nums">
-                  {activeKeys.length}
-                </span>
+                <>
+                  <span className="sr-only">Filters, {activeKeys.length} active</span>
+                  <span aria-hidden className="rounded-full bg-accent-soft px-1.5 text-xs leading-5 text-accent tabular-nums">
+                    {activeKeys.length}
+                  </span>
+                </>
               )}
             </button>
           </Button>

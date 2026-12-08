@@ -66,10 +66,26 @@ export function useModalFocus(open: boolean, onClose: () => void, fallbackFocus?
       openModals.splice(openModals.indexOf(dialog), 1);
       document.removeEventListener("keydown", onKeyDown);
       document.removeEventListener("focusin", onFocusIn);
-      if (wasTopModal) {
-        const target = opener?.isConnected && opener !== document.body && canFocus(opener) ? opener : fallbackFocus?.current;
-        if (target && canFocus(target)) target.focus();
+      if (!wasTopModal) return;
+
+      if (opener?.isConnected && opener !== document.body && canFocus(opener)) {
+        opener.focus();
+        return;
       }
+      const fallback = fallbackFocus?.current;
+      if (fallback?.isConnected && canFocus(fallback)) {
+        fallback.focus();
+        return;
+      }
+      if (!fallbackFocus) return;
+
+      // If closing also replaces the trigger, React attaches the new ref after layout cleanup.
+      const remainingModal = openModals.at(-1);
+      queueMicrotask(() => {
+        if (openModals.at(-1) !== remainingModal || document.activeElement !== document.body) return;
+        const target = fallbackFocus.current;
+        if (target?.isConnected && canFocus(target)) target.focus();
+      });
     };
   }, [open, fallbackFocus]);
 
