@@ -1,0 +1,7 @@
+---
+import { createInitialStageState } from "../../lib/stage-machine";
+import { matches, type Field } from "./bindings";
+interface Props { field: Field; values: string; class?: string }
+const { field, values, class: className } = Astro.props;
+---
+<div class={className} data-show-field={field} data-values={values} hidden={!matches(createInitialStageState().vignette, field, values)}><slot /></div>

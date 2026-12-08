@@ -1,0 +1,52 @@
+---
+import Header from "../components/landing/Header.astro";
+import HeroSplit from "../components/landing/HeroSplit.astro";
+import DomainModelBand from "../components/landing/DomainModelBand.astro";
+import HumanAgentBand from "../components/landing/HumanAgentBand.astro";
+import QuickDeployBand from "../components/landing/QuickDeployBand.astro";
+import Footer from "../components/landing/Footer.astro";
+import ThemeInit from "../components/ThemeInit.astro";
+import { SITE_URL, withBase } from "../config/site";
+import "../styles/tokens.css";
+import "../styles/landing.css";
+
+const title = "Slipcase — Every copy, accounted for.";
+const description = "A self-hosted household catalog for the books, films, and TV series you own, with per-person reading and viewing history. Built for humans and AI agents.";
+const canonical = new URL(withBase("/"), SITE_URL).href;
+const image = new URL(withBase("/og-card.png"), SITE_URL).href;
+---
+<!doctype html>
+<html lang="en" data-theme="dark">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <ThemeInit />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    <link rel="canonical" href={canonical} />
+    <link rel="icon" type="image/svg+xml" href={withBase("/favicon.svg")} />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Slipcase" />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:url" content={canonical} />
+    <meta property="og:image" content={image} />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content={title} />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:image" content={image} />
+    <meta name="twitter:image:alt" content={title} />
+  </head>
+  <body>
+    <a class="skip" href="#content">Skip to content</a>
+    <Header />
+    <main id="content" tabindex="-1">
+      <HeroSplit />
+      <DomainModelBand />
+      <HumanAgentBand />
+      <QuickDeployBand />
+    </main>
+    <Footer />
+  </body>
+</html>

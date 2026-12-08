@@ -1,0 +1,46 @@
+---
+interface Props { commandId: string; label: string; code: string }
+const { commandId, label, code } = Astro.props;
+---
+<div class="copy-card" data-copy-card={commandId}>
+  <div class="terminal-bar"><span class="terminal-label"><span aria-hidden="true">❯</span> {label}</span>
+    <button type="button" aria-label={`Copy ${label}`} data-copy>Copy</button>
+  </div>
+  <pre tabindex="0" aria-label={label}><code>{code}</code></pre>
+  <span class="visually-hidden" role="status" aria-atomic="true" data-feedback></span>
+</div>
+<script>
+  import { transitionCopy, type CopyState } from "../../lib/ui-machines";
+  document.querySelectorAll<HTMLElement>("[data-copy-card]").forEach(card => {
+    const commandId = card.dataset.copyCard!;
+    const code = card.querySelector("code")!;
+    const button = card.querySelector<HTMLButtonElement>("button")!;
+    const status = card.querySelector<HTMLElement>("[data-feedback]")!;
+    let state: CopyState = { status: "idle" };
+    let timer: number | undefined;
+    let latestAttempt = 0;
+
+    function render() {
+      button.textContent = { idle: "Copy", copied: "Copied ✓", failed: "Retry copy" }[state.status];
+      status.textContent = { idle: "", copied: "Command copied.", failed: "Copy failed. Select the command to copy it manually." }[state.status];
+    }
+    button.addEventListener("click", async () => {
+      const attempt = ++latestAttempt;
+      window.clearTimeout(timer);
+      let result: "success" | "failure";
+      try {
+        await navigator.clipboard.writeText(code.textContent ?? "");
+        result = "success";
+      } catch {
+        result = "failure";
+      }
+      if (attempt !== latestAttempt) return;
+      state = transitionCopy(state, { type: result, commandId });
+      render();
+      timer = window.setTimeout(() => {
+        state = transitionCopy(state, { type: "reset", commandId });
+        render();
+      }, 3500);
+    });
+  });
+</script>

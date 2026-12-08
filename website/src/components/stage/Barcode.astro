@@ -1,0 +1,19 @@
+---
+interface Props { code: string }
+const { code } = Astro.props;
+// EAN-13 encodes the leading digit in the parity of the six left symbols.
+// A UPC-A has the same bars as a zero-prefixed EAN-13.
+const digits = code.padStart(13, "0");
+const left = ["0001101","0011001","0010011","0111101","0100011","0110001","0101111","0111011","0110111","0001011"];
+const parity = ["LLLLLL","LLGLGG","LLGGLG","LLGGGL","LGLLGG","LGGLLG","LGGGLL","LGLGLG","LGLGGL","LGGLGL"];
+const inverse = (word: string) => Array.from(word, bit => bit === "1" ? "0" : "1").join("");
+const bars = Array.from(digits.slice(1), (digit, i) => {
+  const word = left[Number(digit)];
+  if (i >= 6) return inverse(word);
+  return parity[Number(digits[0])][i] === "L" ? word : Array.from(inverse(word)).reverse().join("");
+});
+const pattern = "101" + bars.slice(0, 6).join("") + "01010" + bars.slice(6).join("") + "101";
+---
+<svg class="ps-barcode" viewBox="-10 0 115 30" aria-hidden="true" shape-rendering="crispEdges">
+  {Array.from(pattern, (bit, x) => bit === "1" && <rect x={x} y="0" width="1" height={x < 3 || x > 91 || (x > 44 && x < 50) ? 30 : 27} fill="currentColor"/>)}
+</svg>

@@ -1,0 +1,27 @@
+---
+import CopyCode from "./CopyCode.astro";
+import { RELEASE_STATUS, REPO_URL, withBase } from "../../config/site";
+const install = `curl -fSLo install.sh --proto '=https' --proto-redir '=https' ${REPO_URL}/releases/latest/download/install.sh && sh install.sh`;
+const measures = [
+  ["6.7", "ms", "p95 FTS title search"],
+  ["3.9", "ms", "p95 owned barcode resolve"],
+  ["151", "MB", "Idle server RSS"],
+  ["0", "", "Lock errors at household pace"],
+];
+---
+<section class="band" aria-labelledby="deploy-title"><div class="wrap">
+  <p class="section-label">03 · Self-hosting &amp; benchmarks</p>
+  <div class="band-columns">
+    <div><h2 id="deploy-title">Run it at home.</h2><p class="band-copy">Bring a Linux or macOS host with Docker Compose. The installer returns a one-time setup link.</p>
+      <CopyCode commandId="install" label="Install Slipcase" code={install}/>
+      {RELEASE_STATUS.preRelease && <p class="install-note">{RELEASE_STATUS.note} <a href={withBase("/docs/synced/install/")}>Install guide →</a></p>}
+      <p class="annotation">For live phone scanning over HTTPS, run <code>tailscale serve --bg http://127.0.0.1:8080</code> on the host.</p>
+      <div class="quick-ops"><strong>Host CLI</strong>{["status", "backup", "restore --verify-only", "doctor"].map(op => <code>{op}</code>)}</div>
+    </div>
+    <div class="benchmark"><h3>Measured at household scale</h3>
+      <p>10,000 Works / 20,000 Holdings<br/>Native Apple M1 Pro arm64 · <code>make perf</code></p>
+      <dl class="metric-grid">{measures.map(([value, unit, label]) => <div><dt>{label}</dt><dd>{value} <small>{unit}</small></dd></div>)}</dl>
+      <div class="text-links"><a href={withBase("/docs/synced/performance/")}>Full benchmarks →</a><a href={withBase("/docs/synced/security/")}>Security model →</a></div>
+    </div>
+  </div>
+</div></section>

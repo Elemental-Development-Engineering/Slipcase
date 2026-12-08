@@ -1,0 +1,66 @@
+---
+import { randomUUID } from "node:crypto";
+import { STAGE_TABS, type ScreenshotSlide } from "../../lib/stage-machine";
+import { withBase } from "../../config/site";
+import ModelPanel from "./ModelPanel.astro";
+import ScanPanel from "./ScanPanel.astro";
+import AgentsPanel from "./AgentsPanel.astro";
+import HistoryPanel from "./HistoryPanel.astro";
+import OpsPanel from "./OpsPanel.astro";
+import Icon from "./Icon.astro";
+import "./stage.css";
+
+interface Props { screenshots?: readonly ScreenshotSlide[] }
+const { screenshots = [] } = Astro.props;
+const id = "product-stage-" + randomUUID();
+const labels = { model: "Model", scan: "Scan", agents: "Agents", history: "History", ops: "Ops" };
+const titles = { model: "Catalog model", scan: "Phone scanner", agents: "Agent desk", history: "Activity history", ops: "Homelab" };
+const panels = { model: ModelPanel, scan: ScanPanel, agents: AgentsPanel, history: HistoryPanel, ops: OpsPanel };
+const slides = STAGE_TABS.map(tab => screenshots.find(slide => slide.id === tab));
+function imagePath(src: string) {
+  if (!src.trim() || /^([a-z][a-z\d+.-]*:|\/\/)/i.test(src.trim()) || /[\\\s\x00-\x1f]/.test(src)) {
+    throw new Error("ProductStage screenshots require local, URL-encoded asset paths.");
+  }
+  return src.startsWith(withBase("/")) ? src : withBase(src);
+}
+---
+<slipcase-product-stage class="ps-stage" role="region" aria-label="Interactive product preview">
+  <div class="ps-chrome">
+    <div class="ps-brand"><Icon name="layers" size={15}/><span>Slipcase · Interactive preview</span></div>
+    <span class="ps-slide-label" data-current-label>{slides[0]?.label ?? titles.model}</span>
+    <div class="ps-chrome-controls">
+      <span class="ps-counter" data-counter>1 / 5</span>
+      <button class="ps-icon-button ps-playback" type="button" data-playback aria-label="Pause automatic playback" aria-pressed="true" title="Pause automatic playback">
+        <span data-icon="pause"><Icon name="pause" size={15}/></span><span data-icon="play" hidden><Icon name="play" size={15}/></span>
+      </button>
+    </div>
+  </div>
+  <div class="ps-window">
+    {STAGE_TABS.map((tab, i) => {
+      const slide = slides[i];
+      const Panel = panels[tab];
+      return <section class="ps-panel" role="tabpanel" tabindex="0" id={id + "-panel-" + tab}
+        aria-labelledby={id + "-tab-" + tab} data-panel={tab} data-label={slide?.label ?? titles[tab]} hidden={i !== 0}>
+        {slide ? <figure class="ps-screenshot">
+          <img class:list={[slide.lightSrc && "ps-dark-image"]} src={imagePath(slide.darkSrc)} alt={slide.alt}/>
+          {slide.lightSrc && <img class="ps-light-image" src={imagePath(slide.lightSrc)} alt={slide.alt}/>}
+          <figcaption><strong>{slide.label}</strong><p>{slide.caption}</p></figcaption>
+        </figure> : <Panel/>}
+      </section>;
+    })}
+  </div>
+  <nav class="ps-nav" aria-label="Preview navigation">
+    <button type="button" class="ps-icon-button ps-prev" data-step="prev" aria-label="Previous vignette"><Icon name="prev" size={15}/></button>
+    <div role="tablist" aria-label="Product vignettes" class="ps-tablist">
+      {STAGE_TABS.map((tab, i) => <button type="button" role="tab" id={id + "-tab-" + tab} data-tab={tab}
+        aria-controls={id + "-panel-" + tab} aria-selected={i === 0} tabindex={i === 0 ? 0 : -1}>
+        <span class="ps-tab-num">0{i + 1}</span> {labels[tab]}
+      </button>)}
+    </div>
+    <button type="button" class="ps-icon-button ps-next" data-step="next" aria-label="Next vignette"><Icon name="next" size={15}/></button>
+  </nav>
+  <span class="ps-sr" role="status" aria-atomic="true" data-announcement></span>
+</slipcase-product-stage>
+<script>
+  import "./stage-client";
+</script>

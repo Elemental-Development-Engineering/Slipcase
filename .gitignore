@@ -14,6 +14,10 @@ build/
 # Node
 node_modules/
 frontend/dist/
+website/node_modules/
+website/dist/
+website/.astro/
+website/src/content/docs/docs/synced/
 playwright-report/
 test-results/
 

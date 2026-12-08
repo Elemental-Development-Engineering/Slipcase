@@ -1,0 +1,17 @@
+---
+import { benchmark, commands } from "../../data/stage-demos";
+import { entries } from "./bindings";
+import Action from "./Action.astro";
+import Match from "./Match.astro";
+import Icon from "./Icon.astro";
+---
+<header class="ps-heading"><h3>Host console</h3><Icon name="terminal"/></header>
+<div class="ps-switch" role="group" aria-label="Host CLI command">{entries(commands).map(([command, item]) =>
+  <Action event={{type: "OPS_SELECT_COMMAND", command}} field="command" value={command}>{item.label}</Action>)}</div>
+{entries(commands).map(([command, item]) => <Match field="command" values={command}><div class="ps-terminal">
+  <div class="ps-kicker">Host CLI</div><pre><code><span aria-hidden="true">$ </span>{item.command}</code></pre><p>{item.detail}</p>
+</div></Match>)}
+<div class="ps-section-label"><span>Measured performance</span></div>
+<h4 class="ps-dataset">{benchmark.dataset}</h4><p class="ps-meta">{benchmark.host} · Local lookups</p>
+<dl class="ps-metrics">{benchmark.metrics.map(metric => <div><dt>{metric.label}</dt><dd>{metric.value}</dd></div>)}</dl>
+<p class="ps-stack">{benchmark.deployment}</p>

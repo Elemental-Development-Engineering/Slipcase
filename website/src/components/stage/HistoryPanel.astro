@@ -1,0 +1,20 @@
+---
+import { people, filters } from "../../data/stage-demos";
+import { entries } from "./bindings";
+import Action from "./Action.astro";
+import Match from "./Match.astro";
+---
+<header class="ps-heading"><h3>Activity journal</h3><span class="ps-meta">Household</span></header>
+<div class="ps-switch" role="group" aria-label="Household profile">{entries(people).map(([person, item]) =>
+  <Action event={{type: "HISTORY_SET_PERSON", person}} field="person" value={person}>{item.name}</Action>)}</div>
+{entries(people).map(([person, item]) => <Match field="person" values={person}>
+  <div class="ps-profile"><span class="ps-monogram" aria-hidden="true">{item.name[0]}</span><div><div class="ps-kicker">Personal journal</div><h4>{item.name}</h4><p>{item.role}</p></div></div>
+  <div class="ps-section-label"><span>Reading &amp; viewing sessions</span></div>
+  <div class="ps-copies" role="group" aria-label="Activity filter">{entries(filters).map(([filter, label]) =>
+    <Action event={{type: "HISTORY_SET_FILTER", filter}} field="filter" value={filter}>{label}</Action>)}</div>
+  <ul class="ps-sessions">{item.sessions.map(session =>
+    <li data-show-field="filter" data-values={["all", session.active && "active", !session.owned && "unowned"].filter(Boolean).join(" ")}>
+      <div class="ps-session-line"><span class="ps-chip">{session.status}</span><h5>{session.title}</h5></div><p>{session.context}</p>
+    </li>)}</ul>
+  {!item.sessions.some(s => !s.owned) && <Match field="filter" values="unowned" class="ps-empty">No sessions for unowned titles.</Match>}
+</Match>)}

@@ -1,0 +1,13 @@
+---
+import Mark from "../../assets/slipcase-mark.svg";
+import { DOCS_ROOT, REPO_URL, withBase } from "../../config/site";
+const links = [
+  ["Docs", DOCS_ROOT], ["Install", "/docs/synced/install/"], ["Agent guide", "/docs/synced/agent-guide/"],
+  ["Security policy", "/docs/synced/security-policy/"], ["Changelog", "/docs/synced/changelog/"], ["GitHub", REPO_URL],
+];
+---
+<footer class="archive-footer"><div class="wrap footer-inner"><div>
+  <a class="wordmark" href={withBase("/")}><Mark aria-hidden="true"/>Slipcase</a>
+  <p>Every copy, accounted for.</p>
+</div><nav aria-label="Footer">{links.map(([label, href]) => <a href={withBase(href)}>{label}</a>)}</nav>
+<small>MIT License</small></div></footer>

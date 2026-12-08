@@ -6,7 +6,8 @@ SHELL := /bin/sh
 .PHONY: help dev dev-backend dev-frontend lint lint-backend lint-frontend lint-cli lint-rust lint-shell test \
         test-backend test-frontend test-cli test-rust test-e2e api-schema api-schema-check agent-tools agent-tools-check migrate \
         seed-demo build build-host-cli backup restore-test smoke check-assets licenses notices audit test-scripts \
-        image-scan notices-check gate build-multiarch ci ci-full perf install-e2e
+        image-scan notices-check gate build-multiarch ci ci-full perf install-e2e \
+        website-dev website-build website-test website-check
 
 DEV_DATA ?= $(CURDIR)/.dev-data
 IMAGE    ?= slipcase:dev
@@ -163,3 +164,15 @@ ci: ## Run the GitHub CI checks and container verification locally
 	$(MAKE) image-scan gate
 
 ci-full: ci build-multiarch ## `ci` plus the multi-arch build
+
+website-dev: ## Start the website dev server
+	cd website && pnpm dev
+
+website-build: ## Build the GitHub Pages website
+	cd website && pnpm build
+
+website-test: ## Run website unit tests
+	cd website && pnpm test
+
+website-check: ## Verify the website build, assets, and internal links
+	cd website && pnpm check

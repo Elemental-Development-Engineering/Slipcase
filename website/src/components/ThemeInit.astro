@@ -1,0 +1,9 @@
+<script is:inline>
+  (() => {
+    let mode = 'dark';
+    try {
+      if (localStorage.getItem('starlight-theme') === 'light') mode = 'light';
+    } catch { /* Storage is optional in private browsing. */ }
+    document.documentElement.dataset.theme = mode;
+  })();
+</script>

@@ -1,0 +1,30 @@
+---
+import { transports, proposal } from "../../data/stage-demos";
+import { entries } from "./bindings";
+import Action from "./Action.astro";
+import Match from "./Match.astro";
+---
+<header class="ps-heading ps-agent-heading">
+  <h3>Proposal review</h3>
+  <div class="ps-switch" role="group" aria-label="Agent transport">{entries(transports).map(([transport, item]) =>
+    <Action event={{type: "AGENT_SET_TRANSPORT", transport}} field="transport" value={transport}>{item.label}</Action>)}</div>
+</header>
+{entries(transports).map(([transport, item]) => <Match field="transport" values={transport}>
+  <div class="ps-terminal"><div class="ps-kicker">{transport === "mcp" ? "/mcp · tools/call" : "Terminal"} · Sponsor {proposal.sponsor}</div>
+  <pre class="ps-request"><code>{item.request}</code></pre>
+  <div class="ps-micro">{item.token} · {item.scopes}</div></div>
+  <div class="ps-proposal">
+    <div class="ps-section-label"><span>{item.response}</span><span>{item.origin}</span></div>
+    <div class="ps-micro">Proposal {proposal.id.slice(0, 8)}… · {transport === "mcp" ? "UpdateRelease" : "CommitIntake"}</div>
+    <div class="ps-diff"><code>{proposal.field}</code><div><del>{proposal.before}</del><span aria-hidden="true"> → </span><ins>{proposal.after}</ins></div></div>
+    <span class="ps-micro">{proposal.reasons[transport]}</span>
+  </div>
+</Match>)}
+<Match field="review" values="pending"><div class="ps-block ps-review"><div class="ps-kicker">Pending · Reviewer Maya</div>
+  <p>Check the edition against the package, then decide.</p>
+  <div class="ps-actions"><Action class="ps-primary" event={{type: "AGENT_DECIDE_PROPOSAL", decision: "approved"}}>Approve &amp; Commit</Action>
+  <Action event={{type: "AGENT_DECIDE_PROPOSAL", decision: "rejected"}}>Reject</Action></div>
+</div></Match>
+{(["approved", "rejected"] as const).map(review => <Match field="review" values={review}><div class="ps-block ps-review">
+  <div class="ps-kicker">{review} · AuditEvent</div><p>{proposal[review]}</p><Action event={{type: "AGENT_RESET_PROPOSAL"}}>Replay review</Action>
+</div></Match>)}

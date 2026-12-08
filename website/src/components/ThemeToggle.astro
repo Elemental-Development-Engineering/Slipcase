@@ -1,0 +1,48 @@
+<button type="button" class="theme-toggle" data-theme-toggle aria-label="Light theme" aria-pressed="false" title="Toggle light theme">
+  <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true">
+    <g class="sun"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></g>
+    <path class="moon" d="M20.4 14.1A8.5 8.5 0 0 1 9.9 3.6a8.5 8.5 0 1 0 10.5 10.5Z"/>
+  </svg>
+</button>
+
+<script>
+  import { defaultTheme, transitionTheme, type ThemeState } from "../lib/ui-machines";
+
+  const key = "starlight-theme";
+  const buttons = document.querySelectorAll<HTMLButtonElement>("[data-theme-toggle]");
+  let state: ThemeState = defaultTheme;
+
+  function render() {
+    document.documentElement.dataset.theme = state.mode;
+    buttons.forEach(button => button.setAttribute("aria-pressed", String(state.mode === "light")));
+  }
+
+  function restore() {
+    try {
+      state = transitionTheme(state, { type: "restore", value: localStorage.getItem(key) });
+    } catch { /* Keep the in-memory choice if storage is blocked. */ }
+    render();
+  }
+  restore();
+  window.addEventListener("pageshow", restore);
+  window.addEventListener("storage", event => {
+    if (event.key === key || event.key === null) restore();
+  });
+  buttons.forEach(button => button.addEventListener("click", () => {
+    state = transitionTheme(state, { type: "toggle" });
+    try { localStorage.setItem(key, state.mode); } catch { /* Apply for this page. */ }
+    render();
+  }));
+</script>
+
+<style>
+  .theme-toggle {
+    display: inline-grid; place-items: center; flex: none; width: 34px; height: 34px;
+    border: 1px solid var(--sc-border); border-radius: 50%; background: var(--sc-bg-elevated);
+    color: var(--sc-text-muted); cursor: pointer;
+  }
+  .theme-toggle:hover, .theme-toggle:focus-visible { color: var(--sc-accent); border-color: currentColor; }
+  .theme-toggle:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+  .moon, :global([data-theme="light"]) .sun { display: none; }
+  :global([data-theme="light"]) .moon { display: block; }
+</style>

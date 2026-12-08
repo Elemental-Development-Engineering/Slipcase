@@ -1,0 +1,51 @@
+:root {
+  --sl-nav-height: 60px;
+  --sl-font: var(--sc-font-sans);
+  --sl-font-mono: var(--sc-font-mono);
+
+  --sl-color-white: var(--sc-text);
+  --sl-color-gray-1: var(--sc-text);
+  --sl-color-gray-2: var(--sc-text-muted);
+  --sl-color-gray-3: var(--sc-text-subtle);
+  --sl-color-gray-4: var(--sc-border-strong);
+  --sl-color-gray-5: var(--sc-border);
+  --sl-color-gray-6: var(--sc-surface);
+  --sl-color-gray-7: var(--sc-bg-elevated);
+  --sl-color-black: var(--sc-bg);
+
+  --sl-color-accent-low: var(--sc-accent-soft);
+  --sl-color-accent: var(--sc-accent);
+  --sl-color-accent-high: var(--sc-accent);
+  --sl-color-text: var(--sc-text-muted);
+  --sl-color-text-accent: var(--sc-accent);
+  --sl-color-text-invert: var(--sc-accent-fg);
+  --sl-color-bg: var(--sc-bg);
+  --sl-color-bg-nav: var(--sc-bg-elevated);
+  --sl-color-bg-sidebar: var(--sc-bg-elevated);
+  --sl-color-bg-inline-code: var(--sc-surface-2);
+  --sl-color-bg-accent: var(--sc-accent);
+  --sl-color-hairline-light: var(--sc-border);
+  --sl-color-hairline: var(--sc-border);
+  --sl-color-hairline-shade: var(--sc-border-strong);
+
+  --sl-color-orange-low: var(--sc-brass-soft);
+  --sl-color-orange: var(--sc-brass);
+  --sl-color-orange-high: var(--sc-brass);
+  --sl-color-green: var(--sc-success);
+  --sl-color-green-high: var(--sc-success);
+  --sl-color-red: var(--sc-danger);
+  --sl-color-red-high: var(--sc-danger);
+}
+
+.site-title { gap: .5rem; font: 550 28px/1 var(--sc-font-display); letter-spacing: -.045em; color: var(--sc-text); }
+.site-title img { width: 31px; height: 31px; }
+.content-panel :is(h1,h2,h3,h4,h5,h6) { font-family: var(--sc-font-display); color: var(--sc-text); font-weight: 500; letter-spacing: -.035em; }
+.content-panel h1 { line-height: 1.08; }
+.sidebar-content a[aria-current="page"] { background: var(--sc-accent-soft); color: var(--sc-accent); box-shadow: inset 2px 0 var(--sc-accent); }
+starlight-toc a[aria-current="true"] { color: var(--sc-accent); }
+.starlight-aside--note {
+  --sl-color-asides-text-accent: var(--sc-brass);
+  --sl-color-asides-border: var(--sc-brass);
+  background-color: var(--sc-brass-soft);
+}
+.expressive-code { --ec-brdCol: var(--sc-border); --ec-codeFontFml: var(--sc-font-mono); }

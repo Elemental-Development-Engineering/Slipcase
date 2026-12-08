@@ -1,0 +1,43 @@
+---
+import { models, type ModelDemo } from "../../data/stage-demos";
+import { entries } from "./bindings";
+import Action from "./Action.astro";
+import Match from "./Match.astro";
+import Icon from "./Icon.astro";
+---
+<header class="ps-heading"><h3>Catalog record</h3><span class="ps-meta">Work → Release → Holding</span></header>
+<div class="ps-switch" role="group" aria-label="Catalog example">
+  {entries(models).map(([example, demo]) => <Action event={{ type: "MODEL_SELECT_EXAMPLE", example }} field="example" value={example}>{demo.label}</Action>)}
+</div>
+{entries(models).map(([example, entry]) => {
+  const demo: ModelDemo = entry;
+  return <Match field="example" values={example} class="ps-record">
+    <div class="ps-work">
+      <div class:list={["ps-jacket", "ps-jacket-" + example]} aria-hidden="true">
+        <svg viewBox="0 0 100 110" fill="none" stroke="currentColor" stroke-width=".85">
+          {example === "novel" ? <>
+            {Array.from({length: 13}, (_, i) => <ellipse cx="50" cy="57" rx="34" ry="13" transform={`rotate(${i * 14} 50 57)`}/>)}
+            <circle cx="50" cy="57" r="4" fill="currentColor"/>
+          </> : example === "combo_4k" ? <>
+            <circle cx="58" cy="39" r="20"/>{Array.from({length: 10}, (_, i) => <path d={`M0 ${90-i*3} L${58+i} ${50+i*2} L100 ${64+i*3}`}/>)}
+          </> : <>{Array.from({length: 12}, (_, i) => <path d={`M${i*8} 98V${20+((i*37)%48)}h6v78`}/>)}</>}
+        </svg>
+      </div>
+      <div><div class="ps-kicker"><span class="ps-dot"></span>Work <span> / </span> {demo.kind.replace("_", " ")}</div>
+        <h4>{demo.title}</h4><p>{demo.credit} <span>·</span> {demo.year}</p></div>
+    </div>
+    <div class="ps-section-label"><span>Releases</span><span>{String(demo.releases.length).padStart(2, "0")}</span></div>
+    <div class="ps-releases">{demo.releases.map((release) => <div class="ps-release">
+      <span class="ps-glyph"><Icon name={release.formats.includes("EBOOK") ? "file" : example === "novel" ? "book" : "disc"} /></span>
+      <div><strong>{release.name}</strong><div class="ps-micro">{[release.identifier, ...release.formats].filter(Boolean).join(" · ")}</div>
+      {release.coverage && <div class="ps-coverage">{release.coverage.join(" · ")} (unverified specials)</div>}</div>
+    </div>)}</div>
+    <div class="ps-section-label"><span>Holdings</span><span>{String(demo.holdings.length).padStart(2, "0")}</span></div>
+    <div class="ps-copies" role="group" aria-label="Select an owned copy">{demo.holdings.map((_, index) =>
+      <Action event={{type: "MODEL_SELECT_HOLDING", index}} field="selectedHoldingIndex" value={String(index)}><Icon name="shelf" size={14} /> Copy #{index + 1}</Action>)}</div>
+    {demo.holdings.map((holding, i) => <Match field="selectedHoldingIndex" values={String(i)} class="ps-location">
+      <Icon name="pin" size={15}/><div><strong>{holding.location}</strong>{holding.conditionNote && <span> · {holding.conditionNote}</span>}
+      <div class="ps-micro">{holding.kind} · {demo.releases[holding.release].name}</div></div>
+    </Match>)}
+  </Match>;
+})}

@@ -1,0 +1,9 @@
+---
+import { createInitialStageState, type StageEvent } from "../../lib/stage-machine";
+import { matches, type Field } from "./bindings";
+interface Props { event: StageEvent; field?: Field; value?: string; class?: string; label?: string }
+const { event, field, value = "", class: className, label } = Astro.props;
+---
+<button type="button" class:list={["ps-action", className]} data-event={JSON.stringify(event)}
+  data-select-field={field} data-values={field && value} aria-label={label}
+  aria-pressed={field ? matches(createInitialStageState().vignette, field, value) : undefined}><slot /></button>

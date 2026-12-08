@@ -1,0 +1,48 @@
+@import "@fontsource-variable/inter";
+@import "@fontsource-variable/newsreader";
+@import "@fontsource-variable/newsreader/wght-italic.css";
+@import "@fontsource-variable/jetbrains-mono";
+
+:root,
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --sc-bg: #0b1115;
+  --sc-bg-elevated: #111a20;
+  --sc-surface: #162229;
+  --sc-surface-2: #1b292e;
+  --sc-border: #263740;
+  --sc-border-strong: #556c74;
+  --sc-text: #eef2ec;
+  --sc-text-muted: #b4c3bf;
+  --sc-text-subtle: #859894;
+  --sc-accent: #38b2ac;
+  --sc-accent-soft: #142c2f;
+  --sc-accent-fg: #0b1115;
+  --sc-brass: #d4a359;
+  --sc-brass-soft: #322919;
+  --sc-danger: #f29887;
+  --sc-success: #86c99c;
+  --sc-font-display: "Newsreader Variable", Georgia, serif;
+  --sc-font-sans: "Inter Variable", system-ui, sans-serif;
+  --sc-font-mono: "JetBrains Mono Variable", ui-monospace, monospace;
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+  --sc-bg: #f8f5ec;
+  --sc-bg-elevated: #fffdf8;
+  --sc-surface: #f0eadc;
+  --sc-surface-2: #f0e9df;
+  --sc-border: #d5cbb8;
+  --sc-border-strong: #9b9382;
+  --sc-text: #182226;
+  --sc-text-muted: #47565a;
+  --sc-text-subtle: #53605e;
+  --sc-accent: #166568;
+  --sc-accent-soft: #e5f0eb;
+  --sc-accent-fg: #fffdf8;
+  --sc-brass: #935e15;
+  --sc-brass-soft: #f5e8d4;
+  --sc-danger: #a13d32;
+  --sc-success: #25653b;
+}

@@ -1,0 +1,32 @@
+---
+import { DOCS_ROOT, RELEASE_STATUS, withBase } from "../../config/site";
+import Icon from "../stage/Icon.astro";
+import ProductStage from "../stage/ProductStage.astro";
+
+const capabilities = [
+  ["layers", "Work → Release → Holding", "Titles, editions, combo packs, and every copy kept distinct."],
+  ["scan", "Phone barcode scanning", "Live HTTPS camera scan, photo or typed input over HTTP."],
+  ["book", "Honest metadata", "Open Library & TMDB cite sources. Unverified pressings stay open."],
+  ["terminal", "REST, CLI & MCP parity", "slipcasectl and /mcp use scoped slp_ tokens."],
+  ["check", "Human-reviewed proposals", "Review the diff before uncertain changes commit."],
+  ["shelf", "Per-person history", "Track rereads, rewatches, and borrowed titles."],
+  ["disc", "Single container, SQLite", "WAL, FTS5, one volume. No Redis or telemetry."],
+  ["file", "Verified backups & Host CLI", "Scheduled archives, atomic restore, and a Rust ops helper."],
+] as const;
+---
+<section class="hero" aria-labelledby="hero-title">
+  <div class="hero-grid wrap">
+    <div class="hero-copy">
+      <div class="hero-eyebrow"><span class="section-label">Open source · MIT</span>
+        {RELEASE_STATUS.preRelease && <span class="release-chip">{RELEASE_STATUS.badgeLabel}</span>}
+      </div>
+      <h1 id="hero-title">Slipcase <em>Every copy, accounted for.</em></h1>
+      <p class="pitch">A self-hosted household catalog for the books, films, and TV series you own — physical and digital — and what each person has read or watched. One SQLite container built for humans and AI agents alike.</p>
+      <div class="cta-row"><a class="cta primary" href={withBase("/docs/synced/install/")}>Get started <span aria-hidden="true">→</span></a><a class="cta" href={withBase(DOCS_ROOT)}>Explore docs</a></div>
+      <ul class="capabilities">{capabilities.map(([icon, label, summary]) =>
+        <li><span class="cap-icon"><Icon name={icon} size={16}/></span><div><strong>{label}</strong><p>{summary}</p></div></li>
+      )}</ul>
+    </div>
+    <div class="stage-mount"><ProductStage /></div>
+  </div>
+</section>

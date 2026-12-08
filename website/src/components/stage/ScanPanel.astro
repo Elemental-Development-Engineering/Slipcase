@@ -1,0 +1,29 @@
+---
+import { samples } from "../../data/stage-demos";
+import { entries } from "./bindings";
+import Action from "./Action.astro";
+import Match from "./Match.astro";
+import Icon from "./Icon.astro";
+import Barcode from "./Barcode.astro";
+---
+<header class="ps-heading"><h3>Barcode intake</h3><Icon name="scan"/></header>
+<div class="ps-switch" role="group" aria-label="Sample barcode">{entries(samples).map(([sample, item]) =>
+  <Action event={{type: "SCAN_RUN_SAMPLE", sample}} field="sample" value={sample}>{item.label}</Action>)}</div>
+{entries(samples).map(([sample, item]) => <Match field="sample" values={sample}>
+  <div class="ps-scanner"><span class="ps-reticle"><Barcode code={item.code}/></span><code>{item.code}</code><span class="ps-meta">{item.scheme}</span></div>
+  <Match field="phase" values="ready"><div class="ps-block">
+    <div class="ps-kicker">Sample barcode</div><h4>Ready to resolve</h4><p>Check the identifier against the shelf and look for a matching title.</p>
+    <Action class="ps-primary" event={{type: "SCAN_RUN_SAMPLE", sample}}>Resolve barcode <Icon name="next" size={15}/></Action>
+  </div></Match>
+  <Match field="phase" values="resolved"><div class="ps-block">
+    <span class:list={["ps-chip", sample === "mass_market_upc" && "ps-warm"]}>{item.badge}</span><h4>{item.title}</h4><p>{item.detail}</p>
+    <div class="ps-actions">{sample === "mass_market_upc"
+      ? <Action class="ps-primary" event={{type: "SCAN_RUN_SAMPLE", sample: "isbn_book"}}>Try inside ISBN</Action>
+      : <Action class="ps-primary" event={{type: "SCAN_CONFIRM"}}>{sample === "isbn_book" ? "Confirm copy" : "Confirm title"}</Action>}
+      <Action event={{type: "SCAN_RESET"}}>Reset</Action></div>
+  </div></Match>
+  {"outcome" in item && <Match field="phase" values="confirmed"><div class="ps-block">
+    <span class="ps-chip"><Icon name="check" size={12}/> Confirmed</span><h4>{item.title}</h4><p>{item.outcome}</p>
+    <Action event={{type: "SCAN_RESET"}}>Scan again</Action>
+  </div></Match>}
+</Match>)}

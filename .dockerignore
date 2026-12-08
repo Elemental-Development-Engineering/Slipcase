@@ -17,6 +17,7 @@ backups/
 frontend/dist
 frontend/coverage
 frontend/playwright-report
+website/
 docs/
 tests/
 clients/

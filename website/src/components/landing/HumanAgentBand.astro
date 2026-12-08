@@ -1,0 +1,22 @@
+---
+import CopyCode from "./CopyCode.astro";
+import { withBase } from "../../config/site";
+const code = [
+  "slipcasectl scan resolve 043396521308",
+  "slipcasectl scan add 043396521308 \\",
+  "  --file entry.json --review-fallback proposal",
+].join("\n");
+---
+<section class="band band-tinted" aria-labelledby="parity-title"><div class="wrap">
+  <p class="section-label">02 · Human–agent parity</p>
+  <div class="band-columns">
+    <div><h2 id="parity-title">Three ways into one catalog.</h2>
+      <p class="band-copy">Scan a shelf in the web app, enter a batch from the CLI, or ask an agent over MCP. Every canonical write passes the same permission and validation checks.</p>
+      <div class="pipeline"><div><span>Web UI</span><span>slipcasectl</span><span>/mcp</span></div><p><b aria-hidden="true">↳</b> <code>Pipeline</code> under <code>MaintenanceGate</code></p></div>
+      <div class="text-links"><a href={withBase("/docs/synced/agent-guide/")}>Agent guide →</a><a href={withBase("/docs/synced/slipcasectl/")}>CLI reference →</a></div>
+    </div>
+    <div><CopyCode commandId="agent-scan" label="Agent terminal" code={code}/>
+      <p class="annotation">Use a scoped <code>slp_</code> token and the package details in <code>entry.json</code>. If the write needs review, Slipcase files a proposal. A household reviewer checks the diff before it reaches the catalog.</p>
+    </div>
+  </div>
+</div></section>

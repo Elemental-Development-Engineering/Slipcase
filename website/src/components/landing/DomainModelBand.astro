@@ -1,0 +1,23 @@
+---
+import { withBase } from "../../config/site";
+---
+<section class="band" aria-labelledby="model-title"><div class="wrap">
+  <p class="section-label">01 · The model</p>
+  <div class="band-intro"><h2 id="model-title">A title, an edition, a copy.</h2>
+    <p>A slipcase holds a particular edition. Your catalog keeps that same detail, down to which copy is on which shelf.</p>
+  </div>
+  <div class="model-diagram">
+    <ol class="model-path">
+      <li><h3>Work</h3><p>The creative title</p></li>
+      <li><h3>Release</h3><p>The edition or package</p><code>ReleaseContent + ReleaseMediaFormat</code></li>
+      <li><h3>Holding</h3><p>One owned copy or entitlement</p><code>Location / DigitalProvider</code></li>
+    </ol>
+    <div class="history-track"><span>Person × Work</span><b aria-hidden="true">→</b><code>ActivitySession</code><p>Reading and viewing history follows the person, even for a borrowed copy.</p></div>
+  </div>
+  <div class="invariants">
+    <article><h3>Barcodes ≠ primary keys</h3><p>Two releases can share a printed code. A scan finds candidates for you to check.</p></article>
+    <article><h3>Bundles &amp; multi-season sets</h3><p>One package can hold several works and formats. Each TV season has its own coverage.</p></article>
+    <article><h3>Uncertainty stays visible</h3><p>Unverified pressings and unknown episodes stay open until you have evidence.</p></article>
+  </div>
+  <div class="text-links"><a href={withBase("/docs/core-model/")}>Explore the core model →</a><a href={withBase("/docs/synced/domain-model/")}>Domain reference →</a></div>
+</div></section>
