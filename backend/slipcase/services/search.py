@@ -45,6 +45,7 @@ from slipcase.domain.identifier_rules import (
 )
 from slipcase.domain.identifiers import classify, strip_separators
 from slipcase.errors import AppError, ErrorCode, FieldError, validation_failed
+from slipcase.images.views import work_covers
 from slipcase.schemas.catalog import MATCHED_ON
 from slipcase.schemas.search import SEARCH_SORTS, SearchQuery
 from slipcase.security.actor import Actor
@@ -632,12 +633,14 @@ def work_summaries(
     }
     creators = _creators(session, ids)
     formats = owned_formats(session, ids)
+    covers = work_covers(session, ids)
     matched = matched_on or {}
     return [
         {
             "id": row.id,
             "type": row.type,
             "title": row.title,
+            "cover": covers[work_id],
             "sort_title": row.sort_title,
             "original_year": row.original_year,
             "metadata_state": row.metadata_state,

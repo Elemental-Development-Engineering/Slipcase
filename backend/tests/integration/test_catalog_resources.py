@@ -379,6 +379,7 @@ def test_release_detail_contents_and_holdings(
         "id": "118ef23e-9319-4dc9-ab2a-fd253735dc69",
         "type": "FILM",
         "title": "Ember Gate: Ignition",
+        "cover": None,
     }
     assert body["holdings"] == [
         {
@@ -484,7 +485,7 @@ def test_post_holding_creates_a_copy(
     assert r.headers["Location"] == f"/api/v1/holdings/{holding['id']}"
     assert holding["release"] == {"id": PAPERBACK, "label": "The Lantern Cartographer (paperback)"}
     assert holding["works"] == [
-        {"id": LANTERN, "type": "BOOK", "title": "The Lantern Cartographer"}
+        {"id": LANTERN, "type": "BOOK", "title": "The Lantern Cartographer", "cover": None}
     ]
     assert holding["owner_person"] == {"id": person, "display_name": "Dana"}
     assert holding["status"] == "OWNED" and holding["revision"] == 1

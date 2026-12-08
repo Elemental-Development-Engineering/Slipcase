@@ -291,6 +291,55 @@
       "name": "catalog_search",
       "outputSchema": {
         "$defs": {
+          "CoverImageRef": {
+            "properties": {
+              "height": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Height"
+              },
+              "image_id": {
+                "title": "Image Id",
+                "type": "string"
+              },
+              "url_320": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Url 320"
+              },
+              "width": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Width"
+              }
+            },
+            "required": [
+              "image_id",
+              "url_320",
+              "width",
+              "height"
+            ],
+            "title": "CoverImageRef",
+            "type": "object"
+          },
           "CreatorBrief": {
             "properties": {
               "name": {
@@ -332,6 +381,17 @@
           },
           "WorkSummary": {
             "properties": {
+              "cover": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/CoverImageRef"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null
+              },
               "creators": {
                 "items": {
                   "$ref": "#/$defs/CreatorBrief"
@@ -727,6 +787,55 @@
               "analysis_id"
             ],
             "title": "AiFieldProvenance",
+            "type": "object"
+          },
+          "CoverImageRef": {
+            "properties": {
+              "height": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Height"
+              },
+              "image_id": {
+                "title": "Image Id",
+                "type": "string"
+              },
+              "url_320": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Url 320"
+              },
+              "width": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Width"
+              }
+            },
+            "required": [
+              "image_id",
+              "url_320",
+              "width",
+              "height"
+            ],
+            "title": "CoverImageRef",
             "type": "object"
           },
           "CreatorView": {
@@ -1905,6 +2014,17 @@
           },
           "WorkRef": {
             "properties": {
+              "cover": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/CoverImageRef"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null
+              },
               "id": {
                 "title": "Id",
                 "type": "string"
@@ -2198,6 +2318,55 @@
               "analysis_id"
             ],
             "title": "AiFieldProvenance",
+            "type": "object"
+          },
+          "CoverImageRef": {
+            "properties": {
+              "height": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Height"
+              },
+              "image_id": {
+                "title": "Image Id",
+                "type": "string"
+              },
+              "url_320": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Url 320"
+              },
+              "width": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Width"
+              }
+            },
+            "required": [
+              "image_id",
+              "url_320",
+              "width",
+              "height"
+            ],
+            "title": "CoverImageRef",
             "type": "object"
           },
           "DigitalProviderRef": {
@@ -3083,6 +3252,17 @@
           },
           "WorkRef": {
             "properties": {
+              "cover": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/CoverImageRef"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null
+              },
               "id": {
                 "title": "Id",
                 "type": "string"
@@ -3372,6 +3552,55 @@
       "name": "catalog_get_holding",
       "outputSchema": {
         "$defs": {
+          "CoverImageRef": {
+            "properties": {
+              "height": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Height"
+              },
+              "image_id": {
+                "title": "Image Id",
+                "type": "string"
+              },
+              "url_320": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Url 320"
+              },
+              "width": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Width"
+              }
+            },
+            "required": [
+              "image_id",
+              "url_320",
+              "width",
+              "height"
+            ],
+            "title": "CoverImageRef",
+            "type": "object"
+          },
           "DigitalProviderRef": {
             "properties": {
               "id": {
@@ -3724,6 +3953,17 @@
           },
           "WorkRef": {
             "properties": {
+              "cover": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/CoverImageRef"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null
+              },
               "id": {
                 "title": "Id",
                 "type": "string"
@@ -4898,6 +5138,55 @@
             "title": "ActivityType",
             "type": "string"
           },
+          "CoverImageRef": {
+            "properties": {
+              "height": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Height"
+              },
+              "image_id": {
+                "title": "Image Id",
+                "type": "string"
+              },
+              "url_320": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Url 320"
+              },
+              "width": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Width"
+              }
+            },
+            "required": [
+              "image_id",
+              "url_320",
+              "width",
+              "height"
+            ],
+            "title": "CoverImageRef",
+            "type": "object"
+          },
           "HoldingStatus": {
             "enum": [
               "OWNED",
@@ -4945,6 +5234,17 @@
           },
           "WorkRef": {
             "properties": {
+              "cover": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/CoverImageRef"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null
+              },
               "id": {
                 "title": "Id",
                 "type": "string"
@@ -6950,6 +7250,55 @@
       "name": "catalog_add_holding",
       "outputSchema": {
         "$defs": {
+          "CoverImageRef": {
+            "properties": {
+              "height": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Height"
+              },
+              "image_id": {
+                "title": "Image Id",
+                "type": "string"
+              },
+              "url_320": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Url 320"
+              },
+              "width": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Width"
+              }
+            },
+            "required": [
+              "image_id",
+              "url_320",
+              "width",
+              "height"
+            ],
+            "title": "CoverImageRef",
+            "type": "object"
+          },
           "DigitalProviderRef": {
             "properties": {
               "id": {
@@ -7627,6 +7976,17 @@
           },
           "WorkRef": {
             "properties": {
+              "cover": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/CoverImageRef"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null
+              },
               "id": {
                 "title": "Id",
                 "type": "string"
@@ -7865,6 +8225,55 @@
       "name": "catalog_update_holding",
       "outputSchema": {
         "$defs": {
+          "CoverImageRef": {
+            "properties": {
+              "height": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Height"
+              },
+              "image_id": {
+                "title": "Image Id",
+                "type": "string"
+              },
+              "url_320": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Url 320"
+              },
+              "width": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Width"
+              }
+            },
+            "required": [
+              "image_id",
+              "url_320",
+              "width",
+              "height"
+            ],
+            "title": "CoverImageRef",
+            "type": "object"
+          },
           "DigitalProviderRef": {
             "properties": {
               "id": {
@@ -8542,6 +8951,17 @@
           },
           "WorkRef": {
             "properties": {
+              "cover": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/CoverImageRef"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null
+              },
               "id": {
                 "title": "Id",
                 "type": "string"
@@ -10515,6 +10935,55 @@
             "title": "ActivityType",
             "type": "string"
           },
+          "CoverImageRef": {
+            "properties": {
+              "height": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Height"
+              },
+              "image_id": {
+                "title": "Image Id",
+                "type": "string"
+              },
+              "url_320": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Url 320"
+              },
+              "width": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Width"
+              }
+            },
+            "required": [
+              "image_id",
+              "url_320",
+              "width",
+              "height"
+            ],
+            "title": "CoverImageRef",
+            "type": "object"
+          },
           "HoldingStatus": {
             "enum": [
               "OWNED",
@@ -10614,6 +11083,17 @@
           },
           "WorkRef": {
             "properties": {
+              "cover": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/CoverImageRef"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null
+              },
               "id": {
                 "title": "Id",
                 "type": "string"
@@ -11046,6 +11526,55 @@
             "title": "ActivityType",
             "type": "string"
           },
+          "CoverImageRef": {
+            "properties": {
+              "height": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Height"
+              },
+              "image_id": {
+                "title": "Image Id",
+                "type": "string"
+              },
+              "url_320": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Url 320"
+              },
+              "width": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Width"
+              }
+            },
+            "required": [
+              "image_id",
+              "url_320",
+              "width",
+              "height"
+            ],
+            "title": "CoverImageRef",
+            "type": "object"
+          },
           "HoldingStatus": {
             "enum": [
               "OWNED",
@@ -11145,6 +11674,17 @@
           },
           "WorkRef": {
             "properties": {
+              "cover": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/CoverImageRef"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null
+              },
               "id": {
                 "title": "Id",
                 "type": "string"

@@ -428,7 +428,7 @@ Interactive API docs (`/api/docs`) are served only if the Swagger/ReDoc assets a
 
 // WorkSummary (list/search item)
 { "id": "5c1d…", "type": "BOOK", "title": "The Lantern Keeper", "sort_title": null,
-  "original_year": 1993, "metadata_state": "VERIFIED", "revision": 2,
+  "original_year": 1993, "metadata_state": "VERIFIED", "revision": 2, "cover": null,
   "release_count": 2, "owned_holding_count": 3,
   "ui_url": "https://catalog.example.lan/works/5c1d…" }
 // M2 adds (§8.11, §8.12): "creators": [{"name","role"}], "owned_formats": ["HARDCOVER","PAPERBACK"], "matched_on": ["title"]
@@ -440,7 +440,7 @@ Interactive API docs (`/api/docs`) are served only if the Swagger/ReDoc assets a
 
 // Holding
 { "id": "e93f…", "release": {"id": "a41e…", "label": "Paperback"},
-  "works": [{"id": "5c1d…", "type": "BOOK", "title": "The Lantern Keeper"}],
+  "works": [{"id": "5c1d…", "type": "BOOK", "title": "The Lantern Keeper", "cover": null}],
   "ownership_kind": "PHYSICAL", "status": "OWNED",
   "owner_person": {"id": "77aa…", "display_name": "Ada"},
   "condition": "GOOD", "acquired_on": "2026-10-01",
@@ -451,6 +451,16 @@ Interactive API docs (`/api/docs`) are served only if the Swagger/ReDoc assets a
 // M2 adds (§8.11, §8.14): "location": {"id","name","path":["Office","Bookcase 1"]}|null,
 //          "digital_provider": {"id","label","kind"}|null
 ```
+
+`WorkSummary` and `WorkRef` include a nullable `cover` of type `CoverImageRef`.
+The API chooses the Work's primary image or first cover image, then looks for a primary image
+or first cover image on a linked Release. Within each priority, Release images are ordered by
+content sequence and Release creation time. Image ties are resolved by position, creation time,
+and ID. If no image qualifies, `cover` is `null`.
+
+`CoverImageRef` returns `image_id`, `url_320`, `width`, and `height`. When the 320px variant is
+stored, the URL and dimensions describe that variant. Otherwise, `url_320` is `null` and the
+dimensions describe the original image.
 
 ### 8.2 Runtime
 
@@ -701,7 +711,7 @@ If-Match: "2"
 { "id": "a41e…", "label": "Paperback", "display_name": "Paperback", "edition_name": null,
   "publisher_or_studio": null, "release_year": 1994, "release_date": null, "region_code": null,
   "language": "en", "packaging": null, "cut": null, "metadata_state": "VERIFIED", "notes": null,
-  "contents": [ { "work": {"id": "5c1d…", "type": "BOOK", "title": "The Lantern Keeper"},
+  "contents": [ { "work": {"id": "5c1d…", "type": "BOOK", "title": "The Lantern Keeper", "cover": null},
                   "sequence": 1, "content_role": "MAIN", "notes": null } ],
   "holdings": [ { "id": "e93f…", "ownership_kind": "PHYSICAL", "status": "OWNED", "revision": 1, "ui_url": "…" } ],
   "revision": 1, "created_at": "…Z", "updated_at": "…Z", "created_by": "user:ada", "modified_by": "user:ada",
@@ -770,7 +780,7 @@ M2 adds `formats[]`, `identifiers[]` (`IdentifierView`), `coverage_label`, and p
 
 ```json
 { "items": [ { "id": "5c1d…", "type": "BOOK", "title": "The Lantern Keeper", "sort_title": null,
-               "original_year": 1993, "metadata_state": "VERIFIED", "revision": 2,
+               "original_year": 1993, "metadata_state": "VERIFIED", "revision": 2, "cover": null,
                "release_count": 2, "owned_holding_count": 3, "ui_url": "…" } ],
   "total": 1, "limit": 20, "offset": 0 }
 ```
@@ -1194,7 +1204,8 @@ domain-model §8.1 looks like this:
         "work": {
           "id": "5c1d0000-0000-4000-8000-000000000001",
           "type": "BOOK",
-          "title": "The Lantern Keeper"
+          "title": "The Lantern Keeper",
+          "cover": null
         },
         "activity_type": "READ",
         "state": "READING",
@@ -1239,7 +1250,8 @@ domain-model §8.1 looks like this:
         "work": {
           "id": "5c1d0000-0000-4000-8000-000000000001",
           "type": "BOOK",
-          "title": "The Lantern Keeper"
+          "title": "The Lantern Keeper",
+          "cover": null
         },
         "activity_type": "READ",
         "state": "PAUSED",
@@ -1440,7 +1452,7 @@ order above). An unknown Work gives `404`.
       "validation_state": "VALID", "evidence": null,
       "created_at": "2026-11-07T14:03:22.120Z", "created_by": "user:ada" } ],
   "contents": [
-    { "work": { "id": "d0730000-0000-4000-8000-000000000007", "type": "TV_SERIES", "title": "Field Office" },
+    { "work": { "id": "d0730000-0000-4000-8000-000000000007", "type": "TV_SERIES", "title": "Field Office", "cover": null },
       "sequence": 1, "content_role": "MAIN", "notes": null, "all_seasons_known": true,
       "season_coverage": [
         { "season_number": 0, "coverage_status": "PARTIAL", "verified": false, "episode_subset": null,
@@ -1544,7 +1556,7 @@ sorts by `created_at`, then `id`. An unknown Release gives `404`.
 ```json
 { "id": "e93f0000-0000-4000-8000-000000000005",
   "release": { "id": "a41e0000-0000-4000-8000-000000000003", "label": "DVD" },
-  "works": [ { "id": "b60a0000-0000-4000-8000-000000000002", "type": "FILM", "title": "Orchard Field" } ],
+  "works": [ { "id": "b60a0000-0000-4000-8000-000000000002", "type": "FILM", "title": "Orchard Field", "cover": null } ],
   "ownership_kind": "OWNED_FILE", "status": "OWNED", "owner_person": null, "location": null,
   "digital_provider": { "id": "d1000000-0000-4000-8000-000000000002", "label": "Home NAS", "kind": "LOCAL_STORAGE" },
   "condition": null, "acquired_on": null, "purchase_amount_minor": null, "currency_code": null,
@@ -1988,7 +2000,7 @@ parameters give `422 extra_forbidden` (behaviour change, §8.11). The query mode
 <!-- example: WorkPage -->
 ```json
 { "items": [ { "id": "d0730000-0000-4000-8000-000000000007", "type": "TV_SERIES", "title": "Field Office",
-               "sort_title": null, "original_year": null, "metadata_state": "VERIFIED", "revision": 2,
+               "sort_title": null, "original_year": null, "metadata_state": "VERIFIED", "revision": 2, "cover": null,
                "release_count": 3, "owned_holding_count": 3,
                "creators": [ { "name": "Greta Example", "role": "CREATOR" } ],
                "owned_formats": ["DVD"], "matched_on": [],
@@ -3243,7 +3255,7 @@ deleted; the current one stays. A bearer token gives `403 INSUFFICIENT_SCOPE`
 ```json
 { "id": "5e550000-0000-4000-8000-000000000004",
   "person": { "id": "77aa0000-0000-4000-8000-000000000002", "display_name": "Ben" },
-  "work": { "id": "5c1d0000-0000-4000-8000-000000000001", "type": "BOOK", "title": "The Lantern Keeper" },
+  "work": { "id": "5c1d0000-0000-4000-8000-000000000001", "type": "BOOK", "title": "The Lantern Keeper", "cover": null },
   "activity_type": "READ", "state": "READING", "tracking_level": "WORK",
   "started_on": "2026-11-01", "completed_on": null,
   "release": null, "holding": null, "external_reference_url": null,
@@ -3277,7 +3289,7 @@ run). `201`, `Location: /api/v1/activity-sessions/{id}`, body `ActivitySessionCr
 ```json
 { "id": "5e550000-0000-4000-8000-000000000002",
   "person": { "id": "77aa0000-0000-4000-8000-000000000001", "display_name": "Ada" },
-  "work": { "id": "b0aa0000-0000-4000-8000-000000000008", "type": "BOOK", "title": "The Borrowed Atlas" },
+  "work": { "id": "b0aa0000-0000-4000-8000-000000000008", "type": "BOOK", "title": "The Borrowed Atlas", "cover": null },
   "activity_type": "READ", "state": "COMPLETED", "tracking_level": "WORK",
   "started_on": "2026-06-01", "completed_on": "2026-06-15",
   "release": null, "holding": null, "external_reference_url": null,
@@ -3331,7 +3343,7 @@ any state of the Work's activity type, else `422 state_not_valid_for_work_type`)
 ```json
 { "id": "5e550000-0000-4000-8000-000000000007",
   "person": { "id": "77aa0000-0000-4000-8000-000000000001", "display_name": "Ada" },
-  "work": { "id": "b0aa0000-0000-4000-8000-000000000008", "type": "BOOK", "title": "The Borrowed Atlas" },
+  "work": { "id": "b0aa0000-0000-4000-8000-000000000008", "type": "BOOK", "title": "The Borrowed Atlas", "cover": null },
   "activity_type": "READ", "state": "COMPLETED", "tracking_level": "WORK",
   "started_on": "2026-10-20", "completed_on": "2026-11-07",
   "release": null, "holding": null, "external_reference_url": null,
@@ -3424,7 +3436,7 @@ below reports; sessions completed with no date are not "this year"); **timeline*
 { "items": [
     { "id": "5e550000-0000-4000-8000-000000000002",
       "person": { "id": "77aa0000-0000-4000-8000-000000000001", "display_name": "Ada" },
-      "work": { "id": "b0aa0000-0000-4000-8000-000000000008", "type": "BOOK", "title": "The Borrowed Atlas" },
+      "work": { "id": "b0aa0000-0000-4000-8000-000000000008", "type": "BOOK", "title": "The Borrowed Atlas", "cover": null },
       "activity_type": "READ", "state": "COMPLETED", "tracking_level": "WORK",
       "started_on": "2026-06-01", "completed_on": "2026-06-15",
       "release": null, "holding": null, "external_reference_url": null,
@@ -3434,7 +3446,7 @@ below reports; sessions completed with no date are not "this year"); **timeline*
       "ui_url": "https://catalog.example.lan/works/b0aa0000-0000-4000-8000-000000000008" },
     { "id": "5e550000-0000-4000-8000-000000000001",
       "person": { "id": "77aa0000-0000-4000-8000-000000000001", "display_name": "Ada" },
-      "work": { "id": "b0aa0000-0000-4000-8000-000000000008", "type": "BOOK", "title": "The Borrowed Atlas" },
+      "work": { "id": "b0aa0000-0000-4000-8000-000000000008", "type": "BOOK", "title": "The Borrowed Atlas", "cover": null },
       "activity_type": "READ", "state": "COMPLETED", "tracking_level": "WORK",
       "started_on": "2025-03-02", "completed_on": "2025-03-20",
       "release": null, "holding": null, "external_reference_url": null,
@@ -3463,7 +3475,7 @@ page plus the person, the caller's permission, a summary and the Activity page l
   "items": [
     { "id": "5e550000-0000-4000-8000-000000000004",
       "person": { "id": "77aa0000-0000-4000-8000-000000000002", "display_name": "Ben" },
-      "work": { "id": "5c1d0000-0000-4000-8000-000000000001", "type": "BOOK", "title": "The Lantern Keeper" },
+      "work": { "id": "5c1d0000-0000-4000-8000-000000000001", "type": "BOOK", "title": "The Lantern Keeper", "cover": null },
       "activity_type": "READ", "state": "READING", "tracking_level": "WORK",
       "started_on": "2026-11-01", "completed_on": null,
       "release": null, "holding": null, "external_reference_url": null,

@@ -11,13 +11,21 @@ from pydantic import BaseModel
 
 from slipcase.domain.catalog import WorkType
 
-__all__ = ["PersonRef", "ReleaseRef", "WorkRef"]
+__all__ = ["CoverImageRef", "PersonRef", "ReleaseRef", "WorkRef"]
+
+
+class CoverImageRef(BaseModel):
+    image_id: str
+    url_320: str | None
+    width: int | None
+    height: int | None
 
 
 class WorkRef(BaseModel):
     id: str
     type: WorkType
     title: str
+    cover: CoverImageRef | None = None
 
 
 class ReleaseRef(BaseModel):

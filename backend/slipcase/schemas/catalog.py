@@ -75,7 +75,7 @@ from slipcase.schemas.identifiers import (
 )
 from slipcase.schemas.images import ImagesSummary
 from slipcase.schemas.reference import DigitalProviderRef
-from slipcase.schemas.refs import PersonRef, ReleaseRef, WorkRef
+from slipcase.schemas.refs import CoverImageRef, PersonRef, ReleaseRef, WorkRef
 
 __all__ = [
     "MATCHED_ON",
@@ -88,6 +88,7 @@ __all__ = [
     "CatalogEntryRequest",
     "CatalogEntryResponse",
     "ClaimEvidence",
+    "CoverImageRef",
     "CreatorBrief",
     "CreatorInput",
     "CreatorView",
@@ -520,6 +521,7 @@ class WorkSummary(BaseModel):
     id: str
     type: WorkType
     title: str
+    cover: CoverImageRef | None = None
     sort_title: str | None
     original_year: int | None
     metadata_state: MetadataState

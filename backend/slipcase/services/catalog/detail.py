@@ -33,7 +33,7 @@ from slipcase.domain.identifier_rules import (
     isbn10_for_display,
 )
 from slipcase.domain.inventory import location_ancestors, location_path
-from slipcase.images.views import images_summary
+from slipcase.images.views import images_summary, work_covers
 from slipcase.services.catalog import provenance
 from slipcase.services.catalog.views import UiLinks
 
@@ -554,16 +554,22 @@ def _content_works(session: Session, release_ids: Sequence[str]) -> dict[str, li
     out: dict[str, list[dict[str, Any]]] = {rid: [] for rid in release_ids}
     if not release_ids:
         return out
-    for w in session.execute(
-        _expanding(
-            "SELECT rc.release_id, w.id, w.type, w.title FROM release_contents rc "
-            "JOIN works w ON w.id = rc.work_id WHERE rc.release_id IN :ids "
-            "ORDER BY rc.release_id, rc.sequence, rc.id",
-            "ids",
-        ),
-        {"ids": list(release_ids)},
-    ):
-        out[w.release_id].append({"id": w.id, "type": w.type, "title": w.title})
+    rows = list(
+        session.execute(
+            _expanding(
+                "SELECT rc.release_id, w.id, w.type, w.title FROM release_contents rc "
+                "JOIN works w ON w.id = rc.work_id WHERE rc.release_id IN :ids "
+                "ORDER BY rc.release_id, rc.sequence, rc.id",
+                "ids",
+            ),
+            {"ids": list(release_ids)},
+        )
+    )
+    covers = work_covers(session, [w.id for w in rows])
+    for w in rows:
+        out[w.release_id].append(
+            {"id": w.id, "type": w.type, "title": w.title, "cover": covers[w.id]}
+        )
     return out
 
 
@@ -655,6 +661,10 @@ def release_detail(session: Session, links: UiLinks, release_id: str) -> dict[st
         return None
     formats = _formats(session, [release_id])[release_id]
     contents = _contents(session, [release_id])[release_id]
+    covers = work_covers(session, [content["work"]["id"] for content in contents])
+    for content in contents:
+        work = content["work"]
+        work["cover"] = covers[work["id"]]
     tree = load_location_tree(session)
     holdings = [
         holding_brief(h, links, tree)

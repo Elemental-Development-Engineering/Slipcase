@@ -4621,6 +4621,55 @@
         "title": "ConnectionSnippet",
         "type": "object"
       },
+      "CoverImageRef": {
+        "properties": {
+          "height": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Height"
+          },
+          "image_id": {
+            "title": "Image Id",
+            "type": "string"
+          },
+          "url_320": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Url 320"
+          },
+          "width": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Width"
+          }
+        },
+        "required": [
+          "image_id",
+          "url_320",
+          "width",
+          "height"
+        ],
+        "title": "CoverImageRef",
+        "type": "object"
+      },
       "CreatorBrief": {
         "properties": {
           "name": {
@@ -16448,6 +16497,16 @@
       },
       "WorkRef": {
         "properties": {
+          "cover": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CoverImageRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "id": {
             "title": "Id",
             "type": "string"
@@ -16718,6 +16777,16 @@
       },
       "WorkSummary": {
         "properties": {
+          "cover": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CoverImageRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "creators": {
             "items": {
               "$ref": "#/components/schemas/CreatorBrief"

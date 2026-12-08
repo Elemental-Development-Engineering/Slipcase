@@ -30,6 +30,7 @@ from slipcase.db.models import ActivitySession, Holding, Person, Release, User, 
 from slipcase.domain import activity as rules
 from slipcase.domain.clock import new_id
 from slipcase.errors import AppError, ErrorCode, FieldError, validation_failed
+from slipcase.images.views import work_covers
 from slipcase.schemas.activity import (
     ActivityQuery,
     ActivitySessionCreate,
@@ -184,12 +185,18 @@ def _views(
     session: Session, links: UiLinks, actor: Actor, rows: Sequence[Any]
 ) -> list[dict[str, Any]]:
     labels = release_labels(session, [r.release_id for r in rows if r.release_id is not None])
+    covers = work_covers(session, [r.work_id for r in rows])
     can_write = actor.has_scope(Scope.ACTIVITY_WRITE)
     return [
         {
             "id": r.id,
             "person": {"id": r.person_id, "display_name": r.person_name},
-            "work": {"id": r.work_id, "type": r.work_type, "title": r.work_title},
+            "work": {
+                "id": r.work_id,
+                "type": r.work_type,
+                "title": r.work_title,
+                "cover": covers[r.work_id],
+            },
             "activity_type": r.activity_type,
             "state": r.state,
             "tracking_level": rules.tracking_level(r.work_type),

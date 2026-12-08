@@ -22,6 +22,7 @@ from slipcase.config import Settings
 from slipcase.db.session import Database
 from slipcase.domain.clock import new_id, utc_now_iso
 from slipcase.images.store import ImageStore, UnsafeStorageKey
+from slipcase.images.views import work_covers
 from slipcase.jobs import JobState
 from slipcase.main import create_app
 from slipcase.providers import ProviderRegistry, ProviderService, install_provider_service
@@ -33,7 +34,7 @@ from slipcase.security.throttle import SlidingWindowLimiter
 from slipcase.services import images as image_service
 from slipcase.services.pipeline import MutationOptions
 from tests import image_fixtures as fx
-from tests.catalog_support import new_entry
+from tests.catalog_support import HOLDINGS, RELEASES, SEARCH, WORKS, new_entry
 from tests.conftest import SeededUser, SetActor
 from tests.factory import agent_actor, insert_user, user_actor
 
@@ -551,6 +552,103 @@ def test_idempotency_covers_fields_and_file(
 
 
 # --------------------------------------------------------------------------- variants
+
+
+def test_work_cover_priority(client: TestClient, db: Database, entry: dict[str, Any]) -> None:
+    work_id = entry["work"]["id"]
+    release_id = entry["release"]["id"]
+    with db.read() as session:
+        assert work_covers(session, []) == {}
+        assert work_covers(session, [work_id]) == {work_id: None}
+
+    other_release = _ok(
+        client.post(
+            RELEASES,
+            json={"display_name": "Hardcover", "contents": [{"work_id": work_id}]},
+        )
+    )
+    photo = fx.jpeg_with_gps()
+    _ok(_upload(client, photo, work_id=work_id, role="OTHER"))
+    _ok(_upload(client, photo, release_id=release_id, position=7))
+    release_cover = _ok(_upload(client, photo, release_id=release_id, position=1))
+
+    def assert_cover(image: dict[str, Any]) -> None:
+        with db.read() as session:
+            assert work_covers(session, [work_id, work_id]) == {
+                work_id: {
+                    "image_id": image["id"],
+                    "url_320": None,
+                    "width": image["width"],
+                    "height": image["height"],
+                }
+            }
+
+    assert_cover(release_cover)
+    release_primary = _ok(
+        _upload(
+            client, photo, release_id=other_release["id"], role="BACK", is_primary=True, position=9
+        )
+    )
+    assert_cover(release_primary)
+    work_cover = _ok(_upload(client, photo, work_id=work_id, position=4))
+    assert_cover(work_cover)
+    work_primary = _ok(
+        _upload(client, photo, work_id=work_id, role="BACK", is_primary=True, position=9)
+    )
+    assert_cover(work_primary)
+
+
+def test_work_cover_payload_before_and_after_thumbnail_generation(
+    app: FastAPI,
+    client: TestClient,
+    entry: dict[str, Any],
+    set_actor: SetActor,
+    admin: SeededUser,
+) -> None:
+    set_actor(admin.actor)
+    work_id = entry["work"]["id"]
+    release_id = entry["release"]["id"]
+    holding_id = entry["holding"]["id"]
+    empty_work_id = _ok(client.post(WORKS, json={"type": "BOOK", "title": "The Lantern Atlas"}))[
+        "id"
+    ]
+    person_id = _ok(client.post("/api/v1/people", json={"display_name": "Avery"}))["id"]
+    for logged_work_id in (work_id, empty_work_id):
+        _ok(
+            client.post(
+                "/api/v1/activity-sessions",
+                json={"person_id": person_id, "work_id": logged_work_id, "state": "READING"},
+            )
+        )
+    image = _ok(_upload(client, fx.large_jpeg(640, 480), release_id=release_id))
+
+    def assert_cover_payloads(expected: dict[str, Any]) -> None:
+        search = _ok(client.get(SEARCH, params={"q": "Lantern"}), 200)
+        activity = _ok(client.get(f"/api/v1/people/{person_id}/activity"), 200)
+        release = _ok(client.get(f"{RELEASES}/{release_id}"), 200)
+        holding = _ok(client.get(f"{HOLDINGS}/{holding_id}"), 200)
+        assert {w["id"]: w["cover"] for w in search["items"]} == {
+            work_id: expected,
+            empty_work_id: None,
+        }
+        assert {a["work"]["id"]: a["work"]["cover"] for a in activity["items"]} == {
+            work_id: expected,
+            empty_work_id: None,
+        }
+        assert release["contents"][0]["work"]["cover"] == expected
+        assert holding["works"][0]["cover"] == expected
+
+    assert_cover_payloads({"image_id": image["id"], "url_320": None, "width": 640, "height": 480})
+    (job,) = _drain(app)
+    assert job.state is JobState.SUCCEEDED, job.last_error
+    assert_cover_payloads(
+        {
+            "image_id": image["id"],
+            "url_320": f"{IMAGES}/{image['id']}/variant/320",
+            "width": 320,
+            "height": 240,
+        }
+    )
 
 
 def test_variants_job_and_variant_route(

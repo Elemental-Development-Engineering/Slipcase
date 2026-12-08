@@ -3073,6 +3073,17 @@ export interface components {
             /** Title */
             title: string;
         };
+        /** CoverImageRef */
+        CoverImageRef: {
+            /** Height */
+            height: number | null;
+            /** Image Id */
+            image_id: string;
+            /** Url 320 */
+            url_320: string | null;
+            /** Width */
+            width: number | null;
+        };
         /** CreatorBrief */
         CreatorBrief: {
             /** Name */
@@ -6760,6 +6771,7 @@ export interface components {
         };
         /** WorkRef */
         WorkRef: {
+            cover?: components["schemas"]["CoverImageRef"] | null;
             /** Id */
             id: string;
             /** Title */
@@ -6837,6 +6849,7 @@ export interface components {
         };
         /** WorkSummary */
         WorkSummary: {
+            cover?: components["schemas"]["CoverImageRef"] | null;
             /** Creators */
             creators: components["schemas"]["CreatorBrief"][];
             /** Id */
