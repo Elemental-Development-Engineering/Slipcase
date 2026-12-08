@@ -1,6 +1,6 @@
 import { queryKeys } from "@/lib/api/query-keys";
 import { tapLink } from "@/lib/utils";
-import { useId, useState } from "react";
+import { useId, useReducer, useState } from "react";
 import { Link } from "react-router";
 import { useQuery } from "@tanstack/react-query";
 import { Alert } from "@/components/ui/alert";
@@ -32,21 +32,27 @@ interface Props {
   works?: { id: string; title: string; type: WorkType }[] | undefined;
 }
 
+export function useOpenCandidates(workId?: string, releaseId?: string) {
+  return useQuery({
+    queryKey: queryKeys.candidates.list(releaseId ? undefined : workId, releaseId),
+    queryFn: () => metadata.listCandidates(releaseId ? { release_id: releaseId } : { work_id: workId! }),
+    retry: false,
+  });
+}
+
+type SearchPanel = { kind: "open" } | { kind: "closed" };
+
 /** Open provider suggestions for a Work or Release, "Find metadata", and manual search. Always optional. */
 export function CandidatesPanel({ workId, releaseId, title, type, creator, year, works }: Props) {
   const { canWriteCatalog } = useAuth();
   const uid = useId();
-  const [searching, setSearching] = useState(false);
+  const [search, toggleSearch] = useReducer((state: SearchPanel): SearchPanel => ({ kind: state.kind === "closed" ? "open" : "closed" }), { kind: "closed" });
   const [results, setResults] = useState<SearchOutcome | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [chosenWorkId, setChosenWorkId] = useState(workId);
   const chosen = works?.find((w) => w.id === chosenWorkId);
   const enrich = useEnrich(workId ?? "");
-  const q = useQuery({
-    queryKey: queryKeys.candidates.list(releaseId ? undefined : workId, releaseId),
-    queryFn: () => metadata.listCandidates(releaseId ? { release_id: releaseId } : { work_id: workId! }),
-    retry: false,
-  });
+  const q = useOpenCandidates(workId, releaseId);
   const target: CandidateTarget = { workId: chosen?.id ?? workId, releaseId };
   const seed = chosen ? { query: chosen.title, type: chosen.type } : { query: title, type };
   const open = q.data?.items ?? [];
@@ -66,7 +72,7 @@ export function CandidatesPanel({ workId, releaseId, title, type, creator, year,
                 {busy ? "Looking…" : "Find metadata"}
               </Button>
             )}
-            <Button variant="outline" size="sm" aria-expanded={searching} onClick={() => setSearching((s) => !s)}>
+            <Button variant="outline" size="sm" aria-expanded={search.kind === "open"} onClick={toggleSearch}>
               Search by title
             </Button>
           </div>
@@ -117,7 +123,7 @@ export function CandidatesPanel({ workId, releaseId, title, type, creator, year,
         </div>
       )}
 
-      {searching && canWriteCatalog && (
+      {search.kind === "open" && canWriteCatalog && (
         <MetadataSearchForm
           key={chosen?.id}
           seed={{ ...seed, creator: creator ?? "", year: year ? String(year) : "" }}

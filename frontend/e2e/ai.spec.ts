@@ -118,6 +118,7 @@ test("use a photo on /add: notice, suggestion, edit one field, commit with the p
   expect(release.images.cover_id).toBe(release.images.items[0]!.id);
 
   await page.getByRole("link", { name: "Open the edition" }).click();
+  await page.getByRole("tab", { name: /^Photos/ }).click();
   await expect(page.getByRole("region", { name: "Photos" }).getByRole("img", { name: "Cover (front) photo" })).toBeVisible({ timeout: 30_000 });
 });
 
@@ -127,7 +128,7 @@ test("a photo of an existing title: ask AI, accept with an explicit overwrite", 
     work: { mode: "new", type: "BOOK", title: "E2E Untitled Photo", metadata_state: "PROVISIONAL" },
     release: { mode: "new", content_role: "MAIN", metadata_state: "PROVISIONAL", formats: [{ code: "PAPERBACK", quantity: 1 }] },
   });
-  await page.goto(`/works/${created.work.id}`);
+  await page.goto(`/works/${created.work.id}?tab=photos`);
   const panel = page.getByRole("region", { name: "Photos" });
   const upload = page.waitForResponse((r) => r.url().endsWith("/api/v1/images") && r.request().method() === "POST");
   await panel.getByTestId("photo-input-library").setInputFiles({ name: "cover.jpg", mimeType: "image/jpeg", buffer: await makeJpeg(page) });
@@ -135,7 +136,8 @@ test("a photo of an existing title: ask AI, accept with an explicit overwrite", 
   await expect(panel.getByRole("img", { name: "Cover (front) photo" })).toBeVisible({ timeout: 30_000 });
 
   const before = await fakeAiCount(page);
-  await panel.getByRole("button", { name: "Ask AI to suggest details from photo 1" }).click();
+  await panel.getByRole("button", { name: /^Open cover/ }).click();
+  await page.getByRole("dialog", { name: "Cover (front) photo" }).getByRole("button", { name: "Ask AI to suggest details" }).click();
   const dialog = page.getByRole("dialog");
   await expect(dialog.getByTestId("ai-notice")).toContainText("photo");
   expect(await fakeAiCount(page)).toBe(before);

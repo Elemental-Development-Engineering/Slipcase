@@ -14,6 +14,8 @@ import { Select } from "@/components/ui/input";
 import { useAuth } from "@/features/auth/auth";
 import { PhotoPanel } from "@/features/images/PhotoPanel";
 import { formatMinor } from "@/lib/reference";
+import { Sheet } from "@/components/ui/sheet";
+import { DetailCover, DetailPill, useDetailEditor, useDetailTabs } from "./detail-layout";
 import { useSave } from "./edit-support";
 import { FailureView, FormActions } from "./form-bits";
 import { HoldingFields, holdingFormFrom, holdingPatch, type HoldingForm } from "./holding-fields";
@@ -46,7 +48,7 @@ function HoldingEditForm({ holding, onClose, onReload }: { holding: HoldingView;
   }
 
   return (
-    <form onSubmit={onSubmit} className="flex flex-col gap-4 rounded-md border bg-card p-4" noValidate aria-label="Edit copy">
+    <form onSubmit={onSubmit} className="flex flex-col gap-4 wrap-anywhere" noValidate aria-label="Edit copy">
       <FailureView failure={failure} onReload={onReload} />
       <HoldingFields value={f} onChange={setF} errors={{ ...(failure?.fields ?? {}), ...clientErr }} showStatus />
       {releases.length > 1 && (
@@ -69,9 +71,9 @@ function HoldingEditForm({ holding, onClose, onReload }: { holding: HoldingView;
 
 function Row({ label, children }: { label: string; children: React.ReactNode }) {
   return (
-    <div className="flex flex-col gap-0.5 sm:flex-row sm:gap-4">
+    <div className="flex flex-col gap-0.5 border-b pb-2 last:border-b-0 last:pb-0 sm:flex-row sm:items-baseline sm:gap-4">
       <dt className="w-40 shrink-0 text-sm text-muted-foreground">{label}</dt>
-      <dd className="text-sm">{children}</dd>
+      <dd className="min-w-0 text-sm">{children}</dd>
     </div>
   );
 }
@@ -79,11 +81,9 @@ function Row({ label, children }: { label: string; children: React.ReactNode }) 
 export function HoldingPage() {
   const { id = "" } = useParams();
   const q = useQuery({ queryKey: queryKeys.holding.detail(id), queryFn: () => m2.getHolding(id), retry: false });
-  const [editing, setEditing] = useState(false);
-  const { canWriteCatalog } = useAuth();
 
   if (q.isPending) return <p className="text-sm text-muted-foreground">Loading…</p>;
-  if (q.isError || !q.data) {
+  if (!q.data) {
     const notFound = q.error instanceof ApiError && q.error.status === 404;
     return (
       <Alert variant="danger">
@@ -91,33 +91,38 @@ export function HoldingPage() {
       </Alert>
     );
   }
-  const h = q.data;
-  return (
-    <article className="flex flex-col gap-6">
-      <Link to={`/works/${h.works[0]?.id ?? ""}`} className="inline-flex min-h-11 items-center text-sm text-muted-foreground underline">
-        {h.works[0]?.title ?? "Library"}
-      </Link>
-      <header className="flex items-start justify-between gap-2">
-        <div>
-          <h1 className="font-serif text-3xl leading-tight">{labelOf(OWNERSHIP_KINDS, h.ownership_kind)}</h1>
-          <p className="text-sm text-muted-foreground max-sm:flex max-sm:flex-wrap max-sm:items-center max-sm:gap-x-1">
-            <Link className={tapLink} to={`/releases/${h.release.id}`}>
-              {h.release.label}
-            </Link>{" "}
-            · {labelOf(HOLDING_STATUSES, h.status)}
-          </p>
-        </div>
-        {canWriteCatalog && !editing && (
-          <Button variant="outline" size="sm" onClick={() => setEditing(true)}>
-            Edit copy
-          </Button>
-        )}
-      </header>
+  return <HoldingDetailView key={id} holding={q.data} refetch={q.refetch} />;
+}
 
-      {canWriteCatalog && editing ? (
-        <HoldingEditForm key={h.revision} holding={h} onClose={() => setEditing(false)} onReload={() => void q.refetch()} />
-      ) : (
-        <dl className="flex flex-col gap-2">
+function HoldingDetailView({ holding: h, refetch }: { holding: HoldingView; refetch: () => Promise<{ data?: HoldingView; isSuccess: boolean }> }) {
+  const { canWriteCatalog } = useAuth();
+  const editor = useDetailEditor(refetch);
+  const tabs = useDetailTabs([
+    { id: "details", label: "Details" },
+    { id: "photos", label: "Photos", count: h.images.total },
+  ] as const, "details", "Copy sections");
+  const work = h.works[0];
+  const kind = labelOf(OWNERSHIP_KINDS, h.ownership_kind);
+
+  return (
+    <article className="flex min-w-0 flex-col gap-4 wrap-anywhere">
+      <Link to={work ? `/works/${work.id}` : "/library"} className={`${tapLink} self-start text-sm text-muted-foreground`}>
+        {work?.title ?? "Library"}
+      </Link>
+      <header className="rounded-2xl border bg-card p-3 sm:p-5">
+        <div className="flex items-start gap-3 sm:gap-5">
+          <DetailCover images={h.images} fallback={work?.cover} title={work?.title ?? h.release.label} type={work?.type ?? "FILM"} onOpen={() => tabs.jump("photos")} />
+          <div className="flex min-w-0 flex-col items-start gap-1.5">
+            <DetailPill>{labelOf(HOLDING_STATUSES, h.status)}</DetailPill>
+            <h1 className="font-serif text-2xl leading-tight sm:text-4xl">{kind}</h1>
+            <Link className={`${tapLink} text-sm`} to={`/releases/${h.release.id}`}>{h.release.label}</Link>
+          </div>
+        </div>
+        {canWriteCatalog && <Button className="mt-3" variant="outline" size="sm" aria-haspopup="dialog" onClick={() => editor.open(h)}>Edit copy</Button>}
+      </header>
+      {tabs.navigation}
+      {tabs.panel("details", (
+        <dl className="flex flex-col gap-2 rounded-xl border bg-card p-3 sm:p-4">
           <Row label="Works">
             {h.works.map((w, i) => (
               <span key={w.id}>
@@ -140,7 +145,6 @@ export function HoldingPage() {
                   "Not recorded"
                 )}
               </Row>
-              <Row label="Condition">{h.condition ? labelOf(CONDITIONS, h.condition) : "Not recorded"}</Row>
             </>
           ) : (
             <Row label="Digital provider">
@@ -153,19 +157,23 @@ export function HoldingPage() {
               )}
             </Row>
           )}
+          <Row label="Condition">{h.condition ? labelOf(CONDITIONS, h.condition) : h.ownership_kind === "PHYSICAL" ? "Not recorded" : "Not applicable"}</Row>
           <Row label="Owner">{h.owner_person?.display_name ?? "Household (not assigned)"}</Row>
           <Row label="Acquired on">{h.acquired_on ?? "Not recorded"}</Row>
           <Row label="Price paid">
             {h.purchase_amount_minor != null && h.currency_code ? `${formatMinor(h.purchase_amount_minor, h.currency_code)} ${h.currency_code}` : "Not recorded"}
           </Row>
-          {h.notes && <Row label="Notes">{h.notes}</Row>}
+          <Row label="Notes">{h.notes || "Not recorded"}</Row>
           <Row label="Last changed">
             {h.updated_at} by {h.modified_by}
           </Row>
         </dl>
-      )}
+      ))}
+      {tabs.panel("photos", <PhotoPanel owner={{ kind: "HOLDING", id: h.id }} images={h.images} canWrite={canWriteCatalog} active={tabs.tab === "photos"} />)}
 
-      <PhotoPanel owner={{ kind: "HOLDING", id: h.id }} images={h.images} canWrite={canWriteCatalog} />
+      <Sheet open={canWriteCatalog && editor.state.kind === "edit"} title="Edit copy" onClose={editor.close}>
+        {editor.state.kind === "edit" && <HoldingEditForm key={editor.state.formKey} holding={editor.state.record} onClose={editor.close} onReload={() => void editor.reload()} />}
+      </Sheet>
     </article>
   );
 }

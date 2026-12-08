@@ -1,7 +1,7 @@
 import { useFormRequest } from "@/lib/form-request";
 import { tapLink } from "@/lib/utils";
 import { useAuth } from "@/features/auth/auth";
-import { useRef, useState, type FormEvent } from "react";
+import { useId, useReducer, useRef, useState, type FormEvent } from "react";
 import { Link } from "react-router";
 import { ApiError, NETWORK_ERROR_MESSAGE, SubmissionKey } from "@/lib/api/client";
 import { m2 } from "@/lib/api/m2";
@@ -59,6 +59,8 @@ function schemesFor(owner: "RELEASE" | "WORK", workType?: WorkType): InputScheme
   return WORK_INPUT_SCHEMES.filter((s) => s === "CUSTOM" || !workType || s === match[workType]);
 }
 
+type AddIdentifierState = { kind: "closed" } | { kind: "open" };
+
 interface Props {
   owner: "RELEASE" | "WORK";
   ownerId: string;
@@ -73,23 +75,35 @@ interface Props {
 export function IdentifiersPanel({ owner, ownerId, revision, identifiers, workType, onChanged }: Props) {
   const { canWriteCatalog } = useAuth();
   const schemes = schemesFor(owner, workType);
+  const [add, setAdd] = useReducer((_: AddIdentifierState, next: AddIdentifierState) => next, { kind: "closed" });
+  const formId = useId();
   const [scheme, setScheme] = useState<InputScheme>(schemes[0]!);
   const [value, setValue] = useState("");
   const [label, setLabel] = useState("");
   const [addon, setAddon] = useState("");
-  type Confirmation = { kind: "invalid"; message: string; expected: string } | { kind: "remove"; id: string };
-  const request = useFormRequest<{ warnings: WarningModel[]; notice?: string }, Confirmation>();
-  const { busy, error, fields: fieldErr } = request;
-  const confirmation = request.state.status === "confirm" ? request.state.value : null;
-  const invalid = confirmation?.kind === "invalid" ? confirmation : null;
-  const confirmDelete = confirmation?.kind === "remove" ? confirmation.id : null;
-  const warnings = request.state.status === "saved" ? request.state.result.warnings : [];
-  const notice = request.state.status === "saved" ? request.state.result.notice : null;
+  const request = useFormRequest<{ warnings: WarningModel[]; notice: string }, { message: string; expected: string }>();
+  const removal = useFormRequest<WarningModel[], { id: string; revision: number }>();
+  const busy = request.busy || removal.busy;
+  const invalid = request.state.status === "confirm" ? request.state.value : null;
+  const confirmDelete = removal.state.status === "confirm" ? removal.state.value : null;
+  const added = request.state.status === "saved" ? request.state.result : null;
+  const removedWarnings = removal.state.status === "saved" ? removal.state.result : [];
+  const toggle = useRef<HTMLButtonElement>(null);
   const keys = useRef(new SubmissionKey());
   const delKey = useRef(new SubmissionKey());
   const barcode = BARCODE_INPUT_SCHEMES.has(scheme);
 
+  function closeAdd() {
+    setAdd({ kind: "closed" });
+    setValue("");
+    setLabel("");
+    setAddon("");
+    keys.current.reset();
+    toggle.current?.focus();
+  }
+
   async function attach(acceptInvalid: boolean) {
+    if (busy) return;
     request.begin();
     const body = {
       scheme,
@@ -101,41 +115,35 @@ export function IdentifiersPanel({ owner, ownerId, revision, identifiers, workTy
     };
     try {
       const res = await m2.attachIdentifier(owner, ownerId, body, keys.current.for(body));
-      keys.current.reset();
+      closeAdd();
       request.succeed({ warnings: res.warnings, notice: res.created ? "Identifier added." : "That identifier was already attached, so nothing changed." });
-      if (res.created) {
-        setValue("");
-        setLabel("");
-        setAddon("");
-        onChanged();
-      }
+      if (res.created) onChanged();
     } catch (e) {
       if (!(e instanceof ApiError)) request.fail(NETWORK_ERROR_MESSAGE);
       else if (e.code === "INVALID_IDENTIFIER") {
         const expected = e.details["expected_check_digit"];
         // A wrong check digit can be kept on purpose; a malformed provider ID cannot.
-        if (barcode && typeof expected === "string") request.confirm({ kind: "invalid", message: e.message, expected });
+        if (barcode && typeof expected === "string") request.confirm({ message: e.message, expected });
         else request.fail(null, { value: e.message });
       } else if (e.code === "VALIDATION_FAILED") {
         const map = issuesToMap(e.fieldIssues);
         request.fail(Object.keys(map).length ? null : e.message, map);
       } else request.fail(e.hint ? `${e.message} ${e.hint}` : e.message);
-
     }
   }
 
-  async function remove(id: string) {
-    request.begin();
+  async function remove(target: { id: string; revision: number }) {
+    if (busy) return;
+    removal.begin();
     try {
-      const res = await m2.deleteIdentifier(id, delKey.current.for(id), revision);
+      const res = await m2.deleteIdentifier(target.id, delKey.current.for(target), target.revision);
       delKey.current.reset();
-      request.succeed({ warnings: res.warnings });
+      removal.succeed(res.warnings);
       onChanged();
     } catch (e) {
       if (e instanceof ApiError && (e.isConflict || e.isPreconditionRequired)) {
-        request.fail("This changed elsewhere, so nothing was removed. Reload the page to see the latest identifiers, then try again.");
-      } else request.fail(e instanceof ApiError ? e.message : NETWORK_ERROR_MESSAGE);
-
+        removal.fail("This changed elsewhere, so nothing was removed. Reload the page to see the latest identifiers, then try again.");
+      } else removal.fail(e instanceof ApiError ? e.message : NETWORK_ERROR_MESSAGE);
     }
   }
 
@@ -147,14 +155,67 @@ export function IdentifiersPanel({ owner, ownerId, revision, identifiers, workTy
 
   return (
     <section className="flex flex-col gap-3" aria-label="Identifiers">
-      <h3 className="text-sm font-medium">Identifiers</h3>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="font-serif text-lg font-semibold">Identifiers</h2>
+        {canWriteCatalog && (
+          <Button ref={toggle} type="button" size="sm" variant="outline" aria-expanded={add.kind === "open"} aria-controls={formId} disabled={busy} onClick={() => {
+            request.reset();
+            if (add.kind === "open") closeAdd();
+            else setAdd({ kind: "open" });
+          }}>
+            {add.kind === "open" ? "Close add identifier" : "+ Add identifier"}
+          </Button>
+        )}
+      </div>
+      <div id={formId} hidden={add.kind === "closed" || !canWriteCatalog}>
+        {canWriteCatalog && add.kind === "open" && request.error && <Alert variant="danger">{request.error}</Alert>}
+        {canWriteCatalog && add.kind === "open" && invalid && (
+          <Alert variant="warning">
+            <p>{invalid.message}</p>
+            {invalid.expected && <p className="mt-1">The check digit should be {invalid.expected}. Rescan or retype it if you can.</p>}
+            <Button type="button" className="mt-2" size="sm" variant="outline" disabled={busy} onClick={() => void attach(true)}>
+              Keep this code anyway
+            </Button>
+          </Alert>
+        )}
+        {canWriteCatalog && add.kind === "open" && <form onChangeCapture={request.reset} onSubmit={onSubmit} className="mt-2 grid gap-3 rounded-xl border bg-card p-3 sm:grid-cols-2" noValidate aria-label="Add identifier">
+          <Field label="Kind of identifier" error={request.fields["scheme"]}>
+            {(p) => (
+              <Select {...p} value={scheme} disabled={busy} onChange={(e) => setScheme(e.target.value as InputScheme)}>
+                {schemes.map((s) => (
+                  <option key={s} value={s}>
+                    {INPUT_SCHEME_LABELS[s]}
+                  </option>
+                ))}
+              </Select>
+            )}
+          </Field>
+          <Field label="Code" error={request.fields["value"]}>
+            {(p) => <Input {...p} value={value} disabled={busy} onChange={(e) => setValue(e.target.value)} autoComplete="off" inputMode={barcode ? "numeric" : "text"} />}
+          </Field>
+          {scheme === "CUSTOM" && (
+            <Field label="Label for this code" error={request.fields["custom_label"]}>
+              {(p) => <Input {...p} value={label} disabled={busy} onChange={(e) => setLabel(e.target.value)} />}
+            </Field>
+          )}
+          {barcode && (
+            <Field label="Add-on digits (optional)" error={request.fields["addon"]} hint="The 2 or 5 extra digits printed beside some barcodes.">
+              {(p) => <Input {...p} inputMode="numeric" maxLength={5} value={addon} disabled={busy} onChange={(e) => setAddon(e.target.value)} />}
+            </Field>
+          )}
+          <div className="flex flex-wrap gap-2 sm:col-span-2">
+            <Button type="submit" disabled={busy}>{request.busy ? "Adding…" : "Add identifier"}</Button>
+            <Button type="button" variant="outline" disabled={busy} onClick={() => { request.reset(); closeAdd(); }}>Cancel</Button>
+          </div>
+        </form>}
+      </div>
       {identifiers.length === 0 ? (
         <p className="text-sm text-muted-foreground">No identifiers recorded.</p>
       ) : (
         <ul className="flex flex-col gap-2">
           {identifiers.map((id) => (
-            <li key={id.id} className="flex items-start justify-between gap-2 rounded-md border bg-card p-2 text-sm">
-              <div>
+            <li key={id.id} className="flex flex-wrap items-start justify-between gap-2 rounded-md border bg-card p-2 text-sm">
+              <div className="min-w-0 wrap-anywhere">
                 <p>
                   <span className="text-muted-foreground">{INPUT_SCHEME_LABELS[(id.scheme as InputScheme)] ?? id.scheme}</span>{" "}
                   <code>{id.normalized_value}</code>
@@ -165,17 +226,17 @@ export function IdentifiersPanel({ owner, ownerId, revision, identifiers, workTy
                   {validationLabel(id)}
                 </p>
               </div>
-              {!canWriteCatalog ? null : confirmDelete === id.id ? (
-                <div className="flex gap-1">
-                  <Button type="button" size="sm" variant="danger" disabled={busy} onClick={() => void remove(id.id)}>
+              {!canWriteCatalog ? null : confirmDelete?.id === id.id ? (
+                <div className="flex flex-wrap gap-1">
+                  <Button type="button" size="sm" variant="danger" disabled={busy} onClick={() => void remove(confirmDelete)}>
                     Confirm remove
                   </Button>
-                  <Button type="button" size="sm" variant="outline" onClick={() => request.reset()}>
+                  <Button type="button" size="sm" variant="outline" onClick={() => removal.reset()}>
                     Keep
                   </Button>
                 </div>
               ) : (
-                <Button type="button" size="sm" variant="ghost" aria-label={`Remove identifier ${id.normalized_value}`} onClick={() => request.confirm({ kind: "remove", id: id.id })}>
+                <Button type="button" size="sm" variant="ghost" aria-label={`Remove identifier ${id.normalized_value}`} disabled={busy} onClick={() => removal.confirm({ id: id.id, revision })}>
                   Remove
                 </Button>
               )}
@@ -183,47 +244,9 @@ export function IdentifiersPanel({ owner, ownerId, revision, identifiers, workTy
           ))}
         </ul>
       )}
-      {error && <Alert variant="danger">{error}</Alert>}
-      {notice && <Alert>{notice}</Alert>}
-      <WarningList warnings={warnings} />
-      {canWriteCatalog && invalid && (
-        <Alert variant="warning">
-          <p>{invalid.message}</p>
-          {invalid.expected && <p className="mt-1">The check digit should be {invalid.expected}. Rescan or retype it if you can.</p>}
-          <Button type="button" className="mt-2" size="sm" variant="outline" disabled={busy} onClick={() => void attach(true)}>
-            Keep this code anyway
-          </Button>
-        </Alert>
-      )}
-      {canWriteCatalog && <form onSubmit={onSubmit} className="grid gap-3 sm:grid-cols-[12rem_1fr_auto] sm:items-end" noValidate aria-label="Add identifier">
-        <Field label="Kind of identifier" error={fieldErr["scheme"]}>
-          {(p) => (
-            <Select {...p} value={scheme} onChange={(e) => { setScheme(e.target.value as InputScheme); request.reset(); }}>
-              {schemes.map((s) => (
-                <option key={s} value={s}>
-                  {INPUT_SCHEME_LABELS[s]}
-                </option>
-              ))}
-            </Select>
-          )}
-        </Field>
-        <Field label="Code" error={fieldErr["value"]}>
-          {(p) => <Input {...p} value={value} onChange={(e) => { setValue(e.target.value); request.reset(); }} autoComplete="off" inputMode={barcode ? "numeric" : "text"} />}
-        </Field>
-        <Button type="submit" disabled={busy} className="sm:mb-0">
-          {busy ? "Adding…" : "Add identifier"}
-        </Button>
-        {scheme === "CUSTOM" && (
-          <Field label="Label for this code" error={fieldErr["custom_label"]}>
-            {(p) => <Input {...p} value={label} onChange={(e) => setLabel(e.target.value)} />}
-          </Field>
-        )}
-        {barcode && (
-          <Field label="Add-on digits (optional)" error={fieldErr["addon"]} hint="The 2 or 5 extra digits printed beside some barcodes.">
-            {(p) => <Input {...p} inputMode="numeric" maxLength={5} value={addon} onChange={(e) => setAddon(e.target.value)} />}
-          </Field>
-        )}
-      </form>}
+      {removal.error && <Alert variant="danger">{removal.error}</Alert>}
+      {added && <Alert>{added.notice}</Alert>}
+      <WarningList warnings={[...(added?.warnings ?? []), ...removedWarnings]} />
     </section>
   );
 }

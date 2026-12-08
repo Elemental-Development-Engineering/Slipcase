@@ -102,8 +102,18 @@ afterEach(() => {
 });
 
 async function open() {
-  renderApp("/releases/r1");
+  renderApp("/releases/r1?tab=photos");
   return screen.findByRole("region", { name: "Photos" });
+}
+
+async function uploadSheet(panel: HTMLElement, user = userEvent.setup()) {
+  await user.click(within(panel).getByRole("button", { name: "Add photo" }));
+  return screen.findByRole("dialog", { name: "Add photo" });
+}
+
+async function manageSheet(panel: HTMLElement, index: number, user = userEvent.setup()) {
+  await user.click((await within(panel).findAllByRole("button", { name: /^Open / }))[index]!);
+  return screen.findByRole("dialog");
 }
 
 describe("image transport", () => {
@@ -137,13 +147,25 @@ describe("image transport", () => {
 describe("phone photos", () => {
   it("aborts the active upload and discards queued files on unmount", async () => {
     mockApi(base());
-    const { unmount } = renderApp("/releases/r1");
+    const { unmount } = renderApp("/releases/r1?tab=photos");
     const picker = await screen.findByTestId("photo-input-library");
     await userEvent.upload(picker, [jpeg("first.jpg"), jpeg("second.jpg")]);
     await screen.findByText("Queued…");
     unmount();
     expect(FakeXHR.all).toHaveLength(1);
     expect(FakeXHR.all[0]!.abort).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps an upload running while the reader checks a different tab", async () => {
+    mockApi(base());
+    const panel = await open();
+    await userEvent.upload(within(panel).getByTestId("photo-input-library"), jpeg());
+    await within(panel).findByRole("progressbar");
+    await userEvent.click(screen.getByRole("tab", { name: "Details & Copies" }));
+    expect(FakeXHR.all[0]!.abort).not.toHaveBeenCalled();
+    await act(async () => FakeXHR.all[0]!.reply(201, imageView()));
+    await userEvent.click(screen.getByRole("tab", { name: "Photos 0" }));
+    expect(await within(panel).findByTestId("photo-notice")).toHaveTextContent("Photo added");
   });
 
   it("queues a lost response only once when retry is pressed twice", async () => {
@@ -167,8 +189,16 @@ describe("phone photos", () => {
     expect(cam).toHaveAttribute("capture", "environment");
     expect(cam).toHaveAttribute("accept", "image/*");
     expect(within(panel).getByTestId("photo-input-library")).toHaveAttribute("multiple");
-    expect(within(panel).getByRole("button", { name: /Take photo/ })).toBeInTheDocument();
-    expect(within(panel).getByRole("button", { name: /Choose from library/ })).toBeInTheDocument();
+    expect(within(panel).queryByRole("button", { name: /Take photo/ })).not.toBeInTheDocument();
+    const sheet = await uploadSheet(panel);
+    expect(within(sheet).getByRole("button", { name: /Take photo/ })).toBeVisible();
+    expect(within(sheet).getByText(/JPEG, PNG, WebP or HEIC/)).toBeVisible();
+    const pick = vi.spyOn(within(panel).getByTestId("photo-input-library"), "click");
+    await userEvent.click(within(sheet).getByRole("button", { name: /Choose from library/ }));
+    expect(pick).toHaveBeenCalledOnce();
+    await userEvent.keyboard("{Escape}");
+    expect(sheet).not.toBeInTheDocument();
+    expect(within(panel).getByRole("button", { name: "Add photo" })).toHaveFocus();
   });
 
   it("uploads with role, owner, progress and an idempotency key, then shows a pending state until the 320 variant exists", async () => {
@@ -194,8 +224,9 @@ describe("phone photos", () => {
     };
     const user = userEvent.setup();
     const panel = await open();
-    await user.selectOptions(within(panel).getByLabelText("What the photo shows"), "BACK");
-    await user.click(within(panel).getByRole("checkbox", { name: /main photo/ }));
+    const sheet = await uploadSheet(panel, user);
+    await user.selectOptions(within(sheet).getByLabelText("What the photo shows"), "BACK");
+    await user.click(within(sheet).getByRole("checkbox", { name: /main photo/ }));
     await user.upload(within(panel).getByTestId("photo-input-camera"), jpeg());
 
     expect(await within(panel).findByRole("progressbar", { name: /Uploading cover.jpg/ })).toHaveAttribute("value", "0.5");
@@ -300,12 +331,15 @@ describe("upload retries keep the idempotent form", () => {
     };
     const user = userEvent.setup();
     const panel = await open();
-    await user.selectOptions(within(panel).getByLabelText("What the photo shows"), "BACK");
+    const sheet = await uploadSheet(panel, user);
+    await user.selectOptions(within(sheet).getByLabelText("What the photo shows"), "BACK");
     await user.upload(within(panel).getByTestId("photo-input-library"), [jpeg("a.jpg"), jpeg("b.jpg")]);
     await within(panel).findByText(/Could not reach the server/);
     await waitFor(() => expect(within(panel).getAllByTestId("photo")).toHaveLength(1)); // b.jpg landed
     // Changing the form now must not leak into the retry of a.jpg.
-    await user.selectOptions(within(panel).getByLabelText("What the photo shows"), "SPINE");
+    const reopened = await uploadSheet(panel, user);
+    await user.selectOptions(within(reopened).getByLabelText("What the photo shows"), "SPINE");
+    await user.keyboard("{Escape}");
     await user.click(within(panel).getByRole("button", { name: "Try again" }));
     await waitFor(() => expect(within(panel).getAllByTestId("photo")).toHaveLength(2));
     const [first, , retry] = FakeXHR.all;
@@ -324,11 +358,12 @@ describe("upload retries keep the idempotent form", () => {
     };
     const user = userEvent.setup();
     const panel = await open();
-    await user.click(within(panel).getByRole("checkbox", { name: /main photo/ }));
+    const sheet = await uploadSheet(panel, user);
+    await user.click(within(sheet).getByRole("checkbox", { name: /main photo/ }));
     await user.upload(within(panel).getByTestId("photo-input-library"), [jpeg("a.jpg"), jpeg("b.jpg"), jpeg("c.jpg")]);
     await waitFor(() => expect(FakeXHR.all).toHaveLength(3));
     expect(FakeXHR.all.map((x) => x.form!.get("is_primary"))).toEqual(["true", "false", "false"]);
-    expect(within(panel).getByRole("checkbox", { name: /main photo/ })).not.toBeChecked();
+    expect(within(await uploadSheet(panel, user)).getByRole("checkbox", { name: /main photo/ })).not.toBeChecked();
   });
 
   it("409 IDEMPOTENCY_MISMATCH means the photo may exist: refresh the photos, keep the key, offer no blind retry", async () => {
@@ -460,8 +495,10 @@ describe("photo management", () => {
     const dialog = await screen.findByRole("dialog");
     expect(within(dialog).getByRole("img")).toHaveAttribute("src", "/api/v1/images/i1/variant/1200");
     expect(within(dialog).getByRole("button", { name: "Close" })).toHaveFocus();
+    await user.tab({ shift: true });
+    expect(within(dialog).getByRole("button", { name: "Delete photo" })).toHaveFocus();
     await user.tab();
-    expect(within(dialog).getByRole("button", { name: "Close" })).toHaveFocus(); // only one control: focus stays inside
+    expect(within(dialog).getByRole("button", { name: "Close" })).toHaveFocus();
     await user.keyboard("{Escape}");
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     expect(opener).toHaveFocus();
@@ -475,16 +512,24 @@ describe("photo management", () => {
     });
     const user = userEvent.setup();
     const panel = await open();
-    await user.click(await within(panel).findByRole("button", { name: "Delete photo 2" }));
+    expect(within(panel).queryByRole("button", { name: /Delete photo/ })).not.toBeInTheDocument();
+    const opener = within(panel).getByRole("button", { name: /^Open back/ });
+    const viewer = await manageSheet(panel, 1, user);
+    await user.click(within(viewer).getByRole("button", { name: "Delete photo" }));
     const dialog = await screen.findByRole("dialog", { name: "Delete this photo?" });
     expect(api.callsTo("DELETE /api/v1/images/i2")).toHaveLength(0);
     await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
     expect(api.callsTo("DELETE /api/v1/images/i2")).toHaveLength(0);
-    await user.click(within(panel).getByRole("button", { name: "Delete photo 2" }));
+    expect(await screen.findByRole("dialog", { name: "Back photo" })).toBeVisible();
+    await user.keyboard("{Escape}");
+    expect(opener).toHaveFocus();
+    await user.click(opener);
+    await user.click(within(screen.getByRole("dialog", { name: "Back photo" })).getByRole("button", { name: "Delete photo" }));
     await user.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Delete photo" }));
     await waitFor(() => expect(api.callsTo("DELETE /api/v1/images/i2")).toHaveLength(1));
     expect(api.callsTo("DELETE /api/v1/images/i2")[0]!.headers.get("Idempotency-Key")).toBeTruthy();
-    await waitFor(() => expect(within(panel).queryByRole("button", { name: "Delete photo 2" })).not.toBeInTheDocument());
+    await waitFor(() => expect(within(panel).queryByRole("button", { name: /^Open back/ })).not.toBeInTheDocument());
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(api.callsTo("GET /api/v1/releases/r1").length).toBeGreaterThanOrEqual(2); // owner detail refetched
   });
 
@@ -494,11 +539,15 @@ describe("photo management", () => {
     api.set("PATCH /api/v1/images/i2", { body: imageView({ id: "i2" }) });
     const user = userEvent.setup();
     const panel = await open();
-    await user.click(await within(panel).findByRole("button", { name: "Make photo 2 the main photo" }));
+    const viewer = await manageSheet(panel, 1, user);
+    await user.click(within(viewer).getByRole("button", { name: "Make main photo" }));
     await waitFor(() => expect(api.callsTo("PATCH /api/v1/images/i2")).toHaveLength(1));
     expect(api.callsTo("PATCH /api/v1/images/i2")[0]!.body).toEqual({ is_primary: true });
 
-    await user.selectOptions(within(panel).getByLabelText("Role of photo 1"), "SPINE");
+    await waitFor(() => expect(within(viewer).getByRole("button", { name: "Make main photo" })).toBeEnabled());
+    await user.keyboard("{Escape}");
+    const first = await manageSheet(panel, 0, user);
+    await user.selectOptions(within(first).getByLabelText("Role of photo 1"), "SPINE");
     await waitFor(() => expect(api.callsTo("PATCH /api/v1/images/i1")).toHaveLength(1));
     expect(api.callsTo("PATCH /api/v1/images/i1")[0]!.body).toEqual({ role: "SPINE" });
   });
@@ -515,12 +564,17 @@ describe("photo management", () => {
     const user = userEvent.setup();
     const panel = await open();
     // The primary always sorts first, so it cannot move and nothing can move above it.
-    expect(await within(panel).findByRole("button", { name: "Move photo 1 later" })).toBeDisabled();
-    expect(within(panel).getByRole("button", { name: "Move photo 1 earlier" })).toBeDisabled();
-    expect(within(panel).getByRole("button", { name: "Move photo 2 earlier" })).toBeDisabled();
-    expect(within(panel).getByRole("button", { name: "Move photo 3 later" })).toBeDisabled();
+    const main = await manageSheet(panel, 0, user);
+    expect(within(main).getByRole("button", { name: "Move photo 1 later" })).toBeDisabled();
+    expect(within(main).getByRole("button", { name: "Move photo 1 earlier" })).toBeDisabled();
+    await user.keyboard("{Escape}");
+    const second = await manageSheet(panel, 1, user);
+    expect(within(second).getByRole("button", { name: "Move photo 2 earlier" })).toBeDisabled();
+    await user.keyboard("{Escape}");
+    const third = await manageSheet(panel, 2, user);
+    expect(within(third).getByRole("button", { name: "Move photo 3 later" })).toBeDisabled();
 
-    await user.click(within(panel).getByRole("button", { name: "Move photo 3 earlier" }));
+    await user.click(within(third).getByRole("button", { name: "Move photo 3 earlier" }));
     await waitFor(() => expect(api.callsTo("PATCH /api/v1/images/i2")).toHaveLength(1));
     expect(api.callsTo("PATCH /api/v1/images/i3")[0]!.body).toEqual({ position: 0 });
     expect(api.callsTo("PATCH /api/v1/images/i2")[0]!.body).toEqual({ position: 1 });
@@ -534,10 +588,11 @@ describe("photo management", () => {
     api.set("PATCH /api/v1/images/i3", { body: img("i3", 0) });
     api.set("PATCH /api/v1/images/i2", apiError(503, "MAINTENANCE_IN_PROGRESS", "maintenance"));
     const panel = await open();
-    const earlier = await within(panel).findByRole("button", { name: "Move photo 2 earlier" });
+    const viewer = await manageSheet(panel, 1);
+    const earlier = within(viewer).getByRole("button", { name: "Move photo 2 earlier" });
     const reads = api.callsTo(route).length;
     await userEvent.click(earlier);
-    expect(await within(panel).findByTestId("photo-notice")).toHaveTextContent(/maintenance/);
+    expect(await within(viewer).findByTestId("photo-notice")).toHaveTextContent(/maintenance/);
     expect(api.callsTo("PATCH /api/v1/images/i3")).toHaveLength(1);
     expect(api.callsTo("PATCH /api/v1/images/i2")).toHaveLength(1);
     expect(api.callsTo(route).length).toBeGreaterThan(reads);
@@ -550,8 +605,11 @@ describe("photo management", () => {
     api.set("PATCH /api/v1/images/i3", { body: img("i3", 1) });
     const user = userEvent.setup();
     const panel = await open();
-    expect(await within(panel).findByRole("button", { name: "Move photo 2 earlier" })).toBeEnabled(); // no primary: all movable
-    await user.click(within(panel).getByRole("button", { name: "Move photo 3 earlier" }));
+    const second = await manageSheet(panel, 1, user);
+    expect(within(second).getByRole("button", { name: "Move photo 2 earlier" })).toBeEnabled(); // no primary: all movable
+    await user.keyboard("{Escape}");
+    const third = await manageSheet(panel, 2, user);
+    await user.click(within(third).getByRole("button", { name: "Move photo 3 earlier" }));
     await waitFor(() => expect(api.callsTo("PATCH /api/v1/images/i2")).toHaveLength(1));
     expect(api.callsTo("PATCH /api/v1/images/i3")[0]!.body).toEqual({ position: 1 });
     expect(api.callsTo("PATCH /api/v1/images/i2")[0]!.body).toEqual({ position: 2 });
@@ -563,7 +621,8 @@ describe("photo management", () => {
     api.set("PATCH /api/v1/images/i2", apiError(503, "MAINTENANCE_IN_PROGRESS", "maintenance"));
     const user = userEvent.setup();
     const panel = await open();
-    await user.click(await within(panel).findByRole("button", { name: "Make photo 2 the main photo" }));
-    expect(await within(panel).findByTestId("photo-notice")).toHaveTextContent(/maintenance/);
+    const viewer = await manageSheet(panel, 1, user);
+    await user.click(within(viewer).getByRole("button", { name: "Make main photo" }));
+    expect(await within(viewer).findByTestId("photo-notice")).toHaveTextContent(/maintenance/);
   });
 });

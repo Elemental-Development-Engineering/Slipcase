@@ -67,8 +67,8 @@ export function useModalFocus(open: boolean, onClose: () => void, fallbackFocus?
       document.removeEventListener("keydown", onKeyDown);
       document.removeEventListener("focusin", onFocusIn);
       if (wasTopModal) {
-        const target = opener?.isConnected && opener !== document.body ? opener : fallbackFocus?.current;
-        target?.focus();
+        const target = opener?.isConnected && opener !== document.body && canFocus(opener) ? opener : fallbackFocus?.current;
+        if (target && canFocus(target)) target.focus();
       }
     };
   }, [open, fallbackFocus]);

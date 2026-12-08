@@ -123,7 +123,8 @@ describe("R1-08 network failures and idempotency keys", () => {
       });
       const user = userEvent.setup();
       renderApp("/works/w1");
-      await user.click(await screen.findByRole("button", { name: "Add another copy" }));
+      await user.click(await screen.findByRole("tab", { name: /^Editions/ }));
+      await user.click(screen.getByRole("button", { name: "Add another copy" }));
       const form = screen.getByRole("form", { name: "Add a copy" });
       await user.click(within(form).getByRole("button", { name: "Add copy" }));
       expect(await screen.findByText(/Could not reach the server/)).toBeInTheDocument();

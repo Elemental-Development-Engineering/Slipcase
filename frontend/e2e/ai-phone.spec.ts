@@ -41,14 +41,16 @@ test("AI screens: 44 px tap targets and no horizontal scroll at 360 and 320 px",
     work: { mode: "new", type: "BOOK", title: "E2E AI Phone", metadata_state: "PROVISIONAL" },
     release: { mode: "new", content_role: "MAIN", metadata_state: "PROVISIONAL", formats: [{ code: "PAPERBACK", quantity: 1 }] },
   });
-  await page.goto(`/works/${created.work.id}`);
+  await page.goto(`/works/${created.work.id}?tab=photos`);
   const panel = page.getByRole("region", { name: "Photos" });
   const upload = page.waitForResponse((r) => r.url().endsWith("/api/v1/images") && r.request().method() === "POST");
   await panel.getByTestId("photo-input-library").setInputFiles({ name: "cover.jpg", mimeType: "image/jpeg", buffer: await makeJpeg(page) });
   expect((await upload).status()).toBe(201);
   await expect(panel.getByRole("img", { name: "Cover (front) photo" })).toBeVisible({ timeout: 30_000 });
-  await sweep(page, "Work photos with the AI button");
-  await panel.getByRole("button", { name: "Ask AI to suggest details from photo 1" }).click();
+  await sweep(page, "Work photos with the AI text action");
+  await panel.getByRole("button", { name: /^Open cover/ }).click();
+  await sweep(page, "Photo viewer with the AI image action");
+  await page.getByRole("dialog", { name: "Cover (front) photo" }).getByRole("button", { name: "Ask AI to suggest details" }).click();
   await expect(page.getByRole("dialog").getByTestId("ai-notice")).toBeVisible();
   await sweep(page, "AI dialog on a photo");
   await page.getByRole("dialog").getByRole("checkbox", { name: /I understand/ }).check();

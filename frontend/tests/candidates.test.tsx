@@ -40,6 +40,10 @@ describe("candidates on a Work", () => {
     });
     mockApi({ ...base(), "GET /api/v1/metadata/candidates": { body: candidatePage([candidateView(), two]) } });
     renderApp("/works/w1");
+    const tab = await screen.findByRole("tab", { name: "Metadata & IDs" });
+    expect(await within(tab).findByTestId("tab-dot")).toBeVisible();
+    expect(screen.queryByRole("region", { name: "Metadata suggestions" })).not.toBeInTheDocument();
+    await userEvent.click(tab);
     const cards = await screen.findAllByTestId("candidate-card");
     expect(cards).toHaveLength(2);
     // Never merged: each card has its own description suggestion.
@@ -56,7 +60,7 @@ describe("candidates on a Work", () => {
     const viewer = { ...meBody, user: { ...adminUser, role: "viewer" as const }, effective_scopes: ["catalog:read"] };
     const work = workDetail({ field_provenance: { original_year: provEntry({ user_confirmed: true }) } });
     mockApi({ ...base(work), "GET /api/v1/auth/me": { body: viewer } });
-    renderApp("/works/w1");
+    renderApp("/works/w1?tab=metadata");
     const card = await screen.findByTestId("candidate-card");
     expect(within(card).getByText("A glass orchard.")).toBeInTheDocument();
     expect(within(card).getByTestId("attribution")).toBeInTheDocument();
@@ -67,14 +71,14 @@ describe("candidates on a Work", () => {
   it("adds the TMDB notice when a TMDB attribution lacks it", async () => {
     const tmdb = candidateView({ provider: "tmdb", provenance: { ...candidateView().provenance, provider: "tmdb", attribution: "Data from TMDB" } });
     mockApi({ ...base(), "GET /api/v1/metadata/candidates": { body: candidatePage([tmdb]) } });
-    renderApp("/works/w1");
+    renderApp("/works/w1?tab=metadata");
     expect((await screen.findByTestId("attribution")).textContent).toBe("Data from TMDB This product uses the TMDB API but is not endorsed or certified by TMDB.");
   });
 
   it("accepts the chosen fields with the expected revision and an idempotency key", async () => {
     const api = mockApi({ ...base(), "POST /api/v1/metadata/candidates/c1/accept": acceptOk() });
     const user = userEvent.setup();
-    renderApp("/works/w1");
+    renderApp("/works/w1?tab=metadata");
     await user.click(await screen.findByRole("button", { name: "Accept 1 field" }));
     await waitFor(() => expect(api.callsTo("POST /api/v1/metadata/candidates/c1/accept")).toHaveLength(1));
     const call = api.callsTo("POST /api/v1/metadata/candidates/c1/accept")[0]!;
@@ -87,7 +91,7 @@ describe("candidates on a Work", () => {
     const work = workDetail({ field_provenance: { original_year: provEntry({ user_confirmed: true }) } });
     const api = mockApi({ ...base(work), "POST /api/v1/metadata/candidates/c1/accept": acceptOk() });
     const user = userEvent.setup();
-    renderApp("/works/w1");
+    renderApp("/works/w1?tab=metadata");
     const card = await screen.findByTestId("candidate-card");
     const yearRow = card.querySelector('[data-field="work.original_year"]') as HTMLElement;
     expect(within(yearRow).getByTestId("locked")).toHaveTextContent("Confirmed by you");
@@ -104,7 +108,7 @@ describe("candidates on a Work", () => {
     const work = workDetail({ field_provenance: { original_year: provEntry() } });
     const api = mockApi({ ...base(work), "POST /api/v1/metadata/candidates/c1/accept": acceptOk() });
     const user = userEvent.setup();
-    renderApp("/works/w1");
+    renderApp("/works/w1?tab=metadata");
     await user.click(await screen.findByRole("checkbox", { name: /Overwrite my confirmed year/ }));
     await user.click(screen.getByRole("button", { name: "Accept 2 fields" }));
     await waitFor(() => expect(api.callsTo("POST /api/v1/metadata/candidates/c1/accept")).toHaveLength(1));
@@ -121,7 +125,7 @@ describe("candidates on a Work", () => {
       "POST /api/v1/metadata/candidates/c1/accept": apiError(409, "REVISION_CONFLICT", "Work was modified.", { current_revision: 3 }),
     });
     const user = userEvent.setup();
-    renderApp("/works/w1");
+    renderApp("/works/w1?tab=metadata");
     await user.click(await screen.findByRole("button", { name: "Accept 1 field" }));
     expect(await screen.findByTestId("candidate-alert")).toHaveTextContent("changed since you opened it");
     expect(api.callsTo("GET /api/v1/works/w1").length).toBeGreaterThanOrEqual(2);
@@ -130,7 +134,7 @@ describe("candidates on a Work", () => {
   it("treats 428 the same way and CANDIDATE_NOT_OPEN as already decided", async () => {
     const api = mockApi({ ...base(), "POST /api/v1/metadata/candidates/c1/accept": apiError(428, "PRECONDITION_REQUIRED", "Needs revision.") });
     const user = userEvent.setup();
-    renderApp("/works/w1");
+    renderApp("/works/w1?tab=metadata");
     await user.click(await screen.findByRole("button", { name: "Accept 1 field" }));
     expect(await screen.findByTestId("candidate-alert")).toHaveTextContent("changed since you opened it");
     api.set("POST /api/v1/metadata/candidates/c1/accept", apiError(409, "CANDIDATE_NOT_OPEN", "Closed.", { status: "ACCEPTED" }));
@@ -144,7 +148,7 @@ describe("candidates on a Work", () => {
       "POST /api/v1/metadata/candidates/c1/decline": { body: { candidate: candidateView({ status: "DECLINED" }), warnings: [] } },
     });
     const user = userEvent.setup();
-    renderApp("/works/w1");
+    renderApp("/works/w1?tab=metadata");
     await user.click(await screen.findByRole("button", { name: "Decline" }));
     await waitFor(() => expect(api.callsTo("POST /api/v1/metadata/candidates/c1/decline")).toHaveLength(1));
     expect(api.callsTo("POST /api/v1/metadata/candidates/c1/decline")[0]!.headers.get("Idempotency-Key")).toBeTruthy();
@@ -154,7 +158,7 @@ describe("candidates on a Work", () => {
   it("shows provider-sourced fields subtly on the detail page", async () => {
     const work = workDetail({ description: "A glass orchard.", field_provenance: { description: provEntry({ source: "PROVIDER", provider: "openlibrary", user_confirmed: false, evidence: "blurb" }) } });
     mockApi({ ...base(work), "GET /api/v1/metadata/candidates": { body: candidatePage([]) } });
-    renderApp("/works/w1");
+    renderApp("/works/w1?tab=metadata");
     const note = await screen.findByTestId("provenance");
     expect(note).toHaveTextContent("Description: from Open Library, not yet confirmed (blurb)");
   });
@@ -173,7 +177,7 @@ describe("candidates on a Work", () => {
       "GET /api/v1/works/w1": { body: workDetail() },
       "GET /api/v1/metadata/candidates": { body: candidatePage([c]) },
     });
-    renderApp("/releases/r1");
+    renderApp("/releases/r1?tab=metadata");
     const card = await screen.findByTestId("candidate-card");
     const row = card.querySelector('[data-field="release.identifiers"]') as HTMLElement;
     expect(within(row).getByText("Added when you create a new entry from this suggestion.")).toBeInTheDocument();
@@ -198,7 +202,7 @@ describe("candidates on a Work", () => {
       "POST /api/v1/metadata/candidates/c1/accept": acceptOk({ applied: ["release.publisher_or_studio"], work: null, release: releaseDetail({ revision: 5 }) }),
     });
     const user = userEvent.setup();
-    renderApp("/releases/r1");
+    renderApp("/releases/r1?tab=metadata");
     await user.click(await screen.findByRole("button", { name: "Accept 1 field" }));
     await waitFor(() => expect(api.callsTo("POST /api/v1/metadata/candidates/c1/accept")).toHaveLength(1));
     expect(api.callsTo("POST /api/v1/metadata/candidates/c1/accept")[0]!.body).toEqual({
@@ -256,7 +260,7 @@ describe("Find metadata (enrich)", () => {
       },
     });
     const user = userEvent.setup();
-    renderApp("/works/w1");
+    renderApp("/works/w1?tab=metadata");
     await screen.findByText(/No open suggestions/);
     const before = api.callsTo("GET /api/v1/metadata/candidates").length;
     api.set("GET /api/v1/metadata/candidates", { body: candidatePage([candidateView()]) });
@@ -275,7 +279,7 @@ describe("Find metadata (enrich)", () => {
       "POST /api/v1/works/w1/enrich": apiError(503, "PROVIDER_UNAVAILABLE", "No provider.", { reason: "none_enabled", failures: [] }),
     });
     const user = userEvent.setup();
-    renderApp("/works/w1");
+    renderApp("/works/w1?tab=metadata");
     await user.click(await screen.findByRole("button", { name: "Find metadata" }));
     const error = await screen.findByTestId("enrich-error");
     expect(error).toHaveTextContent(/optional/);
@@ -295,7 +299,7 @@ describe("Find metadata (enrich)", () => {
       "GET /api/v1/jobs/j1": apiError(404, "NOT_FOUND", "Job not found.", { resource_type: "job" }),
     });
     const user = userEvent.setup();
-    renderApp("/works/w1");
+    renderApp("/works/w1?tab=metadata");
     await screen.findByText(/No open suggestions/);
     const before = api.callsTo("GET /api/v1/metadata/candidates").length;
     api.set("GET /api/v1/metadata/candidates", { body: candidatePage([candidateView()]) });
@@ -316,7 +320,7 @@ describe("Find metadata (enrich)", () => {
       "GET /api/v1/jobs/j1": apiError(404, "NOT_FOUND", "Job not found.", { resource_type: "job" }),
     });
     const user = userEvent.setup();
-    renderApp("/works/w1");
+    renderApp("/works/w1?tab=metadata");
     await user.click(await screen.findByRole("button", { name: "Find metadata" }));
     expect(await screen.findByTestId("enrich-error")).toHaveTextContent("Job not found.");
   });
@@ -330,7 +334,7 @@ describe("Find metadata (enrich)", () => {
       "GET /api/v1/jobs/j1": { body: jobView({ state: "FAILED", attempts: 1, last_error: "PermanentJobError: invalid_credentials: tmdb refused the API key" }) },
     });
     const user = userEvent.setup();
-    renderApp("/works/w1");
+    renderApp("/works/w1?tab=metadata");
     await user.click(await screen.findByRole("button", { name: "Find metadata" }));
     const error = await screen.findByTestId("enrich-error");
     expect(error).toHaveTextContent("TMDB refused the API key. Check it in Settings → Metadata sources.");
@@ -348,7 +352,7 @@ describe("Find metadata (enrich)", () => {
       },
     });
     const user = userEvent.setup();
-    renderApp("/works/w1");
+    renderApp("/works/w1?tab=metadata");
     await user.click(await screen.findByRole("button", { name: "Find metadata" }));
     const done = await screen.findByTestId("enrich-done");
     expect(done).toHaveTextContent("TMDB refused the API key. Check it in Settings → Metadata sources.");
@@ -363,7 +367,7 @@ describe("Find metadata (enrich)", () => {
       "GET /api/v1/jobs/j1": { body: jobView({ state: "FAILED", last_error: "every provider call failed" }) },
     });
     const user = userEvent.setup();
-    renderApp("/works/w1");
+    renderApp("/works/w1?tab=metadata");
     await user.click(await screen.findByRole("button", { name: "Find metadata" }));
     expect(await screen.findByTestId("enrich-error")).toHaveTextContent("every provider call failed");
   });
@@ -374,7 +378,7 @@ describe("manual metadata search", () => {
 
   const open = async () => {
     const user = userEvent.setup();
-    renderApp("/works/w1");
+    renderApp("/works/w1?tab=metadata");
     await user.click(await screen.findByRole("button", { name: "Search by title" }));
     return user;
   };
@@ -438,7 +442,7 @@ describe("manual metadata search", () => {
       "POST /api/v1/metadata/candidates/c9/accept": acceptOk(),
     });
     const user = userEvent.setup();
-    renderApp("/releases/r1");
+    renderApp("/releases/r1?tab=metadata");
     const pick = await screen.findByLabelText("Apply search suggestions to");
     expect(pick).toHaveValue("w1");
     await user.selectOptions(pick, "w2");
@@ -453,7 +457,7 @@ describe("manual metadata search", () => {
 
   it("a single-Work Release shows no Work picker", async () => {
     mockApi({ ...loggedIn, "GET /api/v1/releases/r1": { body: releaseDetail() }, ...noCandidates });
-    renderApp("/releases/r1");
+    renderApp("/releases/r1?tab=metadata");
     await screen.findByRole("button", { name: "Search by title" });
     expect(screen.queryByLabelText("Apply search suggestions to")).not.toBeInTheDocument();
   });

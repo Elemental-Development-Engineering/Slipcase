@@ -1,8 +1,9 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter, useNavigate } from "react-router";
 import { App } from "@/app/App";
+import { queryKeys } from "@/lib/api/query-keys";
 import { applyFilterChange, WorkCard } from "@/features/library/LibraryPage";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it } from "vitest";
 import { apiError, loggedIn, meBody, mockApi, renderApp } from "./helpers";
@@ -315,7 +316,12 @@ describe("work detail", () => {
     renderApp("/works/w1");
 
     expect(await screen.findByRole("heading", { name: "The Lantern Keeper" })).toBeInTheDocument();
-    expect(screen.getByText("Mira Example")).toBeInTheDocument();
+    expect(screen.getByRole("list", { name: "Creators" })).toHaveTextContent("Mira Example");
+    const summary = screen.getByRole("region", { name: "Ownership and shelves" });
+    expect(within(summary).getByText("Office › Bookcase 1")).toBeVisible();
+    await userEvent.click(within(summary).getByRole("button", { name: "View editions" }));
+    expect(screen.getByRole("tab", { name: "Editions 1" })).toHaveAttribute("aria-selected", "true");
+    expect(screen.queryByRole("region", { name: "Ownership and shelves" })).not.toBeInTheDocument();
     const release = screen.getByRole("region", { name: "Release: Paperback" });
     expect(within(release).getByText(/Physical copy · Owned · Condition: Good/)).toBeInTheDocument();
     expect(within(release).getByRole("link", { name: "Office › Bookcase 1" })).toHaveAttribute("href", "/locations/L2");
@@ -353,17 +359,22 @@ describe("work detail", () => {
       "PATCH /api/v1/works/w1": apiError(409, "REVISION_CONFLICT", "Work was modified by another actor.", { current_revision: 3 }),
     });
     const user = userEvent.setup();
-    renderApp("/works/w1");
+    const { qc } = renderApp("/works/w1");
 
     await user.click(await screen.findByRole("button", { name: "Edit work" }));
-    const form = screen.getByRole("form", { name: "Edit work" });
+    const form = within(screen.getByRole("dialog", { name: "Edit work" })).getByRole("form", { name: "Edit work" });
     const title = within(form).getByLabelText("Title");
     await user.clear(title);
     await user.type(title, "The Lantern Keeper (2nd ed.)");
+    api.set("GET /api/v1/works/w1", { body: workDetail({ revision: 3, title: "Newer title" }) });
+    await act(() => qc.invalidateQueries({ queryKey: queryKeys.work.detail("w1") }));
+    expect(title).toHaveValue("The Lantern Keeper (2nd ed.)");
     await user.click(within(form).getByRole("button", { name: "Save changes" }));
 
     expect(await screen.findByText(/changed elsewhere/i)).toBeInTheDocument();
+    expect(within(form).getByRole("button", { name: "Reload latest" })).toHaveFocus();
     const patch = api.callsTo("PATCH /api/v1/works/w1")[0]!;
+    expect(patch.headers.get("Idempotency-Key")).toBeTruthy();
     expect(patch.headers.get("If-Match")).toBe('"2"');
     expect(patch.headers.get("X-CSRF-Token")).toBe("csrf-abc");
     expect(patch.body).toEqual({ title: "The Lantern Keeper (2nd ed.)" });
@@ -373,6 +384,7 @@ describe("work detail", () => {
     const before = api.callsTo("GET /api/v1/works/w1").length;
     await user.click(screen.getByRole("button", { name: "Reload latest" }));
     await waitFor(() => expect(api.callsTo("GET /api/v1/works/w1").length).toBeGreaterThan(before));
+    expect(await within(screen.getByRole("dialog", { name: "Edit work" })).findByDisplayValue("Newer title")).toBeVisible();
   });
 
   it("treats 428 PRECONDITION_REQUIRED like a stale revision (reload prompt)", async () => {
@@ -383,7 +395,7 @@ describe("work detail", () => {
     const user = userEvent.setup();
     renderApp("/works/w1");
     await user.click(await screen.findByRole("button", { name: "Edit work" }));
-    const form = screen.getByRole("form", { name: "Edit work" });
+    const form = within(screen.getByRole("dialog", { name: "Edit work" })).getByRole("form", { name: "Edit work" });
     await user.type(within(form).getByLabelText("Title"), "!");
     await user.click(within(form).getByRole("button", { name: "Save changes" }));
     expect(await screen.findByText(/changed elsewhere/i)).toBeInTheDocument();
@@ -394,7 +406,7 @@ describe("work detail", () => {
     const user = userEvent.setup();
     renderApp("/works/w1");
     await user.click(await screen.findByRole("button", { name: "Edit work" }));
-    const form = screen.getByRole("form", { name: "Edit work" });
+    const form = within(screen.getByRole("dialog", { name: "Edit work" })).getByRole("form", { name: "Edit work" });
     await user.click(within(form).getByRole("button", { name: "Add creator" }));
     await user.type(within(form).getByLabelText("Creator 2 name"), "Ben Example");
     await user.selectOptions(within(form).getByLabelText("Creator 2 role"), "ILLUSTRATOR");
@@ -423,7 +435,9 @@ describe("holding page", () => {
     await user.selectOptions(screen.getByLabelText("Condition"), "FAIR");
     await user.click(screen.getByRole("button", { name: "Save changes" }));
 
-    await waitFor(() => expect(api.callsTo("PATCH /api/v1/holdings/h1")).toHaveLength(1));
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Edit copy" })).not.toBeInTheDocument());
+    expect(screen.getByRole("button", { name: "Edit copy" })).toHaveFocus();
+    expect(api.callsTo("PATCH /api/v1/holdings/h1")).toHaveLength(1);
     const patch = api.callsTo("PATCH /api/v1/holdings/h1")[0]!;
     expect(patch.headers.get("If-Match")).toBe('"3"');
     expect(patch.body).toEqual({ condition: "FAIR" });
@@ -442,5 +456,10 @@ describe("holding page", () => {
     expect(screen.getByText("Ada")).toBeInTheDocument();
     expect(screen.getByText("2026-10-01")).toBeInTheDocument();
     expect(screen.getByText("Good")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("tab", { name: "Photos 0" }));
+    expect(screen.getByRole("tabpanel", { name: "Photos 0" })).toBeVisible();
+    expect(screen.queryByRole("link", { name: "Office › Bookcase 1" })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("tab", { name: "Details" }));
+    expect(screen.getByRole("tabpanel", { name: "Details" })).toBeVisible();
   });
 });

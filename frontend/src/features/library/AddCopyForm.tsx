@@ -1,5 +1,5 @@
 import { queryKeys } from "@/lib/api/query-keys";
-import { useRef, useState, type FormEvent } from "react";
+import { useReducer, useRef, useState, type FormEvent } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { m2 } from "@/lib/api/m2";
 import type { WarningModel } from "@/lib/api/types";
@@ -63,5 +63,18 @@ export function AddCopyForm({ releaseId, onClose }: { releaseId: string; onClose
         </Button>
       </div>
     </form>
+  );
+}
+
+type AddCopyState = { kind: "closed" } | { kind: "open" };
+
+export function AddCopyAction({ releaseId }: { releaseId: string }) {
+  const [state, setState] = useReducer((_: AddCopyState, next: AddCopyState) => next, { kind: "closed" });
+  return state.kind === "open" ? (
+    <AddCopyForm releaseId={releaseId} onClose={() => setState({ kind: "closed" })} />
+  ) : (
+    <Button variant="outline" onClick={() => setState({ kind: "open" })} className="self-start">
+      Add another copy
+    </Button>
   );
 }

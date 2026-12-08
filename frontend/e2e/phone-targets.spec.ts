@@ -86,7 +86,7 @@ test("every main screen: 44 px tap targets and no horizontal scroll at 360 and 3
   });
 
   // Two photos, so the photo panel shows its reorder controls.
-  await page.goto(`/works/${created.work.id}`);
+  await page.goto(`/works/${created.work.id}?tab=photos`);
   const panel = page.getByRole("region", { name: "Photos" });
   for (const n of [1, 2]) {
     const upload = page.waitForResponse((r) => r.url().endsWith("/api/v1/images") && r.request().method() === "POST");
@@ -125,29 +125,43 @@ test("every main screen: 44 px tap targets and no horizontal scroll at 360 and 3
   await visit(page, "/library?view=table", () => expect(page.getByRole("table").getByRole("link", { name: /E2E Phone Table Short/ })).toBeVisible());
   await sweep(page, "Library, table view");
 
-  await visit(page, `/works/${created.work.id}`, () => expect(panel.getByTestId("photo")).toHaveCount(2));
-  await sweep(page, "Work detail");
+  await visit(page, `/works/${created.work.id}`, () => expect(page.getByRole("region", { name: "Ownership and shelves" })).toBeVisible());
+  await expect(page.getByRole("region", { name: "Ownership and shelves" })).toContainText(shelf.name);
+  await sweep(page, "Work overview");
+  await page.getByRole("button", { name: "View editions" }).click();
+  await sweep(page, "Work editions");
 
-  // Work detail with the metadata search form and the edit form open.
+  await page.getByRole("tab", { name: "Metadata & IDs" }).click();
   await page.getByRole("button", { name: "Search by title" }).click();
-  await sweep(page, "Work detail, metadata search open");
-  await page.setViewportSize({ width: 360, height: 740 });
+  await page.getByRole("button", { name: "+ Add identifier" }).click();
+  await sweep(page, "Work metadata search and identifier form");
   await page.getByRole("button", { name: "Edit work" }).click();
-  await expect(page.getByRole("form", { name: "Edit work" })).toBeVisible();
-  await sweep(page, "Work detail, edit form open");
+  await expect(page.getByRole("dialog", { name: "Edit work" })).toBeVisible();
+  await sweep(page, "Work edit sheet");
+  await page.keyboard.press("Escape");
 
-  // Photo lightbox and delete confirmation.
-  await visit(page, `/works/${created.work.id}`, () => expect(panel.getByTestId("photo")).toHaveCount(2));
+  await page.getByRole("tab", { name: "Photos 2" }).click();
+  await expect(panel.getByTestId("photo")).toHaveCount(2);
+  await panel.getByRole("button", { name: "Add photo" }).click();
+  await sweep(page, "Photo upload sheet");
+  await page.keyboard.press("Escape");
   await panel.getByRole("button", { name: /^Open / }).first().click();
   await expect(page.getByRole("dialog")).toBeVisible();
-  await sweep(page, "Photo lightbox");
-  await page.getByRole("dialog").getByRole("button", { name: "Close" }).click();
-  await panel.getByRole("button", { name: "Delete photo 1" }).click();
-  await expect(page.getByRole("dialog")).toBeVisible();
+  await sweep(page, "Photo viewer and management");
+  await page.getByRole("dialog").getByRole("button", { name: "Delete photo" }).click();
+  await expect(page.getByRole("dialog", { name: "Delete this photo?" })).toBeVisible();
   await sweep(page, "Delete photo confirmation");
 
   await visit(page, `/releases/${created.release.id}`, () => expect(page.getByRole("heading", { level: 1 })).toBeVisible());
-  await sweep(page, "Release detail");
+  await sweep(page, "Release details");
+  await page.getByRole("button", { name: "Edit release" }).click();
+  await sweep(page, "Release edit sheet");
+  await page.keyboard.press("Escape");
+  await page.getByRole("tab", { name: "Metadata & IDs" }).click();
+  await page.getByRole("button", { name: "+ Add identifier" }).click();
+  await sweep(page, "Release metadata and identifiers");
+  await page.getByRole("tab", { name: "Photos 0" }).click();
+  await sweep(page, "Release photos");
 
   // Screens a seeded database never shows: the library with nothing in it, and a copy form with no
   // locations or providers (the shared e2e database always has both). Their API answers are emptied.
@@ -170,7 +184,12 @@ test("every main screen: 44 px tap targets and no horizontal scroll at 360 and 3
   await sweep(page, "Release detail, copy form with no locations");
   await page.unroute("**/api/v1/reference-data");
   await visit(page, `/holdings/${created.holding.id}`, () => expect(page.getByRole("heading", { level: 1 })).toBeVisible());
-  await sweep(page, "Holding detail");
+  await sweep(page, "Holding details");
+  await page.getByRole("button", { name: "Edit copy" }).click();
+  await sweep(page, "Holding edit sheet");
+  await page.keyboard.press("Escape");
+  await page.getByRole("tab", { name: "Photos 0" }).click();
+  await sweep(page, "Holding photos");
 
   await visit(page, "/add", () => expect(page.getByRole("heading", { level: 1 })).toBeVisible());
   await sweep(page, "Add");

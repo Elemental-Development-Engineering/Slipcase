@@ -27,9 +27,9 @@ function routes(me: { user: { role: string }; effective_scopes: string[] }) {
 const pages: { route: string; heading: string | RegExp; controls: (string | RegExp)[] }[] = [
   { route: "/locations/L1", heading: "Office", controls: ["Edit location", "New location name"] },
   { route: "/providers/P1", heading: "Home NAS", controls: ["Edit provider"] },
-  { route: "/works/w1", heading: "The Lantern Keeper", controls: ["Edit work", "Add an edition", "Add another copy", "Add identifier", /Remove identifier/] },
-  { route: "/releases/r1", heading: "Paperback", controls: ["Edit release", "Add another copy", "Add identifier", /Remove identifier/] },
-  { route: "/holdings/h1", heading: /Physical|Owned|copy/i, controls: ["Edit copy"] },
+  { route: "/works/w1", heading: "The Lantern Keeper", controls: ["Edit work", /Add (an )?edition/, "Add another copy", /Add identifier/, /Remove identifier/, "Add photo"] },
+  { route: "/releases/r1", heading: "Paperback", controls: ["Edit release", "Add another copy", /Add identifier/, /Remove identifier/, "Add photo"] },
+  { route: "/holdings/h1", heading: /Physical|Owned|copy/i, controls: ["Edit copy", "Add photo"] },
 ];
 
 describe("write controls follow catalog:write", () => {
@@ -38,12 +38,21 @@ describe("write controls follow catalog:write", () => {
       mockApi(routes(viewerMe));
       renderApp(p.route);
       expect(await screen.findByRole("heading", { level: 1, name: p.heading })).toBeInTheDocument();
-      for (const c of p.controls) {
-        expect(screen.queryByRole("button", { name: c })).not.toBeInTheDocument();
-        expect(screen.queryByRole("link", { name: c })).not.toBeInTheDocument();
-        expect(screen.queryByLabelText(c)).not.toBeInTheDocument();
+      const checkWriteControls = () => {
+        for (const c of p.controls) {
+          expect(screen.queryByRole("button", { name: c })).not.toBeInTheDocument();
+          expect(screen.queryByRole("link", { name: c })).not.toBeInTheDocument();
+          expect(screen.queryByLabelText(c)).not.toBeInTheDocument();
+        }
+        expect(screen.queryByRole("link", { name: /Edit release/ })).not.toBeInTheDocument();
+      };
+      checkWriteControls();
+      for (const name of [/^Editions/, /^Metadata & IDs/, /^Photos/]) {
+        const tab = screen.queryByRole("tab", { name });
+        if (!tab) continue;
+        await userEvent.click(tab);
+        checkWriteControls();
       }
-      expect(screen.queryByRole("link", { name: /Edit release/ })).not.toBeInTheDocument();
     });
     it(`editor still sees write controls on ${p.route}`, async () => {
       mockApi(routes(editorMe));

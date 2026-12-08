@@ -21,7 +21,7 @@ test.beforeAll(async ({ browser, baseURL }) => {
     await ensureLocation(page, "E2E Shelf");
     const tag = randomUUID().slice(0, 6);
     const work = await apiJson<{ id: string }>(page, "POST", "/api/v1/works", { type: "BOOK", title: `Keys Book ${tag}`, metadata_state: "PROVISIONAL" });
-    await page.goto(`/works/${work.id}`);
+    await page.goto(`/works/${work.id}?tab=photos`);
     const upload = page.waitForResponse((r) => r.url().endsWith("/api/v1/images") && r.request().method() === "POST");
     await page.getByRole("region", { name: "Photos" }).getByTestId("photo-input-library").setInputFiles({ name: "k.jpg", mimeType: "image/jpeg", buffer: await makeJpeg(page) });
     expect((await upload).status()).toBe(201);
@@ -194,15 +194,36 @@ async function dialogRoundTrip(page: Page, trigger: Locator, opts: { key?: "Ente
   await expect(trigger, "focus did not return to the control that opened the dialog").toBeFocused();
 }
 
-test("photo lightbox and delete confirmation: Escape closes, focus returns to the trigger", async ({ page }) => {
+test("detail tabs and sheets support keyboard activation, Escape and focus return", async ({ page }) => {
   await login(page);
   await page.goto(`/works/${fx.work}`);
+  await dialogRoundTrip(page, page.getByRole("button", { name: "Edit work" }));
+  const overview = page.getByRole("tab", { name: "Overview" });
+  await overview.focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(page.getByRole("tab", { name: /^Editions/ })).toBeFocused();
+  await expect(page).toHaveURL(/\?tab=editions$/);
+  await page.keyboard.press("ArrowRight");
+  await expect(page.getByRole("tab", { name: "Photos 1" })).toBeFocused();
+  await expect(page).toHaveURL(/\?tab=photos$/);
   const panel = page.getByRole("region", { name: "Photos" });
   await expect(panel.getByTestId("photo")).toHaveCount(1);
-  await dialogRoundTrip(page, panel.getByRole("button", { name: /^Open / }).first());
-  await dialogRoundTrip(page, panel.getByRole("button", { name: "Delete photo 1" }));
-  // Space activates a button too.
-  await dialogRoundTrip(page, panel.getByRole("button", { name: /^Open / }).first(), { key: "Space" });
+  await dialogRoundTrip(page, panel.getByRole("button", { name: "Add photo" }));
+  const photo = panel.getByRole("button", { name: /^Open / }).first();
+  await dialogRoundTrip(page, photo, { key: "Space" });
+
+  await photo.focus();
+  await page.keyboard.press("Enter");
+  const viewer = page.getByRole("dialog", { name: "Cover (front) photo" });
+  await viewer.getByRole("button", { name: "Delete photo" }).focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("dialog", { name: "Delete this photo?" }).getByRole("button", { name: "Cancel" })).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(viewer).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(photo).toBeFocused();
+  await page.goBack();
+  await expect(page.getByRole("tab", { name: /^Editions/ })).toHaveAttribute("aria-selected", "true");
 });
 
 test("review reject dialog: Escape closes, focus returns to Reject", async ({ page }) => {

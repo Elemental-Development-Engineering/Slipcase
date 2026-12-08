@@ -82,7 +82,7 @@ describe("release editing", () => {
     const user = userEvent.setup();
     renderApp("/releases/r1");
     await user.click(await screen.findByRole("button", { name: "Edit release" }));
-    const form = screen.getByRole("form", { name: "Edit release" });
+    const form = within(screen.getByRole("dialog", { name: "Edit release" })).getByRole("form", { name: "Edit release" });
 
     await user.click(within(form).getByRole("button", { name: "Add format" }));
     await user.selectOptions(await within(form).findByLabelText("Format 1"), "DVD");
@@ -147,7 +147,7 @@ describe("release editing", () => {
     const user = userEvent.setup();
     renderApp("/releases/r1");
     await user.click(await screen.findByRole("button", { name: "Edit release" }));
-    const form = screen.getByRole("form", { name: "Edit release" });
+    const form = within(screen.getByRole("dialog", { name: "Edit release" })).getByRole("form", { name: "Edit release" });
     await user.type(within(form).getByLabelText("Edition"), "Special");
     await user.click(within(form).getByRole("button", { name: "Save changes" }));
     expect(await screen.findByText(/changed elsewhere/i)).toBeInTheDocument();
@@ -196,15 +196,19 @@ describe("identifiers", () => {
       },
     });
     const user = userEvent.setup();
-    renderApp("/releases/r1");
-    const form = await screen.findByRole("form", { name: "Add identifier" });
+    renderApp("/releases/r1?tab=metadata");
+    await user.click(await screen.findByRole("button", { name: "+ Add identifier" }));
+    const form = screen.getByRole("form", { name: "Add identifier" });
     await user.selectOptions(within(form).getByLabelText("Kind of identifier"), "UPC_A");
     await user.type(within(form).getByLabelText("Code"), "099999000105");
     await user.click(within(form).getByRole("button", { name: "Add identifier" }));
 
     expect(await screen.findByText(/The check digit should be 8/)).toBeInTheDocument();
+    expect(form).toBeVisible();
+    expect(within(form).getByLabelText("Code")).toHaveValue("099999000105");
     await user.click(screen.getByRole("button", { name: "Keep this code anyway" }));
     expect(await screen.findByText(/Stored as a custom code/)).toBeInTheDocument();
+    expect(screen.queryByRole("form", { name: "Add identifier" })).not.toBeInTheDocument();
 
     const [first, second] = api.callsTo("POST /api/v1/releases/r1/identifiers");
     expect(first!.body).toEqual({ scheme: "UPC_A", value: "099999000105", source: "MANUAL_ENTRY", accept_invalid: false });
@@ -225,12 +229,34 @@ describe("identifiers", () => {
       },
     });
     const user = userEvent.setup();
-    renderApp("/releases/r1");
-    const form = await screen.findByRole("form", { name: "Add identifier" });
+    renderApp("/releases/r1?tab=metadata");
+    await user.click(await screen.findByRole("button", { name: "+ Add identifier" }));
+    const form = screen.getByRole("form", { name: "Add identifier" });
     await user.type(within(form).getByLabelText("Code"), "9780000000026");
     await user.click(within(form).getByRole("button", { name: "Add identifier" }));
     expect(await screen.findByText(/also on another edition/)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "this edition" })).toHaveAttribute("href", "/releases/r9");
+  });
+
+  it("opens the add form from the metadata tab and keeps it open through validation until cancelled", async () => {
+    mockApi(routes);
+    const user = userEvent.setup();
+    renderApp("/releases/r1?tab=photos");
+    expect(await screen.findByRole("tabpanel", { name: "Photos 0" })).toBeVisible();
+    await user.click(screen.getByRole("tab", { name: "Details & Copies" }));
+    expect(screen.getByRole("region", { name: "Contents" })).toBeVisible();
+    await user.click(screen.getByRole("tab", { name: "Metadata & IDs" }));
+    const toggle = screen.getByRole("button", { name: "+ Add identifier" });
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByRole("form", { name: "Add identifier" })).not.toBeInTheDocument();
+    await user.click(toggle);
+    const form = screen.getByRole("form", { name: "Add identifier" });
+    await user.click(within(form).getByRole("button", { name: "Add identifier" }));
+    expect(within(form).getByText("Enter the code.")).toBeVisible();
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    await user.click(within(form).getByRole("button", { name: "Cancel" }));
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    expect(form).not.toBeInTheDocument();
   });
 
   it("removes an identifier with the owner's revision as If-Match after confirmation", async () => {
@@ -239,7 +265,7 @@ describe("identifiers", () => {
       "DELETE /api/v1/identifiers/i1": { body: { identifier: identifierView(), owner: { kind: "RELEASE", id: "r1", revision: 2, ui_url: "" }, warnings: [] } },
     });
     const user = userEvent.setup();
-    renderApp("/releases/r1");
+    renderApp("/releases/r1?tab=metadata");
     await user.click(await screen.findByRole("button", { name: "Remove identifier 9780000000026" }));
     expect(api.callsTo("DELETE /api/v1/identifiers/i1")).toHaveLength(0);
     await user.click(screen.getByRole("button", { name: "Confirm remove" }));
@@ -469,7 +495,11 @@ describe("work detail extras", () => {
     });
     const user = userEvent.setup();
     renderApp("/works/w1");
-    expect(await screen.findByRole("link", { name: "Add an edition" })).toHaveAttribute("href", "/add?work=w1");
+    expect(await screen.findByRole("link", { name: "+ Add edition" })).toHaveAttribute("href", "/add?work=w1");
+    await user.click(screen.getByRole("button", { name: "Editions & copies" }));
+    expect(screen.getByRole("link", { name: "Add an edition" })).toHaveAttribute("href", "/add?work=w1");
+    await user.click(screen.getByRole("tab", { name: "Metadata & IDs" }));
+    await user.click(screen.getByRole("button", { name: "+ Add identifier" }));
     const form = screen.getByRole("form", { name: "Add identifier" });
     // A book can only carry the Open Library work ID or a custom code.
     expect(within(form).queryByRole("option", { name: "TMDB movie ID" })).not.toBeInTheDocument();

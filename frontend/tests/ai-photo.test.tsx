@@ -269,9 +269,12 @@ describe("edited values on an existing item (M7-05 gap 2)", () => {
       "POST /api/v1/metadata/candidates/ca1/accept": { body: { applied: ["release.edition_name", "release.publisher_or_studio"], unchanged: [], candidate: matched, release: releaseDetail(), work: null, warnings: [] } },
     });
     const user = userEvent.setup();
-    renderApp("/releases/r1");
+    renderApp("/releases/r1?tab=photos");
     const panel = await screen.findByRole("region", { name: "Photos" });
-    await user.click(await within(panel).findByRole("button", { name: /Ask AI to suggest details/ }));
+    expect(within(panel).queryByRole("button", { name: "Ask AI to suggest details" })).not.toBeInTheDocument();
+    await user.click(await within(panel).findByRole("button", { name: /^Open cover/ }));
+    const viewer = screen.getByRole("dialog", { name: "Cover (front) photo" });
+    await user.click(within(viewer).getByRole("button", { name: "Ask AI to suggest details" }));
     const dialog = await screen.findByRole("dialog");
     await user.click(within(dialog).getByRole("checkbox", { name: /I understand/ }));
     await user.click(within(dialog).getByRole("button", { name: "Send to AI" }));

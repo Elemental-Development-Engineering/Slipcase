@@ -44,7 +44,7 @@ async function arrange(browser: Browser, baseURL: string): Promise<Fixture> {
     });
     for (const n of [1, 2]) {
       const upload = page.waitForResponse((r) => r.url().endsWith("/api/v1/images") && r.request().method() === "POST");
-      await page.goto(`/works/${created.work.id}`);
+      await page.goto(`/works/${created.work.id}?tab=photos`);
       await page.getByRole("region", { name: "Photos" }).getByTestId("photo-input-library").setInputFiles({ name: `a${n}.jpg`, mimeType: "image/jpeg", buffer: await makeJpeg(page) });
       expect((await upload).status()).toBe(201);
     }
@@ -151,27 +151,39 @@ for (const scheme of ["light", "dark"] as const) {
       await screen(page, "Library, list", "/library?view=list", () => expect(page.getByRole("link", { name: /A11y Book/ }).first()).toBeVisible(), failures);
       await screen(page, "Library, table", "/library?view=table", () => expect(page.getByRole("table")).toBeVisible(), failures);
       await screen(page, "Library, filtered to nothing", "/library?q=zzzznothingmatches", () => expect(page.getByText(/No matches for/)).toBeVisible(), failures);
-      await screen(page, "Work", `/works/${fx.work}`, () => expect(page.getByRole("region", { name: "Photos" }).getByTestId("photo")).toHaveCount(2), failures);
+      await screen(page, "Work", `/works/${fx.work}`, () => expect(page.getByRole("region", { name: "Ownership and shelves" })).toBeVisible(), failures);
       await page.getByRole("button", { name: "Edit work" }).click();
       await expect(page.getByRole("form", { name: "Edit work" })).toBeVisible();
-      await check(page, "Work, edit form", failures);
+      await check(page, "Work, edit sheet", failures);
+      await page.keyboard.press("Escape");
+      await page.getByRole("tab", { name: "Metadata & IDs" }).click();
       await page.getByRole("button", { name: "Search by title" }).click();
       await check(page, "Work, metadata search open", failures);
+      await page.getByRole("button", { name: "+ Add identifier" }).click();
+      await check(page, "Work, add identifier", failures);
       await screen(page, "Work, series", `/works/${fx.series}`, () => expect(page.getByRole("region", { name: "Watching" })).toBeVisible(), failures);
       await screen(page, "Release", `/releases/${fx.release}`, () => expect(h1(page)).toBeVisible(), failures);
+      await page.getByRole("button", { name: "Edit release" }).click();
+      await check(page, "Release, edit sheet", failures);
+      await page.keyboard.press("Escape");
       await page.getByRole("button", { name: "Add another copy" }).click();
       await check(page, "Release, add-copy form", failures);
       await screen(page, "Holding", `/holdings/${fx.holding}`, () => expect(h1(page)).toBeVisible(), failures);
 
-      // Dialogs: the photo lightbox and the delete confirmation.
-      await page.goto(`/works/${fx.work}`);
+      await page.getByRole("button", { name: "Edit copy" }).click();
+      await check(page, "Holding, edit sheet", failures);
+      await page.keyboard.press("Escape");
+
+      await page.goto(`/works/${fx.work}?tab=photos`);
       const panel = page.getByRole("region", { name: "Photos" });
       await expect(panel.getByTestId("photo")).toHaveCount(2);
+      await panel.getByRole("button", { name: "Add photo" }).click();
+      await check(page, "Photo upload sheet", failures);
+      await page.keyboard.press("Escape");
       await panel.getByRole("button", { name: /^Open / }).first().click();
       await expect(page.getByRole("dialog")).toBeVisible();
-      await check(page, "Photo lightbox", failures);
-      await page.getByRole("dialog").getByRole("button", { name: "Close" }).click();
-      await panel.getByRole("button", { name: "Delete photo 1" }).click();
+      await check(page, "Photo viewer and management", failures);
+      await page.getByRole("dialog").getByRole("button", { name: "Delete photo" }).click();
       await expect(page.getByRole("dialog")).toBeVisible();
       await check(page, "Delete photo confirmation", failures);
       await page.getByRole("dialog").getByRole("button", { name: "Cancel" }).click();

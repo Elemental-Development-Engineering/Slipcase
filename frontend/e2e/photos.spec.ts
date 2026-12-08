@@ -40,13 +40,23 @@ test("upload a photo on a Work, see the 320 thumbnail and open the 1200 lightbox
   });
   await page.goto(`/works/${created.work.id}`);
   await expect(page.getByRole("heading", { level: 1, name: title })).toBeVisible();
+  await page.getByRole("button", { name: "Open photos" }).click();
+  await expect(page).toHaveURL(/\?tab=photos$/);
   const panel = page.getByRole("region", { name: "Photos" });
   await expect(panel.getByText("No photos yet.")).toBeVisible();
   // No horizontal page scroll (a wider page makes a phone zoom out and misplaces every tap).
   expect(await horizontalOverflow(page)).toBeLessThanOrEqual(0);
 
   const upload = page.waitForResponse((r) => r.url().endsWith("/api/v1/images") && r.request().method() === "POST");
-  await panel.getByTestId("photo-input-library").setInputFiles({ name: "cover.jpg", mimeType: "image/jpeg", buffer: await makeJpeg(page) });
+  await panel.getByRole("button", { name: "Add photo" }).click();
+  const sheet = page.getByRole("dialog", { name: "Add photo" });
+  await sheet.getByRole("checkbox", { name: /Use as the main photo/ }).check();
+  const [picker] = await Promise.all([
+    page.waitForEvent("filechooser"),
+    sheet.getByRole("button", { name: "Choose from library" }).click(),
+  ]);
+  await picker.setFiles({ name: "cover.jpg", mimeType: "image/jpeg", buffer: await makeJpeg(page) });
+  await expect(sheet).toBeHidden();
   const res = await upload;
   expect(res.status()).toBe(201);
   const headers = res.request().headers();
@@ -118,7 +128,7 @@ test("a Work with photos: no horizontal scroll and every control is a 44 px targ
     release: { mode: "new", content_role: "MAIN", metadata_state: "PROVISIONAL", formats: [{ code: "HARDCOVER", quantity: 1 }] },
     holding: { ownership_kind: "PHYSICAL" },
   });
-  await page.goto(`/works/${created.work.id}`);
+  await page.goto(`/works/${created.work.id}?tab=photos`);
   const panel = page.getByRole("region", { name: "Photos" });
   await expect(panel.getByText("No photos yet.")).toBeVisible();
   for (const n of [1, 2]) {
@@ -130,13 +140,18 @@ test("a Work with photos: no horizontal scroll and every control is a 44 px targ
 
   for (const width of [360, 320]) {
     await page.setViewportSize({ width, height: 740 });
-    await page.goto(`/works/${created.work.id}`);
+    await page.goto(`/works/${created.work.id}?tab=photos`);
     await expect(panel.getByTestId("photo")).toHaveCount(2);
-    // The admin's editing controls (role select, move, make main, delete) are on screen.
-    await expect(panel.getByRole("button", { name: "Move photo 1 later" })).toBeVisible();
+    await expect(panel.getByRole("button", { name: "Move photo 1 later" })).toHaveCount(0);
     expect(await horizontalOverflow(page), `Work page at ${width}px`).toBeLessThanOrEqual(0);
     expect(await undersizedControls(page, HEADER), `header at ${width}px`).toEqual([]);
     expect(await undersizedControls(page, 'section[aria-label="Photos"]'), `photo panel at ${width}px`).toEqual([]);
+    await panel.getByRole("button", { name: /^Open / }).first().click();
+    const viewer = page.getByRole("dialog");
+    await expect(viewer.getByRole("button", { name: "Move photo 1 later" })).toBeVisible();
+    expect(await undersizedControls(page, '[role="dialog"]'), `viewer at ${width}px`).toEqual([]);
+    expect(await horizontalOverflow(page), `viewer at ${width}px`).toBeLessThanOrEqual(0);
+    await viewer.getByRole("button", { name: "Close" }).click();
   }
 });
 

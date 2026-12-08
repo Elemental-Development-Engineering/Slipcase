@@ -1,3 +1,4 @@
+import { useLayoutEffect, useRef } from "react";
 import { useIdempotentMutation } from "@/lib/api/use-idempotent-mutation";
 import { ApiError, NETWORK_ERROR_MESSAGE } from "@/lib/api/client";
 import { Alert } from "@/components/ui/alert";
@@ -21,11 +22,13 @@ export function toFailure(err: unknown): SaveFailure {
 }
 
 export function ConflictAlert({ onReload }: { onReload: () => void }) {
+  const reload = useRef<HTMLButtonElement>(null);
+  useLayoutEffect(() => reload.current?.focus(), []);
   return (
     <Alert variant="warning">
       <p className="font-medium">This changed elsewhere.</p>
       <p className="mt-1">Someone else (or an agent) saved a newer version. Reload to see it, then reapply your edit.</p>
-      <Button className="mt-2" variant="outline" size="sm" onClick={onReload}>
+      <Button ref={reload} className="mt-2" variant="outline" size="sm" onClick={onReload}>
         Reload latest
       </Button>
     </Alert>

@@ -13,7 +13,7 @@ import { Field } from "@/components/field";
 import { useReferenceData } from "@/lib/reference";
 import { CUTS, METADATA_STATES, WORK_TYPES, labelOf } from "@/lib/labels";
 import { diffPatch, parseYear, textOrNull, useSave, yearOrNull, YEAR_ERROR } from "./edit-support";
-import { AddCopyForm } from "./AddCopyForm";
+import { AddCopyAction } from "./AddCopyForm";
 import {
   ContentsEditor,
   ErrorList,
@@ -30,6 +30,8 @@ import { formatsText } from "./WorkPage";
 import { PhotoPanel } from "@/features/images/PhotoPanel";
 import { CandidatesPanel } from "@/features/metadata/CandidatesPanel";
 import { ProvenanceNote } from "@/features/metadata/ProvenanceNote";
+import { Sheet } from "@/components/ui/sheet";
+import { DetailCover, DetailPill, useDetailEditor, useDetailTabs } from "./detail-layout";
 
 function ReleaseEditForm({ release, onClose, onReload }: { release: ReleaseDetail; onClose: () => void; onReload: () => void }) {
   const qc = useQueryClient();
@@ -93,7 +95,7 @@ function ReleaseEditForm({ release, onClose, onReload }: { release: ReleaseDetai
   const e = { ...(failure?.fields ?? {}), ...clientErr };
   const set = (k: keyof typeof f) => (ev: { target: { value: string } }) => setF({ ...f, [k]: ev.target.value });
   return (
-    <form onSubmit={onSubmit} className="flex flex-col gap-5 rounded-md border bg-card p-4" noValidate aria-label="Edit release">
+    <form onSubmit={onSubmit} className="flex flex-col gap-5 wrap-anywhere" noValidate aria-label="Edit release">
       <FailureView failure={failure} onReload={onReload} />
       <Field label="Name" error={e["display_name"]} hint="Optional. Shown instead of the formats, for example “Starfall Trilogy 4K Collection”.">
         {(p) => <Input {...p} value={f.display_name} onChange={set("display_name")} />}
@@ -145,14 +147,9 @@ function ReleaseEditForm({ release, onClose, onReload }: { release: ReleaseDetai
 
 export function ReleasePage() {
   const { id = "" } = useParams();
-  const qc = useQueryClient();
   const q = useQuery({ queryKey: queryKeys.release.detail(id), queryFn: () => m2.getRelease(id), retry: false });
-  const [editing, setEditing] = useState(false);
-  const [adding, setAdding] = useState(false);
-  const { canWriteCatalog } = useAuth();
-
   if (q.isPending) return <p className="text-sm text-muted-foreground">Loading…</p>;
-  if (q.isError || !q.data) {
+  if (!q.data) {
     const notFound = q.error instanceof ApiError && q.error.status === 404;
     return (
       <Alert variant="danger">
@@ -160,46 +157,51 @@ export function ReleasePage() {
       </Alert>
     );
   }
-  const r = q.data;
+  return <ReleaseDetailView key={id} release={q.data} refetch={q.refetch} />;
+}
+
+function ReleaseDetailView({ release: r, refetch }: { release: ReleaseDetail; refetch: () => Promise<{ data?: ReleaseDetail; isSuccess: boolean }> }) {
+  const qc = useQueryClient();
+  const { canWriteCatalog } = useAuth();
+  const editor = useDetailEditor(refetch);
+  const tabs = useDetailTabs([
+    { id: "details", label: "Details & Copies" },
+    { id: "photos", label: "Photos", count: r.images.total },
+    { id: "metadata", label: "Metadata & IDs" },
+  ] as const, "details", "Release sections");
   const owned = r.holdings.filter((h) => h.status === "OWNED").length;
-  const details = [r.edition_name, r.publisher_or_studio, r.release_year?.toString(), r.release_date, r.language, r.region_code ? `Region ${r.region_code}` : null, r.packaging, r.cut ? labelOf(CUTS, r.cut) : null]
-    .filter(Boolean)
-    .join(" · ");
+  const details = [r.edition_name, r.publisher_or_studio, r.release_date, r.language, r.packaging, r.cut ? labelOf(CUTS, r.cut) : null].filter(Boolean).join(" · ");
   const first = r.contents[0]?.work;
+
   return (
-    <article className="flex flex-col gap-6">
-      <Link to={first ? `/works/${first.id}` : "/library"} className="inline-flex min-h-11 items-center text-sm text-muted-foreground underline">
+    <article className="flex min-w-0 flex-col gap-4 wrap-anywhere">
+      <Link to={first ? `/works/${first.id}` : "/library"} className={`${tapLink} self-start text-sm text-muted-foreground`}>
         {first ? first.title : "Library"}
       </Link>
-      {canWriteCatalog && editing ? (
-        <ReleaseEditForm key={r.revision} release={r} onClose={() => setEditing(false)} onReload={() => void q.refetch()} />
-      ) : (
-        <header className="flex items-start justify-between gap-2">
-          <div>
-            <h1 className="font-serif text-3xl leading-tight">{r.label}</h1>
+      <header className="rounded-2xl border bg-card p-3 sm:p-5">
+        <div className="flex items-start gap-3 sm:gap-5">
+          <DetailCover images={r.images} fallback={r.contents.find((c) => c.work.cover?.url_320)?.work.cover} title={r.label} type={first?.type ?? "FILM"} year={r.release_year} onOpen={() => tabs.jump("photos")} />
+          <div className="flex min-w-0 flex-col gap-1.5">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <DetailPill>{labelOf(METADATA_STATES, r.metadata_state)}</DetailPill>
+              {r.release_year != null && <DetailPill>{r.release_year}</DetailPill>}
+              {r.region_code && <DetailPill>Region {r.region_code}</DetailPill>}
+            </div>
+            <h1 className="font-serif text-2xl leading-tight sm:text-4xl">{r.label}</h1>
+            {r.formats.length > 0 ? <p className="text-sm">{formatsText(r.formats)}</p> : <p className="text-sm text-muted-foreground">Format not verified</p>}
+            {r.coverage_label && <p className="text-sm">{r.coverage_label}</p>}
             {details && <p className="text-sm text-muted-foreground">{details}</p>}
-            <p className="text-sm text-muted-foreground">{labelOf(METADATA_STATES, r.metadata_state)}</p>
-            {r.formats.length > 0 ? <p className="mt-1 text-sm">{formatsText(r.formats)}</p> : <p className="mt-1 text-sm text-muted-foreground">Format not verified</p>}
-            {r.coverage_label && <p className="mt-1 text-sm">{r.coverage_label}</p>}
-            {r.notes && <p className="mt-2 max-w-prose text-sm">{r.notes}</p>}
-            <ProvenanceNote scope="release" provenance={r.field_provenance} />
           </div>
-          {canWriteCatalog && (
-            <Button variant="outline" size="sm" onClick={() => setEditing(true)}>
-              Edit release
-            </Button>
-          )}
-        </header>
-      )}
-
-      <PhotoPanel owner={{ kind: "RELEASE", id: r.id }} images={r.images} canWrite={canWriteCatalog} />
-
-      {!editing && (
+        </div>
+        {canWriteCatalog && <Button className="mt-3" variant="outline" size="sm" aria-haspopup="dialog" onClick={() => editor.open(r)}>Edit release</Button>}
+      </header>
+      {tabs.navigation}
+      {tabs.panel("details", <>
         <section className="flex flex-col gap-2" aria-label="Contents">
           <h2 className="text-lg font-medium">Contents</h2>
           <ol className="flex flex-col gap-2">
             {r.contents.map((c) => (
-              <li key={c.work.id} className="rounded-md border bg-card p-3 text-sm">
+              <li key={c.sequence} className="rounded-md border bg-card p-3 text-sm">
                 <p className="max-sm:flex max-sm:flex-wrap max-sm:items-center max-sm:gap-x-1">
                   {c.sequence}.{" "}
                   <Link className={tapLink} to={`/works/${c.work.id}`}>
@@ -216,48 +218,49 @@ export function ReleasePage() {
             ))}
           </ol>
         </section>
-      )}
 
-      <section className="flex flex-col gap-3">
-        <h2 className="text-lg font-medium">Copies ({owned} owned)</h2>
-        {r.holdings.length === 0 ? (
-          <p className="text-sm text-muted-foreground">No copies recorded.</p>
-        ) : (
-          <ul className="flex flex-col gap-2">
-            {r.holdings.map((h) => (
-              <HoldingLine key={h.id} h={h} />
-            ))}
-          </ul>
+        <section className="flex flex-col gap-3">
+          <h2 className="text-lg font-medium">Copies ({owned} owned)</h2>
+          {r.holdings.length === 0 ? (
+            <p className="text-sm text-muted-foreground">No copies recorded.</p>
+          ) : (
+            <ul className="flex flex-col gap-2">
+              {r.holdings.map((h) => (
+                <HoldingLine key={h.id} h={h} />
+              ))}
+            </ul>
+          )}
+          {canWriteCatalog && <AddCopyAction releaseId={r.id} />}
+        </section>
+        {r.notes && <section className="max-w-prose"><h2 className="font-serif text-lg font-semibold">Notes</h2><p className="text-sm">{r.notes}</p></section>}
+        <ProvenanceNote scope="release" provenance={r.field_provenance} />
+      </>)}
+      {tabs.panel("photos", <PhotoPanel owner={{ kind: "RELEASE", id: r.id }} images={r.images} canWrite={canWriteCatalog} active={tabs.tab === "photos"} />)}
+      {tabs.panel("metadata", <>
+        {first && (
+          <CandidatesPanel
+            workId={first.id}
+            releaseId={r.id}
+            title={first.title}
+            type={first.type}
+            works={[...new Map(r.contents.map((c) => [c.work.id, c.work])).values()]}
+          />
         )}
-        {!canWriteCatalog ? null : adding ? (
-          <AddCopyForm releaseId={r.id} onClose={() => setAdding(false)} />
-        ) : (
-          <Button variant="outline" onClick={() => setAdding(true)} className="self-start">
-            Add another copy
-          </Button>
-        )}
-      </section>
-
-      {first && (
-        <CandidatesPanel
-          workId={first.id}
-          releaseId={r.id}
-          title={first.title}
-          type={first.type}
-          works={[...new Map(r.contents.map((c) => [c.work.id, c.work])).values()]}
+        <IdentifiersPanel
+          owner="RELEASE"
+          ownerId={r.id}
+          revision={r.revision}
+          identifiers={r.identifiers}
+          onChanged={() => {
+            void qc.invalidateQueries({ queryKey: queryKeys.release.detail(r.id) });
+            void qc.invalidateQueries({ queryKey: queryKeys.work.all });
+          }}
         />
-      )}
+      </>)}
 
-      <IdentifiersPanel
-        owner="RELEASE"
-        ownerId={r.id}
-        revision={r.revision}
-        identifiers={r.identifiers}
-        onChanged={() => {
-          void qc.invalidateQueries({ queryKey: queryKeys.release.detail(r.id) });
-          void qc.invalidateQueries({ queryKey: queryKeys.work.all });
-        }}
-      />
+      <Sheet open={canWriteCatalog && editor.state.kind === "edit"} title="Edit release" onClose={editor.close} className="md:max-w-2xl">
+        {editor.state.kind === "edit" && <ReleaseEditForm key={editor.state.formKey} release={editor.state.record} onClose={editor.close} onReload={() => void editor.reload()} />}
+      </Sheet>
     </article>
   );
 }

@@ -16,6 +16,8 @@ test("providers off: Find metadata explains it is optional, search degrades, edi
   });
   await page.goto(`/works/${created.work.id}`);
   await expect(page.getByRole("heading", { name: "E2E Metadata Optional" })).toBeVisible();
+  await page.getByRole("tab", { name: "Metadata & IDs" }).click();
+  await expect(page).toHaveURL(/\?tab=metadata$/);
   await expect(page.getByText(/No open suggestions/)).toBeVisible();
 
   await page.getByRole("button", { name: "Find metadata" }).click();
@@ -27,8 +29,11 @@ test("providers off: Find metadata explains it is optional, search degrades, edi
 
   // Editing is never blocked.
   await page.getByRole("button", { name: "Edit work" }).click();
-  await page.getByLabel("Description").fill("Edited by hand.");
-  await page.getByRole("button", { name: "Save changes" }).click();
+  const editor = page.getByRole("dialog", { name: "Edit work" });
+  await editor.getByLabel("Description").fill("Edited by hand.");
+  await editor.getByRole("button", { name: "Save changes" }).click();
+  await expect(editor).toBeHidden();
+  await page.getByRole("tab", { name: "Overview" }).click();
   await expect(page.getByText("Edited by hand.")).toBeVisible();
 
   // Attribution page is reachable from the footer.

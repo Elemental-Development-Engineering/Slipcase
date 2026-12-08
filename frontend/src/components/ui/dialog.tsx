@@ -1,4 +1,4 @@
-import { useId, type ReactNode } from "react";
+import { useId, type ReactNode, type RefObject } from "react";
 import { useModalFocus } from "@/components/ui/modal-focus";
 import { cn } from "@/lib/utils";
 
@@ -6,8 +6,8 @@ import { cn } from "@/lib/utils";
  * Modal dialog with focus management: focus moves in on open, Tab cycles inside, Escape and a click
  * on the backdrop close it, and focus returns to the element that opened it.
  */
-export function Dialog({ open, onClose, title, children, className }: { open: boolean; onClose: () => void; title: string; children: ReactNode; className?: string }) {
-  const ref = useModalFocus(open, onClose);
+export function Dialog({ open, onClose, title, children, className, fallbackFocus }: { open: boolean; onClose: () => void; title: string; children: ReactNode; className?: string; fallbackFocus?: RefObject<HTMLElement | null> }) {
+  const ref = useModalFocus(open, onClose, fallbackFocus);
   const titleId = useId();
 
   if (!open) return null;

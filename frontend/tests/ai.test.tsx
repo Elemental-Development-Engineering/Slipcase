@@ -129,10 +129,11 @@ describe("outbound notice gate (M7-06)", () => {
       "GET /api/v1/releases/r1": { body: releaseDetail({ images: noImages([image], "i1") }) },
       "GET /api/v1/metadata/candidates": { body: candidatePage([]) },
     });
-    renderApp("/releases/r1");
+    renderApp("/releases/r1?tab=photos");
     const panel = await screen.findByRole("region", { name: "Photos" });
     expect(await within(panel).findByRole("button", { name: /Describe it to AI/ })).toBeInTheDocument();
-    expect(within(panel).queryByRole("button", { name: /Ask AI to suggest details/ })).not.toBeInTheDocument();
+    await userEvent.click(within(panel).getByRole("button", { name: /^Open cover/ }));
+    expect(within(screen.getByRole("dialog", { name: "Cover (front) photo" })).queryByRole("button", { name: /Ask AI to suggest details/ })).not.toBeInTheDocument();
   });
 
   it("shows why AI is unusable and offers no send", async () => {
@@ -366,9 +367,12 @@ describe("existing item (photo): accept with overwrite", () => {
       "POST /api/v1/metadata/candidates/ca1/accept": { body: { applied: ["release.edition_name", "release.release_year"], unchanged: [], candidate: matched, release: releaseDetail(), work: null, warnings: [] } },
     });
     const user = userEvent.setup();
-    renderApp("/releases/r1");
+    renderApp("/releases/r1?tab=photos");
     const panel = await screen.findByRole("region", { name: "Photos" });
-    await user.click(await within(panel).findByRole("button", { name: /Ask AI to suggest details/ }));
+    expect(within(panel).queryByRole("button", { name: "Ask AI to suggest details" })).not.toBeInTheDocument();
+    await user.click(await within(panel).findByRole("button", { name: /^Open cover/ }));
+    const viewer = screen.getByRole("dialog", { name: "Cover (front) photo" });
+    await user.click(within(viewer).getByRole("button", { name: "Ask AI to suggest details" }));
     const dialog = await screen.findByRole("dialog");
     expect(within(dialog).queryByLabelText("Describe it")).not.toBeInTheDocument();
     await user.click(within(dialog).getByRole("checkbox", { name: /I understand/ }));
@@ -409,9 +413,12 @@ describe("existing Verified item: accepting AI values (I22)", () => {
       ...extra,
     });
     const user = userEvent.setup();
-    renderApp("/releases/r1");
+    renderApp("/releases/r1?tab=photos");
     const panel = await screen.findByRole("region", { name: "Photos" });
-    await user.click(await within(panel).findByRole("button", { name: /Ask AI to suggest details/ }));
+    expect(within(panel).queryByRole("button", { name: "Ask AI to suggest details" })).not.toBeInTheDocument();
+    await user.click(await within(panel).findByRole("button", { name: /^Open cover/ }));
+    const viewer = screen.getByRole("dialog", { name: "Cover (front) photo" });
+    await user.click(within(viewer).getByRole("button", { name: "Ask AI to suggest details" }));
     const dialog = await screen.findByRole("dialog");
     await user.click(within(dialog).getByRole("checkbox", { name: /I understand/ }));
     await user.click(within(dialog).getByRole("button", { name: "Send to AI" }));
@@ -540,7 +547,7 @@ describe("AI off", () => {
     expect(screen.queryByText(/AI/)).not.toBeInTheDocument();
     view.unmount();
 
-    renderApp("/releases/r1");
+    renderApp("/releases/r1?tab=photos");
     const panel = await screen.findByRole("region", { name: "Photos" });
     expect(within(panel).queryByText(/AI/)).not.toBeInTheDocument();
   });
