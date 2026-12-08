@@ -7,7 +7,7 @@ import { login } from "./support";
 test("issue, copy, use, revoke: the revoked token fails on the next request", async ({ page, context }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   await login(page);
-  await page.goto("/settings");
+  await page.goto("/settings?tab=people");
   await page.getByRole("link", { name: "Manage agents and tokens" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Agents" })).toBeVisible();
 

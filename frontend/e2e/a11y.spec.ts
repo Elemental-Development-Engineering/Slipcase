@@ -20,6 +20,7 @@ interface Fixture {
   holding: string;
   series: string;
   session: string;
+  reader: string;
   proposal: string;
   location: string;
   agent: string;
@@ -79,7 +80,7 @@ async function arrange(browser: Browser, baseURL: string): Promise<Fixture> {
       await apiJson(page, "POST", "/api/v1/users", { username: VIEWER.username, password: VIEWER.password, display_name: "A11y Viewer", role: "viewer", can_review: false, create_person: true }, { idempotent: false });
     }
     const agents = await apiJson<{ items: { id: string; name: string }[] }>(page, "GET", "/api/v1/agent-tokens");
-    return { work: created.work.id, release: created.release.id, holding: created.holding.id, series: series.id, session: session.id, proposal: proposal.id, location, agent: agents.items.find((a) => a.name === `a11y-${tag}`)!.id };
+    return { work: created.work.id, release: created.release.id, holding: created.holding.id, series: series.id, session: session.id, reader: reader.id, proposal: proposal.id, location, agent: agents.items.find((a) => a.name === `a11y-${tag}`)!.id };
   } finally {
     await context.close();
   }
@@ -211,21 +212,29 @@ for (const scheme of ["light", "dark"] as const) {
 
       // Activity.
       await screen(page, "Activity, household", "/activity?person=all", () => expect(page.getByRole("list", { name: "Household" })).toBeVisible(), failures);
+      await screen(page, "Activity, timeline", `/activity?person=${fx.reader}&tab=timeline`, () => expect(page.getByRole("list", { name: "Timeline" })).toBeVisible(), failures);
       await screen(page, "Activity session", `/activity/sessions/${fx.session}`, () => expect(h1(page)).toBeVisible(), failures);
       await page.getByRole("button", { name: "Correct dates or copy" }).click();
-      await expect(page.getByRole("form", { name: "Edit dates and details" })).toBeVisible();
-      await check(page, "Activity session, edit form", failures);
+      await expect(page.getByRole("dialog", { name: "Edit dates and details" }).getByRole("form")).toBeVisible();
+      await check(page, "Activity session, edit sheet", failures);
+      await page.keyboard.press("Escape");
 
       // Review queue, a proposal and its reject dialog.
       await screen(page, "Review queue", "/review", () => expect(page.getByRole("list", { name: "Proposals" })).toBeVisible(), failures);
       await screen(page, "Review proposal", `/review/${fx.proposal}`, () => expect(h1(page)).toBeVisible(), failures);
-      await page.getByRole("button", { name: "Reject" }).first().click();
+      await page.getByRole("group", { name: "Proposal decisions" }).getByRole("button", { name: "Reject" }).click();
       await expect(page.getByRole("dialog")).toBeVisible();
       await check(page, "Review, reject dialog", failures);
       await page.getByRole("dialog").getByRole("button", { name: "Cancel" }).click();
 
       // Settings: every section and sub-page.
       await screen(page, "Settings", "/settings", () => expect(page.getByRole("heading", { level: 1, name: "Settings" })).toBeVisible(), failures);
+      for (const name of ["People & Agents", "Metadata & AI", "Backups", "Display"]) {
+        await page.getByRole("tab", { name }).click();
+        await expect(page.getByRole("tabpanel", { name })).toBeVisible();
+        await waitForLoadingToFinish(page);
+        await check(page, `Settings, ${name}`, failures);
+      }
       await screen(page, "Settings, people", "/settings/people", () => expect(h1(page)).toBeVisible(), failures);
       const users = await apiJson<{ items: { id: string }[] }>(page, "GET", "/api/v1/users");
       await screen(page, "Settings, one account", `/settings/users/${users.items[0]!.id}`, () => expect(page.getByRole("form", { name: "Profile access" })).toBeVisible(), failures);
@@ -239,6 +248,9 @@ for (const scheme of ["light", "dark"] as const) {
       await check(page, "Settings, revoke dialog", failures);
       await page.getByRole("dialog").getByRole("button", { name: "Cancel" }).click();
       await screen(page, "Places", "/places", () => expect(h1(page)).toBeVisible(), failures);
+      await page.getByRole("button", { name: "+ Add location" }).click();
+      await expect(page.getByRole("form", { name: "Add location" })).toBeVisible();
+      await check(page, "Places, add location", failures);
       await screen(page, "Place", `/locations/${fx.location}`, () => expect(h1(page)).toBeVisible(), failures);
       await screen(page, "Account", "/account", () => expect(h1(page)).toBeVisible(), failures);
       await screen(page, "About data sources", "/about/data-sources", () => expect(h1(page)).toBeVisible(), failures);

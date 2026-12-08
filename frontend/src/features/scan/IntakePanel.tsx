@@ -320,7 +320,7 @@ export function IntakePanel({ scan, hint, result, onFinished, onRescan, dismissR
               {providersOffline
                 ? "Online lookups are paused (offline mode), so only your own library was checked. An admin can switch offline mode off to look up Open Library (books) and TMDB (films and TV)."
                 : "Online lookups are off, so only your own library was checked. An admin can turn on Open Library (books) and TMDB (films and TV). "}
-              {!providersOffline && <><br /><Link to="/settings" className={tapLink}>Settings → Metadata sources</Link></>}
+              {!providersOffline && <><br /><Link to={METADATA_SOURCES} className={tapLink}>Settings → Metadata sources</Link></>}
             </p>
           )}
           {discBarcode && <DiscAdvice />}

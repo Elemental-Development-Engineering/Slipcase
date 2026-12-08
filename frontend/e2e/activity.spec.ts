@@ -112,12 +112,15 @@ test("two people, a reread and an unowned book: separate histories and no ungran
 
   // Switching profile on the Activity page shows each person's own history.
   await page.goto("/activity");
-  const whose = page.getByLabel("Whose activity");
-  await whose.selectOption({ label: "E2E Ada" });
+  const whose = page.getByRole("group", { name: "Whose activity" });
+  await whose.getByRole("button", { name: "E2E Ada" }).click();
+  await page.getByRole("tab", { name: /Timeline/ }).click();
+  await expect(page).toHaveURL(new RegExp(`person=${ada.id}&tab=timeline`));
   const timeline = page.getByRole("list", { name: "Timeline" });
   await expect(timeline.getByRole("link", { name: "E2E Shared Book" })).toHaveCount(2);
   await expect(timeline.getByRole("link", { name: "E2E Borrowed Book" })).toHaveCount(1);
-  await whose.selectOption({ label: "E2E Ben" });
+  await whose.getByRole("button", { name: "E2E Ben" }).click();
+  await expect(page.getByRole("tab", { name: /Timeline/, selected: true })).toBeVisible();
   await expect(timeline.getByRole("link", { name: "E2E Shared Book" })).toHaveCount(1);
   await expect(timeline.getByRole("link", { name: "E2E Borrowed Book" })).toHaveCount(0);
 
@@ -125,8 +128,9 @@ test("two people, a reread and an unowned book: separate histories and no ungran
   await signOut(page);
   await loginAs(page, BEN_USER, BEN_PASSWORD);
   await page.goto("/activity");
-  await expect(page.getByText("Activity for E2E Ben")).toBeVisible();
-  await expect(page.getByLabel("Whose activity")).toHaveCount(0);
+  await expect(whose.getByRole("button", { name: "E2E Ben", pressed: true })).toBeVisible();
+  await expect(whose.getByRole("button")).toHaveCount(2);
+  await page.getByRole("tab", { name: /Timeline/ }).click();
   await expect(page.getByRole("list", { name: "Timeline" }).getByRole("link", { name: "E2E Shared Book" })).toHaveCount(1);
   await expect(page.getByText("E2E Borrowed Book")).toHaveCount(0);
   await page.goto(`/works/${shared.work.id}`);
@@ -137,7 +141,7 @@ test("two people, a reread and an unowned book: separate histories and no ungran
   expect(await apiStatus(page, "GET", `/api/v1/activity-sessions/${adaSession.id}`)).toBe(404);
   expect(await apiStatus(page, "PATCH", `/api/v1/activity-sessions/${adaSession.id}`, { completed_on: "2025-01-01" })).toBe(404);
   await page.goto(`/activity?person=${ada.id}`);
-  await expect(page.getByText("Activity for E2E Ben")).toBeVisible(); // an ungranted ?person= is ignored
+  await expect(whose.getByRole("button", { name: "E2E Ben", pressed: true })).toBeVisible(); // an ungranted ?person= is ignored
 
   // An admin grants Ben view access to Ada: he can now see, not edit.
   await signOut(page);
@@ -151,7 +155,8 @@ test("two people, a reread and an unowned book: separate histories and no ungran
   await signOut(page);
   await loginAs(page, BEN_USER, BEN_PASSWORD);
   await page.goto("/activity");
-  await page.getByLabel("Whose activity").selectOption({ label: "E2E Ada (view only)" });
+  await whose.getByRole("button", { name: "E2E Ada (view only)" }).click();
+  await page.getByRole("tab", { name: /Timeline/ }).click();
   await expect(page.getByText("You can see E2E Ada's activity but not change it.")).toBeVisible();
   await expect(page.getByRole("list", { name: "Timeline" }).getByRole("link", { name: "E2E Shared Book" })).toHaveCount(2);
   expect(await apiStatus(page, "PATCH", `/api/v1/activity-sessions/${adaSession.id}`, { completed_on: "2025-01-01" })).toBe(403);

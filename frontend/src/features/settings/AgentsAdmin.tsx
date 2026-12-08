@@ -212,7 +212,7 @@ export function SnippetsPanel({ id }: { id: string }) {
             </p>
           )}
           {!s.mcp_enabled && <p>MCP is off. Turn on “Let agents connect over MCP” in Settings before using an MCP snippet.</p>}
-          <Link className={`${tapLink} mt-1 inline-block`} to="/settings">
+          <Link className={`${tapLink} mt-1 inline-block`} to="/settings?tab=people">
             Open Settings
           </Link>
         </Alert>
@@ -541,7 +541,7 @@ export function AgentsAdminPage() {
   const visible = showRevoked ? items : items.filter((t) => t.status !== "REVOKED");
   return (
     <div className="flex flex-col gap-8">
-      <Link to="/settings" className="inline-flex min-h-11 items-center self-start text-sm text-muted-foreground underline">
+      <Link to="/settings?tab=people" className="inline-flex min-h-11 items-center self-start text-sm text-muted-foreground underline">
         Settings
       </Link>
       <h1 className="font-serif text-2xl">Agents</h1>

@@ -1,18 +1,18 @@
 import { useFormRequest } from "@/lib/form-request";
 import { queryKeys } from "@/lib/api/query-keys";
 import { useRef, useState, type FormEvent } from "react";
-import { Link } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError, NETWORK_ERROR_MESSAGE, SubmissionKey } from "@/lib/api/client";
 import { m2 } from "@/lib/api/m2";
 import type { FormatKind, MediaFormatView } from "@/lib/api/types";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { useRouteTabs } from "@/components/ui/route-tabs";
 import { Input, Select } from "@/components/ui/input";
 import { Field, issuesToMap } from "@/components/field";
 import { FORMAT_KINDS, PROVIDER_KINDS, labelOf } from "@/lib/labels";
 import { REFERENCE_KEYS } from "@/lib/reference";
-import { CreateLocationForm, CreateProviderForm } from "./PlacePages";
+import { AddPlaceForm, CreateLocationForm, CreateProviderForm, PlaceRow } from "./PlacePages";
 
 /* ----------------------------------- Locations ----------------------------------- */
 
@@ -20,24 +20,23 @@ function LocationsAdmin() {
   const q = useQuery({ queryKey: queryKeys.locations, queryFn: () => m2.listLocations(), retry: false });
   return (
     <section className="flex flex-col gap-3" aria-label="Locations">
-      <h2 className="text-lg font-medium">Locations</h2>
-      <p className="text-sm text-muted-foreground">Rooms, shelves and boxes. Moving one moves everything inside it; copies keep pointing at it.</p>
+      <AddPlaceForm label="Add location"><CreateLocationForm /></AddPlaceForm>
       {q.isError && <Alert variant="danger">Could not load locations.</Alert>}
       {q.data && q.data.items.length === 0 && <p className="text-sm text-muted-foreground">No locations yet.</p>}
       {q.data && q.data.total > q.data.items.length && <p className="text-sm text-muted-foreground">Showing {q.data.items.length} of {q.data.total}</p>}
       {q.data && q.data.items.length > 0 && (
-        <ul className="flex flex-col">
+        <ul className="flex flex-col gap-2">
           {q.data.items.map((l) => (
-            <li key={l.id} style={{ paddingLeft: `${(l.depth - 1) * 1.25}rem` }}>
-              <Link className="inline-flex min-h-11 items-center gap-2 underline" to={`/locations/${l.id}`}>
-                {l.name}
-              </Link>
-              <span className="text-xs text-muted-foreground"> {l.holding_count} here{l.child_count > 0 ? `, ${l.total_holding_count} in total` : ""}</span>
-            </li>
+            <PlaceRow
+              key={l.id}
+              to={`/locations/${l.id}`}
+              name={l.name}
+              indent={Math.min(Math.max(l.depth - 1, 0), 3) * 0.75}
+              count={`${l.holding_count} here${l.child_count > 0 ? ` · ${l.total_holding_count} total` : ""}`}
+            />
           ))}
         </ul>
       )}
-      <CreateLocationForm />
     </section>
   );
 }
@@ -48,24 +47,17 @@ function ProvidersAdmin() {
   const q = useQuery({ queryKey: queryKeys.providers, queryFn: () => m2.listProviders(), retry: false });
   return (
     <section className="flex flex-col gap-3" aria-label="Digital providers">
-      <h2 className="text-lg font-medium">Digital providers</h2>
-      <p className="text-sm text-muted-foreground">Where digital copies live: a storefront account or your own storage.</p>
+      <AddPlaceForm label="Add provider"><CreateProviderForm /></AddPlaceForm>
       {q.isError && <Alert variant="danger">Could not load providers.</Alert>}
       {q.data && q.data.items.length === 0 && <p className="text-sm text-muted-foreground">No providers yet.</p>}
       {q.data && q.data.total > q.data.items.length && <p className="text-sm text-muted-foreground">Showing {q.data.items.length} of {q.data.total}</p>}
       {q.data && q.data.items.length > 0 && (
-        <ul className="flex flex-col">
+        <ul className="flex flex-col gap-2">
           {q.data.items.map((p) => (
-            <li key={p.id}>
-              <Link className="inline-flex min-h-11 items-center underline" to={`/providers/${p.id}`}>
-                {p.label}
-              </Link>
-              <span className="text-xs text-muted-foreground"> {labelOf(PROVIDER_KINDS, p.kind)} · {p.holding_count} here</span>
-            </li>
+            <PlaceRow key={p.id} to={`/providers/${p.id}`} name={p.label} detail={labelOf(PROVIDER_KINDS, p.kind)} count={`${p.holding_count} here`} />
           ))}
         </ul>
       )}
-      <CreateProviderForm />
     </section>
   );
 }
@@ -176,7 +168,7 @@ function FormatsAdmin() {
   const custom = q.data?.items.filter((f) => !f.built_in) ?? [];
   return (
     <section className="flex flex-col gap-3" aria-label="Media formats">
-      <h2 className="text-lg font-medium">Media formats</h2>
+      <AddPlaceForm label="Add format"><CreateFormatForm /></AddPlaceForm>
       {q.isError && <Alert variant="danger">Could not load formats.</Alert>}
       {custom.length > 0 && (
         <ul className="flex flex-col gap-2" aria-label="Custom formats">
@@ -185,7 +177,6 @@ function FormatsAdmin() {
           ))}
         </ul>
       )}
-      <CreateFormatForm />
       {builtIn.length > 0 && (
         <details>
           <summary className="min-h-11 cursor-pointer text-sm leading-[2.75rem]">Built-in formats ({builtIn.length}, read-only)</summary>
@@ -202,40 +193,23 @@ function FormatsAdmin() {
   );
 }
 
-type Tab = "locations" | "providers" | "formats";
-const TABS: { id: Tab; label: string }[] = [
+const TABS = [
   { id: "locations", label: "Locations" },
   { id: "providers", label: "Digital providers" },
   { id: "formats", label: "Formats" },
-];
+] as const;
+const TAB_IDS = TABS.map(({ id }) => id);
 
 /** Places: where copies live (locations, digital providers) plus custom media formats. Needs `catalog:write`. */
 export function PlacesPage() {
-  const [tab, setTab] = useState<Tab>("locations");
+  const tabs = useRouteTabs(TAB_IDS, "locations");
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex min-w-0 flex-col gap-4">
       <h1 className="font-serif text-2xl">Places</h1>
-      <div role="tablist" aria-label="Places sections" className="flex flex-wrap gap-1">
-        {TABS.map((t) => (
-          <button
-            key={t.id}
-            type="button"
-            role="tab"
-            id={`places-tab-${t.id}`}
-            aria-selected={tab === t.id}
-            aria-controls={`places-panel-${t.id}`}
-            className={`min-h-11 rounded-md px-3 text-sm ${tab === t.id ? "bg-muted font-medium" : "hover:bg-muted"}`}
-            onClick={() => setTab(t.id)}
-          >
-            {t.label}
-          </button>
-        ))}
-      </div>
-      <div role="tabpanel" id={`places-panel-${tab}`} aria-labelledby={`places-tab-${tab}`}>
-        {tab === "locations" && <LocationsAdmin />}
-        {tab === "providers" && <ProvidersAdmin />}
-        {tab === "formats" && <FormatsAdmin />}
-      </div>
+      {tabs.navigation(TABS, "Places sections", true)}
+      {tabs.panel("locations", tabs.tab === "locations" && <LocationsAdmin />)}
+      {tabs.panel("providers", tabs.tab === "providers" && <ProvidersAdmin />)}
+      {tabs.panel("formats", tabs.tab === "formats" && <FormatsAdmin />)}
     </div>
   );
 }

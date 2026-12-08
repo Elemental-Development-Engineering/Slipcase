@@ -1,20 +1,23 @@
 import { queryKeys } from "@/lib/api/query-keys";
-import { useEffect, useId, useState } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "react-router";
 import { keepPreviousData, useQueries, useQuery } from "@tanstack/react-query";
 import { ApiError } from "@/lib/api/client";
 import { activityApi, type ActivitySession, type ActivitySessionResponse, type ActivitySummary, type PersonActivityQuery } from "@/lib/api/activity";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { CoverTile } from "@/components/ui/cover-tile";
+import { useRouteTabs } from "@/components/ui/route-tabs";
 import { useAuth } from "@/features/auth/auth";
 import { useUrlParams } from "@/lib/url-params";
 import { WORK_TYPES, labelOf } from "@/lib/labels";
 import { contextText, datesText, IN_PROGRESS_STATES, stateLabel } from "./model";
-import { ProfileSelect } from "./ProfileSelect";
+import { ProfilePills } from "./ProfileSelect";
 import { EVERYONE, useProfileChoice, type Profile } from "./profiles";
 import { DoneNotice, SessionActions } from "./session-ui";
 
 const TIMELINE_PAGE = 50;
+const TABS = ["in_progress", "up_next", "completed", "timeline"] as const;
 
 const personQuery = (personId: string, q: PersonActivityQuery) => ({
   queryKey: queryKeys.activity.person(personId, q),
@@ -28,20 +31,23 @@ const PLANNED: PersonActivityQuery = { state: "WANT_TO_READ,PLAN_TO_WATCH", curr
 function SessionRow({ s, onDone, actions = true }: { s: ActivitySession; onDone?: (r: ActivitySessionResponse) => void; actions?: boolean }) {
   const ctx = contextText(s);
   return (
-    <li className="flex flex-col gap-2 rounded-md border bg-card p-3">
-      <div>
-        <Link className="inline-flex min-h-11 items-center font-serif text-lg leading-snug underline" to={`/works/${s.work.id}`}>
-          {s.work.title}
-        </Link>
-        <p className="text-sm">
-          <span className="font-medium">{stateLabel(s.state, s.work.type)}</span>
-          <span className="text-muted-foreground"> · {labelOf(WORK_TYPES, s.work.type)}</span>
-        </p>
-        <p className="text-sm text-muted-foreground">
-          {datesText(s)}
-          {ctx ? ` · ${ctx}` : ""}
-          {!s.is_current ? " · earlier session" : ""}
-        </p>
+    <li className="flex min-w-0 flex-col gap-3 rounded-xl border bg-card p-3">
+      <div className="flex items-start gap-3">
+        <CoverTile size="xs" decorative title={s.work.title} type={s.work.type} cover={s.work.cover} />
+        <div className="min-w-0 wrap-anywhere">
+          <Link className="inline-flex min-h-11 min-w-11 items-center font-serif text-lg leading-snug underline" to={`/works/${s.work.id}`}>
+            {s.work.title}
+          </Link>
+          <p className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+            <span className="rounded-full border bg-muted px-2 py-0.5 font-medium text-foreground">{stateLabel(s.state, s.work.type)}</span>
+            {labelOf(WORK_TYPES, s.work.type)}
+          </p>
+          <p className="mt-1.5 text-sm text-muted-foreground">
+            {datesText(s)}
+            {ctx ? ` · ${ctx}` : ""}
+            {!s.is_current ? " · earlier session" : ""}
+          </p>
+        </div>
       </div>
       {actions && <SessionActions session={s} onDone={onDone} />}
     </li>
@@ -62,35 +68,20 @@ function SessionList({ label, items, empty, onDone, actions }: { label: string; 
 function Stats({ summary }: { summary: ActivitySummary }) {
   const c = summary.current;
   const items = [
-    { label: "Reading", n: c.reading },
-    { label: "Paused", n: c.paused },
-    { label: "Want to read", n: c.want_to_read },
-    { label: "Watching", n: c.watching },
-    { label: "Plan to watch", n: c.plan_to_watch },
-    { label: `Books read in ${summary.year}`, n: summary.completed_this_year.read },
-    { label: `Films and series watched in ${summary.year}`, n: summary.completed_this_year.watch },
+    { label: "In progress", n: c.reading + c.watching, subtitle: c.paused > 0 ? `${c.paused} paused` : null },
+    { label: `Done in ${summary.year}`, n: summary.completed_this_year.read + summary.completed_this_year.watch },
+    { label: "Up next", n: c.want_to_read + c.plan_to_watch },
   ];
   return (
-    <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4" aria-label="Summary">
+    <dl className="grid grid-cols-3 gap-2" aria-label="Summary">
       {items.map((i) => (
-        <div key={i.label} className="rounded-md border bg-card p-2">
+        <div key={i.label} className="min-w-0 rounded-xl border bg-card px-2.5 py-2">
           <dt className="text-xs text-muted-foreground">{i.label}</dt>
-          <dd className="text-xl font-medium">{i.n}</dd>
+          <dd className="font-serif text-xl tabular-nums">{i.n}</dd>
+          {i.subtitle && <dd className="text-xs text-muted-foreground">{i.subtitle}</dd>}
         </div>
       ))}
     </dl>
-  );
-}
-
-function Section({ title, children }: { title: string; children: React.ReactNode }) {
-  const id = useId();
-  return (
-    <section className="flex flex-col gap-2" aria-labelledby={id}>
-      <h2 id={id} className="text-lg font-medium">
-        {title}
-      </h2>
-      {children}
-    </section>
   );
 }
 
@@ -102,6 +93,7 @@ function loadError(e: unknown): string {
 /** One person's activity: summary, in progress, completed this year, planned, and the full timeline. */
 function PersonActivity({ profile }: { profile: Profile }) {
   const id = profile.person_id;
+  const tabs = useRouteTabs(TABS, "in_progress");
   const [offset, setOffset] = useState(0);
   const [done, setDone] = useState<ActivitySessionResponse | null>(null);
   const timeline = useQuery({ ...personQuery(id, { limit: TIMELINE_PAGE, offset }), placeholderData: keepPreviousData });
@@ -119,25 +111,29 @@ function PersonActivity({ profile }: { profile: Profile }) {
   const actions = !profile.inactive;
   const completedCount = summary.completed_this_year.read + summary.completed_this_year.watch;
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-4">
       {profile.inactive ? <Alert>{name} is inactive. Their history is shown read-only; nothing can be logged or changed for them.</Alert> : viewOnly && <Alert>You can see {name}'s activity but not change it.</Alert>}
       <Stats summary={summary} />
       <DoneNotice res={done} onDismiss={() => setDone(null)} />
-      <Section title="Currently reading and watching">
-        {current.isError ? <Alert variant="danger">{loadError(current.error)}</Alert> : current.data ? <SessionList label="In progress" items={current.data.items} empty="Nothing in progress." onDone={setDone} actions={actions} /> : null}
-      </Section>
-      <Section title={`Completed in ${summary.year} (${completedCount})`}>
-        {completed.isError ? (
-          <Alert variant="danger">{loadError(completed.error)}</Alert>
-        ) : completed.data ? (
+      {tabs.navigation([
+        { id: "in_progress", label: "In progress", count: summary.current.reading + summary.current.watching + summary.current.paused },
+        { id: "up_next", label: "Up next", count: summary.current.want_to_read + summary.current.plan_to_watch },
+        { id: "completed", label: `Done in ${summary.year}`, count: completedCount },
+        { id: "timeline", label: "Timeline", count: timeline.data.total },
+      ], "Activity sections", true)}
+      {tabs.panel("in_progress",
+        current.isError ? <Alert variant="danger">{loadError(current.error)}</Alert> : current.data ? <SessionList label="In progress" items={current.data.items} empty="Nothing in progress." onDone={setDone} actions={actions} /> : null,
+      )}
+      {tabs.panel("up_next",
+        planned.isError ? <Alert variant="danger">{loadError(planned.error)}</Alert> : planned.data ? <SessionList label="Planned" items={planned.data.items} empty="Nothing planned." onDone={setDone} actions={actions} /> : null,
+      )}
+      {tabs.panel("completed", <div className="flex flex-col gap-2">
+        {completed.isError ? <Alert variant="danger">{loadError(completed.error)}</Alert> : completed.data && (
           <SessionList label={`Completed in ${summary.year}`} items={completed.data.items} empty={`Nothing with a ${summary.year} finish date yet.`} onDone={setDone} actions={actions} />
-        ) : null}
+        )}
         <p className="text-xs text-muted-foreground">Titles marked finished without a date are in the timeline, not in this count.</p>
-      </Section>
-      <Section title="Want to read and plan to watch">
-        {planned.isError ? <Alert variant="danger">{loadError(planned.error)}</Alert> : planned.data ? <SessionList label="Planned" items={planned.data.items} empty="Nothing planned." onDone={setDone} actions={actions} /> : null}
-      </Section>
-      <Section title={`Timeline (${timeline.data.total} ${timeline.data.total === 1 ? "session" : "sessions"})`}>
+      </div>)}
+      {tabs.panel("timeline", <div className="flex flex-col gap-2">
         <SessionList label="Timeline" items={timeline.data.items} empty={`Nothing logged for ${name} yet. Open a title in the library to log it.`} actions={false} />
         {timeline.data.total > TIMELINE_PAGE && (
           <nav aria-label="Timeline pages" className="flex items-center justify-between gap-2">
@@ -152,7 +148,7 @@ function PersonActivity({ profile }: { profile: Profile }) {
             </Button>
           </nav>
         )}
-      </Section>
+      </div>)}
     </div>
   );
 }
@@ -166,9 +162,9 @@ function Household({ profiles, onOpen }: { profiles: Profile[]; onOpen: (id: str
         const r = results[i]!;
         const s = r.data?.summary;
         return (
-          <li key={p.person_id} className="flex flex-col gap-2 rounded-md border p-3">
+          <li key={p.person_id} className="flex flex-col gap-2 rounded-xl border p-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 className="text-lg font-medium">
+              <h2 className="min-w-0 font-serif text-lg wrap-anywhere">
                 {p.display_name}
                 {p.inactive && <span className="text-xs font-normal text-muted-foreground"> (inactive)</span>}
               </h2>
@@ -223,11 +219,7 @@ export function ActivityPage() {
         </Alert>
       ) : (
         <>
-          {profiles.length > 1 ? (
-            <ProfileSelect label="Whose activity" profiles={profiles} value={choice.choice ?? ""} onChange={select} everyone />
-          ) : (
-            <p className="text-sm text-muted-foreground">Activity for {profiles[0]!.display_name}</p>
-          )}
+          <ProfilePills label="Whose activity" profiles={profiles} value={choice.choice ?? ""} onChange={select} everyone />
           {choice.choice === EVERYONE ? <Household profiles={profiles} onOpen={select} /> : choice.person && <PersonActivity key={choice.person.person_id} profile={choice.person} />}
         </>
       )}

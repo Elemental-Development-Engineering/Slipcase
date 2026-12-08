@@ -1,12 +1,14 @@
 import { useFormRequest } from "@/lib/form-request";
 import { useState, type FormEvent } from "react";
+import { useNavigate } from "react-router";
 import { ApiError, NETWORK_ERROR_MESSAGE } from "@/lib/api/client";
 import { activityApi } from "@/lib/api/activity";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Field, issuesToMap } from "@/components/field";
-import { useAuth } from "@/features/auth/auth";
+import { DisplayControls } from "@/components/DisplaySheet";
+import { useAuth, useLogout } from "@/features/auth/auth";
 
 /** `POST /auth/password` (contract 12.3): no Idempotency-Key; every other session is signed out. */
 function PasswordForm() {
@@ -64,18 +66,41 @@ function PasswordForm() {
 
 export function AccountPage() {
   const { me } = useAuth();
+  const logout = useLogout();
+  const navigate = useNavigate();
+  const request = useFormRequest();
   const u = me?.user;
+  const card = "flex min-w-0 flex-col gap-3 rounded-2xl border bg-card p-4";
+
+  async function signOut() {
+    if (request.busy) return;
+    request.begin();
+    // The logout hook clears the local session even if the server is unreachable.
+    await logout().catch(() => undefined);
+    void navigate("/login", { replace: true });
+  }
+
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex min-w-0 flex-col gap-4">
       <h1 className="font-serif text-2xl">Account</h1>
       {u && (
-        <p className="text-sm">
-          Signed in as <span className="font-medium">{u.display_name}</span> ({u.username}) · {u.role}
-        </p>
+        <section className={card}>
+          <h2 className="font-serif text-xl wrap-anywhere">{u.display_name}</h2>
+          <p className="text-sm wrap-anywhere text-muted-foreground">{u.username} · {u.role}</p>
+        </section>
       )}
-      <section className="flex flex-col gap-3">
-        <h2 className="text-lg font-medium">Change password</h2>
+      <section className={card}>
+        <h2 className="font-serif text-xl">Display preferences</h2>
+        <DisplayControls />
+      </section>
+      <section className={card}>
+        <h2 className="font-serif text-xl">Change password</h2>
         <PasswordForm />
+      </section>
+      <section className={card} aria-label="Sign out">
+        <Button type="button" variant="outline" className="self-start" disabled={request.busy} onClick={() => void signOut()}>
+          {request.busy ? "Signing out…" : "Sign out"}
+        </Button>
       </section>
     </div>
   );

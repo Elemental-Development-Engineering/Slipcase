@@ -1,7 +1,7 @@
 import { queryKeys } from "@/lib/api/query-keys";
 import { safeHttpUrl } from "@/lib/safe-http-url";
 import { tapLink } from "@/lib/utils";
-import { useState, type FormEvent } from "react";
+import { useId, useReducer, useState, type FormEvent, type ReactNode } from "react";
 import { Link, useParams } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError } from "@/lib/api/client";
@@ -16,6 +16,38 @@ import { useReferenceData } from "@/lib/reference";
 import { PROVIDER_KINDS, labelOf } from "@/lib/labels";
 import { diffPatch, textOrNull, useSave } from "@/features/library/edit-support";
 import { FailureView, FormActions } from "@/features/library/form-bits";
+import { useDetailEditor } from "@/features/library/detail-layout";
+
+type AddForm = { kind: "collapsed" } | { kind: "expanded" };
+
+function toggleAddForm(state: AddForm): AddForm {
+  return state.kind === "collapsed" ? { kind: "expanded" } : { kind: "collapsed" };
+}
+
+export function AddPlaceForm({ label, children }: { label: string; children: ReactNode }) {
+  const [state, toggle] = useReducer(toggleAddForm, { kind: "collapsed" });
+  const id = useId();
+  return (
+    <>
+      <Button type="button" variant="outline" className="self-start" aria-expanded={state.kind === "expanded"} aria-controls={id} onClick={toggle}>
+        {state.kind === "collapsed" ? `+ ${label}` : "Hide form"}
+      </Button>
+      <div id={id} hidden={state.kind === "collapsed"}>{children}</div>
+    </>
+  );
+}
+
+export function PlaceRow({ to, name, count, detail, indent = 0 }: { to: string; name: string; count?: string; detail?: string; indent?: number }) {
+  return (
+    <li className="min-w-0 rounded-xl border bg-card px-3.5 py-2" style={{ marginInlineStart: `${indent}rem` }}>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <Link className="inline-flex min-h-11 min-w-11 items-center font-medium wrap-anywhere underline" to={to}>{name}</Link>
+        {detail && <span className="text-xs text-muted-foreground">{detail}</span>}
+        {count && <span className="rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground">{count}</span>}
+      </div>
+    </li>
+  );
+}
 
 /** Refresh everything that lists or names locations/providers. */
 function useInvalidatePlaces() {
@@ -132,7 +164,7 @@ function LocationEditForm({ loc, onClose, onReload }: { loc: LocationDetail; onC
 export function LocationPage() {
   const { id = "" } = useParams();
   const q = useQuery({ queryKey: queryKeys.location.detail(id), queryFn: () => m2.getLocation(id), retry: false });
-  const [editing, setEditing] = useState(false);
+  const editor = useDetailEditor(q.refetch);
   const { canWriteCatalog } = useAuth();
   if (q.isPending) return <p className="text-sm text-muted-foreground">Loading…</p>;
   if (q.isError || !q.data) {
@@ -140,9 +172,10 @@ export function LocationPage() {
     return <Alert variant="danger">{notFound ? "That location was not found." : "Could not load this location."} <Link className={tapLink} to="/library">Back to the library</Link></Alert>;
   }
   const l = q.data;
+  const editing = editor.state.kind === "edit" && editor.state.record.id === l.id ? editor.state : null;
   return (
     <article className="flex flex-col gap-6">
-      <nav aria-label="Location path" className="flex flex-wrap items-center gap-1 text-sm text-muted-foreground">
+      {l.ancestors.length > 0 && <nav aria-label="Location path" className="flex flex-wrap items-center gap-1 text-sm wrap-anywhere text-muted-foreground">
         {l.ancestors.map((a) => (
           <span key={a.id}>
             <Link className={tapLink} to={`/locations/${a.id}`}>
@@ -151,9 +184,9 @@ export function LocationPage() {
             ›
           </span>
         ))}
-      </nav>
-      <header className="flex items-start justify-between gap-2">
-        <div>
+      </nav>}
+      <header className="flex flex-wrap items-start justify-between gap-3 rounded-2xl border bg-card p-4">
+        <div className="min-w-0 wrap-anywhere">
           <h1 className="font-serif text-3xl leading-tight">{l.name}</h1>
           <p className="text-sm text-muted-foreground">
             {l.holding_count} owned here{l.child_count > 0 ? ` · ${l.total_holding_count} including everything inside` : ""}
@@ -161,12 +194,12 @@ export function LocationPage() {
           {l.notes && <p className="mt-2 max-w-prose text-sm">{l.notes}</p>}
         </div>
         {canWriteCatalog && !editing && (
-          <Button variant="outline" size="sm" onClick={() => setEditing(true)}>
+          <Button variant="outline" size="sm" onClick={() => editor.open(l)}>
             Edit location
           </Button>
         )}
       </header>
-      {canWriteCatalog && editing && <LocationEditForm key={l.revision} loc={l} onClose={() => setEditing(false)} onReload={() => void q.refetch()} />}
+      {canWriteCatalog && editing && <LocationEditForm key={editing.formKey} loc={editing.record} onClose={editor.close} onReload={() => void editor.reload()} />}
       <Button asChild variant="outline" className="self-start">
         <Link to={`/library?location_id=${l.id}`}>See what is stored here</Link>
       </Button>
@@ -175,17 +208,13 @@ export function LocationPage() {
         {l.children.length === 0 ? (
           <p className="text-sm text-muted-foreground">Nothing nested here.</p>
         ) : (
-          <ul className="flex flex-col gap-1">
+          <ul className="flex flex-col gap-2">
             {l.children.map((c) => (
-              <li key={c.id}>
-                <Link className="inline-flex min-h-11 items-center underline" to={`/locations/${c.id}`}>
-                  {c.name}
-                </Link>
-              </li>
+              <PlaceRow key={c.id} to={`/locations/${c.id}`} name={c.name} />
             ))}
           </ul>
         )}
-        {canWriteCatalog && <CreateLocationForm key={l.revision} parentId={l.id} />}
+        {canWriteCatalog && <AddPlaceForm key={l.id} label="Add location"><CreateLocationForm parentId={l.id} /></AddPlaceForm>}
       </section>
     </article>
   );
@@ -276,7 +305,7 @@ function ProviderEditForm({ provider, onClose, onReload }: { provider: DigitalPr
 export function ProviderPage() {
   const { id = "" } = useParams();
   const q = useQuery({ queryKey: queryKeys.provider.detail(id), queryFn: () => m2.getProvider(id), retry: false });
-  const [editing, setEditing] = useState(false);
+  const editor = useDetailEditor(q.refetch);
   const { canWriteCatalog } = useAuth();
   if (q.isPending) return <p className="text-sm text-muted-foreground">Loading…</p>;
   if (q.isError || !q.data) {
@@ -284,11 +313,12 @@ export function ProviderPage() {
     return <Alert variant="danger">{notFound ? "That provider was not found." : "Could not load this provider."} <Link className={tapLink} to="/library">Back to the library</Link></Alert>;
   }
   const p = q.data;
+  const editing = editor.state.kind === "edit" && editor.state.record.id === p.id ? editor.state : null;
   const website = safeHttpUrl(p.website_url);
   return (
     <article className="flex flex-col gap-6">
-      <header className="flex items-start justify-between gap-2">
-        <div>
+      <header className="flex flex-wrap items-start justify-between gap-3 rounded-2xl border bg-card p-4">
+        <div className="min-w-0 wrap-anywhere">
           <h1 className="font-serif text-3xl leading-tight">{p.label}</h1>
           <p className="text-sm text-muted-foreground">
             {labelOf(PROVIDER_KINDS, p.kind)} · {p.holding_count} owned here
@@ -304,12 +334,12 @@ export function ProviderPage() {
           <p className="mt-2 text-xs text-muted-foreground">A provider records where a copy is held. It is not proof of ownership.</p>
         </div>
         {canWriteCatalog && !editing && (
-          <Button variant="outline" size="sm" onClick={() => setEditing(true)}>
+          <Button variant="outline" size="sm" onClick={() => editor.open(p)}>
             Edit provider
           </Button>
         )}
       </header>
-      {canWriteCatalog && editing && <ProviderEditForm key={p.revision} provider={p} onClose={() => setEditing(false)} onReload={() => void q.refetch()} />}
+      {canWriteCatalog && editing && <ProviderEditForm key={editing.formKey} provider={editing.record} onClose={editor.close} onReload={() => void editor.reload()} />}
       <Button asChild variant="outline" className="self-start">
         <Link to={`/library?digital_provider_id=${p.id}`}>See what is held here</Link>
       </Button>

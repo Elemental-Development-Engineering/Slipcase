@@ -121,7 +121,7 @@ describe("guided intake states", () => {
     await enter(user, "9780000000057");
     const card = await screen.findByTestId("state-none");
     expect(within(card).getByTestId("providers-off")).toHaveTextContent("Online lookups are off, so only your own library was checked.");
-    expect(within(card).getByRole("link", { name: "Settings → Metadata sources" })).toHaveAttribute("href", "/settings");
+    expect(within(card).getByRole("link", { name: "Settings → Metadata sources" })).toHaveAttribute("href", "/settings#metadata-sources");
     expect(screen.queryByText("m")).not.toBeInTheDocument();
   });
 

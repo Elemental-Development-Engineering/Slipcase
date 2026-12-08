@@ -1,14 +1,12 @@
 import { queryKeys } from "@/lib/api/query-keys";
-import { useId } from "react";
 import { Link } from "react-router";
 import { useQuery } from "@tanstack/react-query";
 import { proposalsApi, type ProposalSummary } from "@/lib/api/proposals";
 import { useUrlParams } from "@/lib/url-params";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { Select } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { tapLink } from "@/lib/utils";
+import { FilterChip } from "@/components/ui/chip";
+import { cn, tapLink } from "@/lib/utils";
 import { ORIGIN_LABELS, actorName, age, commandLabel, reasonLabel } from "./model";
 import { StaleBadge, StatusBadge } from "./parts";
 
@@ -28,9 +26,9 @@ export const proposalsKey = queryKeys.proposals.list;
 function Row({ p }: { p: ProposalSummary }) {
   const title = [...new Set(p.commands.map(commandLabel))].join(", ") || "Proposal";
   return (
-    <li className="flex flex-col gap-1 rounded-md border bg-card p-3 text-sm">
+    <li className={cn("flex min-w-0 flex-col gap-1 rounded-xl border bg-card px-4 pt-2 pb-3 text-sm", p.status === "PENDING" && "border-l-4 border-l-accent")}>
       <p className="flex flex-wrap items-center gap-2">
-        <Link className={`${tapLink} font-medium`} to={`/review/${p.id}`}>
+        <Link className={`${tapLink} font-serif text-lg font-medium wrap-anywhere`} to={`/review/${p.id}`}>
           {title}
           {p.operation_count > 1 ? ` (${p.operation_count} changes)` : ""}
         </Link>
@@ -57,9 +55,8 @@ function Row({ p }: { p: ProposalSummary }) {
 
 export function ReviewListPage() {
   const [params, setParams] = useUrlParams();
-  const status = params.get("status") ?? "PENDING";
+  const status = FILTERS.find(({ value }) => value === params.get("status"))?.value ?? "PENDING";
   const offset = Math.max(0, Number(params.get("offset")) || 0);
-  const filterId = useId();
   // The queue reads oldest first (contract 13.3); decided ones newest first.
   const q = useQuery({
     queryKey: proposalsKey(status, offset),
@@ -88,15 +85,12 @@ export function ReviewListPage() {
       <p className="max-w-prose text-sm text-muted-foreground">
         Changes that agents (or people) suggested and that wait for a person to approve them. Nothing here changes the catalog until it is approved.
       </p>
-      <div className="flex max-w-xs flex-col gap-1.5">
-        <Label htmlFor={filterId}>Show</Label>
-        <Select id={filterId} value={status} onChange={(e) => setFilter(e.target.value)}>
-          {FILTERS.map((f) => (
-            <option key={f.value} value={f.value}>
-              {f.label}
-            </option>
-          ))}
-        </Select>
+      <div role="group" aria-label="Proposal status" className="no-scrollbar flex min-w-0 gap-1.5 overflow-x-auto py-0.5">
+        {FILTERS.map((f) => (
+          <FilterChip key={f.value} active={status === f.value} className="shrink-0 focus-visible:-outline-offset-2" onClick={() => setFilter(f.value)}>
+            {f.label}
+          </FilterChip>
+        ))}
       </div>
       {q.isPending && <p className="text-sm text-muted-foreground">Loading…</p>}
       {q.isError && <Alert variant="danger">Could not load the review queue.</Alert>}

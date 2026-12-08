@@ -1,4 +1,5 @@
 import { ServerUnavailable } from "@/components/ServerUnavailable";
+import { SlipcaseMark } from "@/components/SlipcaseMark";
 import { useReducer, useState, type FormEvent } from "react";
 import { Navigate, useLocation } from "react-router";
 import { api, ApiError, NETWORK_ERROR_MESSAGE, ok } from "@/lib/api/client";
@@ -57,21 +58,27 @@ export function LoginPage() {
   }
 
   return (
-    <main className="mx-auto flex min-h-dvh max-w-sm flex-col justify-center gap-6 px-4 py-8">
-      <h1 className="font-serif text-3xl">Slipcase</h1>
-      <form onSubmit={onSubmit} className="flex flex-col gap-4">
-        {expired && <Alert variant="warning">Your session expired. Sign in again to continue.</Alert>}
-        {error && <Alert variant="danger">{error}</Alert>}
-        <Field label="Username">
-          {(p) => <Input {...p} value={username} onChange={(e) => setUsername(e.target.value)} autoComplete="username" autoCapitalize="none" required />}
-        </Field>
-        <Field label="Password">
-          {(p) => <Input {...p} type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" required />}
-        </Field>
-        <Button type="submit" disabled={busy}>
-          {busy ? "Signing in…" : "Sign in"}
-        </Button>
-      </form>
+    <main className="mx-auto flex min-h-dvh max-w-sm flex-col justify-center px-4 py-8">
+      <div className="flex min-w-0 flex-col gap-6 rounded-2xl border bg-card p-6 shadow-sm">
+        <header className="flex flex-col items-center gap-2 text-center">
+          <SlipcaseMark className="size-10" />
+          <h1 className="font-serif text-3xl">Slipcase</h1>
+          <p className="text-sm text-muted-foreground">Every copy, accounted for.</p>
+        </header>
+        <form onSubmit={onSubmit} className="flex flex-col gap-4">
+          {expired && <Alert variant="warning">Your session expired. Sign in again to continue.</Alert>}
+          {error && <Alert variant="danger">{error}</Alert>}
+          <Field label="Username">
+            {(p) => <Input {...p} value={username} onChange={(e) => setUsername(e.target.value)} autoComplete="username" autoCapitalize="none" required />}
+          </Field>
+          <Field label="Password">
+            {(p) => <Input {...p} type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" required />}
+          </Field>
+          <Button type="submit" disabled={busy}>
+            {busy ? "Signing in…" : "Sign in"}
+          </Button>
+        </form>
+      </div>
     </main>
   );
 }

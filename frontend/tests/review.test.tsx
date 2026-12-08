@@ -97,6 +97,24 @@ describe("review UI", () => {
     expect(screen.getByRole("link", { name: /Review.*1 waiting/ })).toHaveAttribute("href", "/review");
   });
 
+  it("filters by status chips, resets the offset, and asks for all statuses under Everything", async () => {
+    const api = mockApi({ ...reviewer, "GET /api/v1/proposals": listOf([view([op()])]) });
+    const user = userEvent.setup();
+    renderApp("/review?offset=50");
+    const chips = within(await screen.findByRole("group", { name: "Proposal status" }));
+    expect(chips.getByRole("button", { name: "Waiting for review", pressed: true })).toBeVisible();
+    expect(chips.getAllByRole("button")).toHaveLength(5);
+
+    await user.click(chips.getByRole("button", { name: "Approved" }));
+    expect(chips.getByRole("button", { name: "Approved", pressed: true })).toBeVisible();
+    const lastQuery = () => api.callsTo("GET /api/v1/proposals").filter((call) => call.query.get("limit") === "50").at(-1)?.query;
+    await waitFor(() => expect(lastQuery()?.get("status")).toBe("APPROVED"));
+    expect(lastQuery()?.get("offset")).toBe("0");
+    expect(lastQuery()?.get("sort")).toBe("-created_at");
+    await user.click(chips.getByRole("button", { name: "Everything" }));
+    await waitFor(() => expect(lastQuery()?.has("status")).toBe(false));
+  });
+
   it("blocks a stale approval until the reviewer chooses, then sends the choice and the revisions seen, with If-Match", async () => {
     const user = userEvent.setup();
     let current = view([staleOp()]);

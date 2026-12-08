@@ -125,14 +125,14 @@ interface Props {
 export function HoldingFields({ value, onChange, errors, showStatus, compact, section = "all" }: Props) {
   const ref = useReferenceData();
   const { canWriteCatalog } = useAuth();
+  const physical = value.ownership_kind === "PHYSICAL";
   const placesLink = canWriteCatalog ? (
     <>
       {" "}
-      <Link className={tapLink} to="/places">Add one under Places</Link>.
+      <Link className={tapLink} to={physical ? "/places" : "/places?tab=providers"}>Add one under Places</Link>.
     </>
   ) : null;
   const patch = (p: Partial<HoldingForm>) => onChange({ ...value, ...p });
-  const physical = value.ownership_kind === "PHYSICAL";
   const locations = ref.data?.locations ?? [];
   const providers = ref.data?.digital_providers ?? [];
   const people = ref.data?.people ?? [];

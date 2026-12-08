@@ -413,6 +413,7 @@ describe("settings administration", () => {
     expect(await screen.findByRole("form", { name: "Edit format CUSTOM_VHS" })).toBeInTheDocument();
     expect(screen.queryByRole("form", { name: "Edit format DVD" })).not.toBeInTheDocument();
 
+    await user.click(screen.getByRole("button", { name: "+ Add format" }));
     const form = screen.getByRole("form", { name: "Add custom format" });
     await user.type(within(form).getByLabelText("Name"), "LaserDisc");
     await user.type(within(form).getByLabelText("Code"), "laserdisc");
@@ -425,7 +426,8 @@ describe("settings administration", () => {
     const api = mockApi({ ...loggedIn, "POST /api/v1/locations": { status: 201, body: {} } });
     const user = userEvent.setup();
     renderApp("/places");
-    const form = await screen.findByRole("form", { name: "Add location" });
+    await user.click(await screen.findByRole("button", { name: "+ Add location" }));
+    const form = screen.getByRole("form", { name: "Add location" });
     await user.type(within(form).getByLabelText("New location name"), "Shelf 3");
     await user.selectOptions(within(form).getByLabelText("Inside"), "L2");
     await user.click(within(form).getByRole("button", { name: "Add location" }));

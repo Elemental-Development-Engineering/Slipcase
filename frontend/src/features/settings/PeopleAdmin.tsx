@@ -265,7 +265,7 @@ export function PeopleAdminPage() {
   const users = useQuery({ queryKey: USERS_KEY, queryFn: () => activityApi.listUsers(), retry: false });
   return (
     <div className="flex flex-col gap-8">
-      <Link to="/settings" className="inline-flex min-h-11 items-center self-start text-sm text-muted-foreground underline">
+      <Link to="/settings?tab=people" className="inline-flex min-h-11 items-center self-start text-sm text-muted-foreground underline">
         Settings
       </Link>
       <h1 className="font-serif text-2xl">People and accounts</h1>

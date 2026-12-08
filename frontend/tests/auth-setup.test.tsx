@@ -371,7 +371,7 @@ describe("first-run setup", () => {
     await fillSetup(user);
     await user.click(screen.getByRole("button", { name: "Create account" }));
     expect(await screen.findByText(/Book lookups are off/)).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Settings, Metadata sources" })).toHaveAttribute("href", "/settings");
+    expect(screen.getByRole("link", { name: "Settings, Metadata sources" })).toHaveAttribute("href", "/settings#metadata-sources");
     expect(api.callsTo("POST /api/v1/setup")[0]?.body).toMatchObject({ enable_book_lookups: false });
   });
 
@@ -441,6 +441,18 @@ describe("login", () => {
     // And the app really is signed out: the login form, not the previous user's pages.
     expect(await screen.findByLabelText("Username")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Sign out/ })).not.toBeInTheDocument();
+  });
+
+  it("signs out from Account and returns to the branded login card", async () => {
+    const api = mockApi({ ...loggedIn, "POST /api/v1/auth/logout": { status: 204 } });
+    const user = userEvent.setup();
+    renderApp("/account");
+    expect(await screen.findByRole("heading", { name: "Ada" })).toBeVisible();
+    expect(screen.getByRole("heading", { name: "Display preferences" })).toBeVisible();
+    await user.click(screen.getByRole("button", { name: /^Sign out$/ }));
+    expect(await screen.findByRole("heading", { name: /^Slipcase$/ })).toBeVisible();
+    expect(screen.getByText("Every copy, accounted for.")).toBeVisible();
+    expect(api.callsTo("POST /api/v1/auth/logout")[0]?.headers.get("X-CSRF-Token")).toBe("csrf-abc");
   });
 
   it("shows an error on bad credentials", async () => {

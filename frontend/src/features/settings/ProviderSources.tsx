@@ -207,7 +207,7 @@ function ProviderRow({ provider }: { provider: Provider }) {
   return (
     <li className="flex flex-col gap-2 rounded-md border bg-card p-3" data-testid={id}>
       {error && <Alert variant="danger">{error}</Alert>}
-      <div className="flex items-start justify-between gap-3">
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between sm:gap-3">
         <div>
           <h3 className="font-medium">{provider.display_name}</h3>
           <p className="text-xs text-muted-foreground">{mediaTypes(provider.media_types)}</p>
@@ -216,7 +216,7 @@ function ProviderRow({ provider }: { provider: Provider }) {
           <input
             type="checkbox"
             role="switch"
-            className="size-5"
+            className="size-5 shrink-0 max-sm:size-11"
             checked={provider.enabled}
             disabled={busy || provider.read_only}
             aria-describedby={provider.read_only ? `${id}-ro` : undefined}

@@ -179,7 +179,7 @@ test("the model fails (HTTP 500): a clear message, and the entry is finished by 
 
 test("Settings shows the AI configuration read-only and never the key", async ({ page }) => {
   await login(page);
-  await page.goto("/settings");
+  await page.goto("/settings?tab=metadata");
   const section = page.getByTestId("ai-settings");
   await expect(section).toContainText("fake-vision");
   await expect(section).toContainText("127.0.0.1");

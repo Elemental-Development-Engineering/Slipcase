@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { apiError, loggedIn, mockApi, renderApp } from "./helpers";
 import { page, workDetail } from "./fixtures";
-import { ADA, BEN, CLEO, activityMe, entry, personActivityHandler, profilesAll, session, sessionResponse } from "./fixtures-activity";
+import { ADA, BEN, CLEO, activityMe, entry, personActivityHandler, profilesAll, session, sessionResponse, summary } from "./fixtures-activity";
 import { localToday } from "@/features/activity/model";
 
 beforeEach(() => localStorage.clear());
@@ -28,14 +28,14 @@ describe("profile switch and the Activity page", () => {
     const api = mockApi({ ...loggedIn, "GET /api/v1/auth/me": { body: activityMe() }, "GET /api/v1/people/p1/activity": personActivityHandler(sessions), "GET /api/v1/people/p2/activity": personActivityHandler(sessions), "GET /api/v1/people/p3/activity": personActivityHandler(sessions) });
     const user = userEvent.setup();
     const { unmount } = renderApp("/activity");
-    const select = await screen.findByLabelText("Whose activity");
-    expect(select).toHaveValue("p1");
+    const pills = await screen.findByRole("group", { name: "Whose activity" });
+    expect(within(pills).getByRole("button", { name: "Ada" })).toHaveAttribute("aria-pressed", "true");
     // Only the permitted profiles (plus the household view) are offered.
-    expect(within(select).getAllByRole("option").map((o) => o.textContent)).toEqual(["Everyone (household)", "Ada", "Ben", "Cleo (view only)"]);
+    expect(within(pills).getAllByRole("button").map((o) => o.textContent)).toEqual(["Everyone (household)", "Ada", "Ben", "Cleo (view only)"]);
     expect((await screen.findAllByText("Ada's Book")).length).toBeGreaterThan(0);
     expect(screen.queryByText("Ben's Book")).not.toBeInTheDocument();
 
-    await user.selectOptions(select, "p2");
+    await user.click(within(pills).getByRole("button", { name: "Ben" }));
     expect((await screen.findAllByText("Ben's Book")).length).toBeGreaterThan(0);
     expect(screen.queryByText("Ada's Book")).not.toBeInTheDocument();
     expect(api.callsTo("GET /api/v1/people/p2/activity").length).toBeGreaterThan(0);
@@ -43,8 +43,45 @@ describe("profile switch and the Activity page", () => {
 
     // Remembered for this user.
     renderApp("/activity");
-    expect(await screen.findByLabelText("Whose activity")).toHaveValue("p2");
+    expect(await screen.findByRole("button", { name: "Ben", pressed: true })).toBeVisible();
     expect((await screen.findAllByText("Ben's Book")).length).toBeGreaterThan(0);
+  });
+
+  it("opens the requested Activity panel and switches panels with accessible counts", async () => {
+    const stats = summary({
+      current: { reading: 1, watching: 0, paused: 1, want_to_read: 1, plan_to_watch: 0 },
+      completed_this_year: { read: 1, watch: 0 },
+    });
+    const items = [
+      session({ id: "reading" }),
+      session({ id: "paused", state: "PAUSED" }),
+      session({ id: "planned", state: "WANT_TO_READ" }),
+      session({ id: "done", state: "COMPLETED", completed_on: "2026-06-15", is_current: false }),
+    ];
+    const handler = personActivityHandler({ p1: { person: ADA, items } });
+    mockApi({
+      ...loggedIn,
+      "GET /api/v1/auth/me": { body: activityMe() },
+      "GET /api/v1/people/p1/activity": (call) => {
+        const response = handler(call);
+        return { ...response, body: { ...(response.body as object), summary: stats } };
+      },
+    });
+    const user = userEvent.setup();
+    renderApp("/activity?person=p1&tab=up_next");
+
+    const planned = await screen.findByRole("tab", { name: "Up next 1", selected: true });
+    expect(await screen.findByRole("list", { name: "Planned" })).toBeVisible();
+    expect(screen.queryByRole("list", { name: "In progress" })).not.toBeInTheDocument();
+    expect(screen.getByLabelText("Summary")).toHaveTextContent("1 paused");
+    await user.click(planned);
+    await user.keyboard("{ArrowRight}");
+    expect(await screen.findByRole("list", { name: "Completed in 2026" })).toBeVisible();
+    expect(screen.getByRole("tab", { name: "Done in 2026 1", selected: true })).toHaveFocus();
+    await user.click(screen.getByRole("tab", { name: "Timeline 4" }));
+    expect(within(screen.getByRole("list", { name: "Timeline" })).getAllByRole("listitem")).toHaveLength(4);
+    await user.click(screen.getByRole("tab", { name: "In progress 2" }));
+    expect(within(screen.getByRole("list", { name: "In progress" })).getAllByRole("listitem")).toHaveLength(2);
   });
 
   it("view-only profiles show history without any write control", async () => {
@@ -59,10 +96,10 @@ describe("profile switch and the Activity page", () => {
     const api = mockApi({ ...loggedIn, "GET /api/v1/auth/me": { body: activityMe() }, "GET /api/v1/people/p1/activity": personActivityHandler(sessions), "GET /api/v1/people/p2/activity": personActivityHandler(sessions), "GET /api/v1/people/p3/activity": personActivityHandler(sessions) });
     const user = userEvent.setup();
     renderApp("/activity");
-    await user.selectOptions(await screen.findByLabelText("Whose activity"), "all");
+    await user.click(await screen.findByRole("button", { name: "Everyone (household)" }));
     const household = await screen.findByRole("list", { name: "Household" });
     expect(within(household).getAllByRole("heading", { level: 2 }).map((h) => h.textContent)).toEqual(["Ada", "Ben", "Cleo"]);
-    expect(await within(household).findByText("Ben's Book")).toBeInTheDocument();
+    expect(await within(household).findByRole("link", { name: "Ben's Book" })).toBeVisible();
     const asked = new Set(api.calls.filter((c) => c.path.startsWith("/api/v1/people/")).map((c) => c.path));
     expect([...asked].sort()).toEqual(["/api/v1/people/p1/activity", "/api/v1/people/p2/activity", "/api/v1/people/p3/activity"]);
   });
@@ -71,7 +108,9 @@ describe("profile switch and the Activity page", () => {
     const api = mockApi({ ...loggedIn, "GET /api/v1/auth/me": { body: activityMe([profilesAll[0]!]) }, "GET /api/v1/people/p1/activity": personActivityHandler(sessions) });
     renderApp("/activity?person=p9");
     expect((await screen.findAllByText("Ada's Book")).length).toBeGreaterThan(0);
-    expect(screen.queryByLabelText("Whose activity")).not.toBeInTheDocument(); // one profile: no switch
+    const pills = screen.getByRole("group", { name: "Whose activity" });
+    expect(within(pills).getAllByRole("button")).toHaveLength(2);
+    expect(within(pills).getByRole("button", { name: "Ada", pressed: true })).toBeVisible();
     expect(api.calls.some((c) => c.path.includes("p9"))).toBe(false);
   });
 
@@ -90,10 +129,10 @@ describe("profile switch and the Activity page", () => {
     });
     const user = userEvent.setup();
     renderApp("/activity");
-    const select = await screen.findByLabelText("Whose activity");
-    await waitFor(() => expect(within(select).getAllByRole("option").map((o) => o.textContent)).toEqual(["Everyone (household)", "Ada", "Ben", "Cleo (view only)", "Dora (inactive)"]));
+    const pills = await screen.findByRole("group", { name: "Whose activity" });
+    await waitFor(() => expect(within(pills).getAllByRole("button").map((o) => o.textContent)).toEqual(["Everyone (household)", "Ada", "Ben", "Cleo (view only)", "Dora (inactive)"]));
     expect(api.callsTo("GET /api/v1/people")[0]!.query.get("include_inactive")).toBe("true");
-    await user.selectOptions(select, "p4");
+    await user.click(within(pills).getByRole("button", { name: "Dora (inactive)" }));
     expect((await screen.findAllByText("Dora's Book")).length).toBeGreaterThan(0);
     expect(screen.getByText(/Dora is inactive/)).toBeInTheDocument();
     // can_edit is true on the session, but an inactive person takes no edits: no write controls.
@@ -317,13 +356,16 @@ describe("session page", () => {
     renderApp("/activity/sessions/s1");
     expect(await screen.findByRole("heading", { level: 1, name: "Ada: Read" })).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Correct dates or copy" }));
-    const form = await screen.findByRole("form", { name: "Edit dates and details" });
+    const sheet = await screen.findByRole("dialog", { name: "Edit dates and details" });
+    const form = within(sheet).getByRole("form", { name: "Edit dates and details" });
     await user.type(within(form).getByLabelText("Finished on"), "2026-06-15");
     await user.click(within(form).getByRole("button", { name: "Save changes" }));
     await waitFor(() => expect(api.callsTo("PATCH /api/v1/activity-sessions/s1")).toHaveLength(1));
     const patch = api.callsTo("PATCH /api/v1/activity-sessions/s1")[0]!;
     expect(patch.body).toEqual({ completed_on: "2026-06-15" });
     expect(patch.headers.get("If-Match")).toBe('"1"');
+    await waitFor(() => expect(sheet).not.toBeInTheDocument());
+    expect(screen.getByRole("button", { name: "Correct dates or copy" })).toHaveFocus();
   });
 
   it("shows a server date error on the field", async () => {

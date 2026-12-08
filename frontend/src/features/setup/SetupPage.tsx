@@ -1,5 +1,6 @@
 import { queryKeys } from "@/lib/api/query-keys";
 import { ServerUnavailable } from "@/components/ServerUnavailable";
+import { SlipcaseMark } from "@/components/SlipcaseMark";
 import { useEffect, useReducer, useRef, useState, type FormEvent } from "react";
 import { Link, Navigate, useLocation, useNavigate } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -127,7 +128,7 @@ function LookupsOutcome({ lookups }: { lookups: BookLookups | undefined }) {
   return (
     <p className="mt-1">
       Book lookups are off. To turn them on, go to{" "}
-      <Link className={tapLink} to="/settings">
+      <Link className={tapLink} to="/settings#metadata-sources">
         Settings, Metadata sources
       </Link>
       .
@@ -156,7 +157,8 @@ export function SetupPage() {
     timezone: browserTimeZone(),
   });
   const [lookups, setLookups] = useState(true);
-  const [advancedOpen, setAdvancedOpen] = useState(false);
+  type Advanced = { kind: "collapsed" } | { kind: "expanded" };
+  const [advanced, setAdvanced] = useReducer((_: Advanced, next: Advanced) => next, { kind: "collapsed" });
   const [step, dispatch] = useReducer(advance, { kind: "form" });
   const busy = step.kind === "submitting";
   const screen = step.kind === "submitting" ? step.from : step.kind === "invalid" || step.kind === "already_done" ? "form" : step.kind;
@@ -238,7 +240,7 @@ export function SetupPage() {
         dispatch({ kind: "already_done" });
       } else {
         const fields = issuesToMap(e.fieldIssues);
-        if (fields["base_url"] || fields["timezone"]) setAdvancedOpen(true);
+        if (fields["base_url"] || fields["timezone"]) setAdvanced({ kind: "expanded" });
         const message = e.code === "RATE_LIMITED" ? "Too many attempts. Wait a few minutes and try again." : e.message;
         dispatch({ kind: "invalid", fields, message: e.fieldIssues.length ? undefined : message });
       }
@@ -284,162 +286,165 @@ export function SetupPage() {
   );
 
   return (
-    <main className="mx-auto flex min-h-dvh max-w-md flex-col justify-center gap-6 px-4 py-8">
-      {step.kind !== "done" && (
-        <header>
-          <h1 className="font-serif text-3xl">Welcome to Slipcase</h1>
-          <p className="mt-1 text-sm text-muted-foreground">Create the first account. It becomes the administrator.</p>
-        </header>
-      )}
+    <main className="mx-auto flex min-h-dvh max-w-md flex-col justify-center px-4 py-8">
+      <div className="flex min-w-0 flex-col gap-5 rounded-2xl border bg-card p-6 wrap-anywhere shadow-sm">
+        <SlipcaseMark className="size-10" />
+        {step.kind !== "done" && (
+          <header>
+            <h1 className="font-serif text-3xl">Welcome to Slipcase</h1>
+            <p className="mt-1 text-sm text-muted-foreground">Create the first account. It becomes the administrator.</p>
+          </header>
+        )}
 
-      {screen === "form" && (
-        <form ref={formRef} onSubmit={onSubmit} className="flex flex-col gap-4" noValidate>
-          {formError && (
-            <Alert variant="danger" ref={formAlert} tabIndex={-1} className="outline-none">
-              {formError}{" "}
-              {step.kind === "already_done" && (
-                <Link className={tapLink} to="/login">
-                  Go to sign in
-                </Link>
-              )}
-            </Alert>
-          )}
-          {!quietCode && codeField}
-          <Field label="Display name" error={errors["display_name"]} hint="How your name is shown in the app.">
-            {(p) => <Input {...p} value={form.display_name} onChange={set("display_name")} autoComplete="name" required />}
-          </Field>
-          <Field label="Username" error={errors["username"]} hint="Lowercase letters, digits, dot, dash or underscore; 3 to 32 characters.">
-            {(p) => <Input {...p} value={form.username} onChange={set("username")} autoComplete="username" autoCapitalize="none" required />}
-          </Field>
-          <Field label="Password" error={errors["password"]} hint="At least 12 characters. A passphrase works well.">
-            {(p) => <Input {...p} type="password" value={form.password} onChange={set("password")} autoComplete="new-password" required />}
-          </Field>
-          <div className="flex flex-col gap-1">
-            <label className="flex min-h-11 items-center gap-2 text-sm font-medium">
-              <input
-                type="checkbox"
-                className="size-5"
-                checked={lookups}
-                onChange={(e) => setLookups(e.target.checked)}
-                aria-describedby="setup-lookups-hint"
-              />
-              <span>Look up book details online (Open Library)</span>
-            </label>
-            <p id="setup-lookups-hint" className="text-xs text-muted-foreground">
-              When you scan or search for a book, the barcode or ISBN number and the search text go to openlibrary.org. Nothing about you
-              or your library is sent. You can change this any time in Settings.
-            </p>
-          </div>
-          {quietCode && codeField}
-          <details
-            className="rounded-md border p-3"
-            open={advancedOpen}
-            onToggle={(e) => setAdvancedOpen((e.currentTarget as HTMLDetailsElement).open)}
-          >
-            <summary className="flex min-h-11 cursor-pointer items-center text-sm font-medium">Advanced</summary>
-            <div className="mt-2 flex flex-col gap-4">
-              <Field
-                label="Base URL (optional)"
-                error={errors["base_url"]}
-                hint={
-                  initialBaseUrl !== "" && form.base_url === initialBaseUrl
-                    ? "The address people use to reach this server, filled in from the address of this page. Clear it to set it later in Settings."
-                    : "The address people use to reach this server. Leave empty to set it later in Settings."
-                }
-              >
-                {(p) => <Input {...p} type="url" value={form.base_url} onChange={set("base_url")} placeholder="https://catalog.example.lan" />}
-              </Field>
-              <Field
-                label="Time zone"
-                error={errors["timezone"]}
-                hint="Taken from this browser. Used for dates such as today's reading activity. You can change it later in Settings."
-              >
-                {(p) => (
-                  <Input
-                    {...p}
-                    value={form.timezone}
-                    onChange={set("timezone")}
-                    list={zones.length ? "setup-timezones" : undefined}
-                    autoComplete="off"
-                    spellCheck={false}
-                    placeholder="Europe/Berlin"
-                  />
+        {screen === "form" && (
+          <form ref={formRef} onSubmit={onSubmit} className="flex flex-col gap-4" noValidate>
+            {formError && (
+              <Alert variant="danger" ref={formAlert} tabIndex={-1} className="outline-none">
+                {formError}{" "}
+                {step.kind === "already_done" && (
+                  <Link className={tapLink} to="/login">
+                    Go to sign in
+                  </Link>
                 )}
-              </Field>
-              {zones.length > 0 && (
-                <datalist id="setup-timezones">
-                  {zones.map((z) => (
-                    <option key={z} value={z} />
-                  ))}
-                </datalist>
-              )}
-            </div>
-          </details>
-          <Button type="submit" disabled={busy || step.kind === "already_done"}>
-            {busy ? "Creating account…" : "Create account"}
-          </Button>
-        </form>
-      )}
-
-      {screen === "confirm-origin" && (
-        <div className="flex flex-col gap-4">
-          <Alert variant="warning">
-            <p className="font-medium">The base URL does not match this page.</p>
-            <p className="mt-1">
-              You entered <code>{form.base_url}</code>, but you are using <code>{window.location.origin}</code>. If the
-              entered address is wrong, other devices may not reach the app until it is fixed.
-            </p>
-            <p className="mt-1">
-              To fix it later, open Slipcase at this server&apos;s IP address (that always works) and change it in Settings → Address. Or,
-              in the install folder, run <code className="break-all">docker compose exec slipcase slipcase-admin set-base-url</code>{" "}
-              followed by the right address.
-            </p>
-          </Alert>
-          <Button onClick={() => void submit(true)} disabled={busy}>
-            {busy ? "Creating account…" : "Use it anyway"}
-          </Button>
-          <Button variant="outline" onClick={() => dispatch({ kind: "form" })} disabled={busy}>
-            Go back and edit
-          </Button>
-        </div>
-      )}
-
-      {step.kind === "done" && (
-        <div className="flex flex-col gap-4">
-          <h2 ref={doneHeading} tabIndex={-1} className="font-serif text-2xl outline-none">
-            You are set up
-          </h2>
-          <Alert>
-            <p className="font-medium">You are signed in as the administrator.</p>
-            <LookupsOutcome lookups={step.lookups} />
-          </Alert>
-          {!window.isSecureContext && <Link to="/help/https">Set up HTTPS for live scanning</Link>}
-          <Button asChild>
-            <Link to="/scan" replace>
-              Add your first item
-            </Link>
-          </Button>
-          <Button asChild variant="outline">
-            <Link to="/library" replace>
-              Go to the library
-            </Link>
-          </Button>
-          <p className="text-xs text-muted-foreground" data-testid="done-base-url">
-            {step.baseUrl ? (
-              <>
-                Base URL: <code className="break-all">{step.baseUrl}</code>.
-              </>
-            ) : (
-              // The claim ends the first-run any-address exemption (security.md §5): only these work until a name is added.
-              "No base URL yet. Slipcase now answers at localhost and at local network addresses made of numbers, such as 192.168.1.20; " +
-              "an administrator's first sign-in at such an address sets the base URL. To use a name such as nas.local, add it under Settings → Other addresses."
+              </Alert>
             )}
-          </p>
-          <Link className="inline-flex min-h-11 items-center self-start text-sm text-muted-foreground underline" to="/settings" replace>
-            Check the address settings
-          </Link>
-        </div>
-      )}
+            {!quietCode && codeField}
+            <Field label="Display name" error={errors["display_name"]} hint="How your name is shown in the app.">
+              {(p) => <Input {...p} value={form.display_name} onChange={set("display_name")} autoComplete="name" required />}
+            </Field>
+            <Field label="Username" error={errors["username"]} hint="Lowercase letters, digits, dot, dash or underscore; 3 to 32 characters.">
+              {(p) => <Input {...p} value={form.username} onChange={set("username")} autoComplete="username" autoCapitalize="none" required />}
+            </Field>
+            <Field label="Password" error={errors["password"]} hint="At least 12 characters. A passphrase works well.">
+              {(p) => <Input {...p} type="password" value={form.password} onChange={set("password")} autoComplete="new-password" required />}
+            </Field>
+            <div className="flex flex-col gap-1">
+              <label className="flex min-h-11 items-center gap-2 text-sm font-medium">
+                <input
+                  type="checkbox"
+                  className="size-5 shrink-0 max-sm:size-11"
+                  checked={lookups}
+                  onChange={(e) => setLookups(e.target.checked)}
+                  aria-describedby="setup-lookups-hint"
+                />
+                <span>Look up book details online (Open Library)</span>
+              </label>
+              <p id="setup-lookups-hint" className="text-xs text-muted-foreground">
+                When you scan or search for a book, the barcode or ISBN number and the search text go to openlibrary.org. Nothing about you
+                or your library is sent. You can change this any time in Settings.
+              </p>
+            </div>
+            {quietCode && codeField}
+            <details
+              className="rounded-md border p-3"
+              open={advanced.kind === "expanded"}
+              onToggle={(e) => setAdvanced({ kind: e.currentTarget.open ? "expanded" : "collapsed" })}
+            >
+              <summary className="flex min-h-11 cursor-pointer items-center text-sm font-medium">Advanced</summary>
+              <div className="mt-2 flex flex-col gap-4">
+                <Field
+                  label="Base URL (optional)"
+                  error={errors["base_url"]}
+                  hint={
+                    initialBaseUrl !== "" && form.base_url === initialBaseUrl
+                      ? "The address people use to reach this server, filled in from the address of this page. Clear it to set it later in Settings."
+                      : "The address people use to reach this server. Leave empty to set it later in Settings."
+                  }
+                >
+                  {(p) => <Input {...p} type="url" value={form.base_url} onChange={set("base_url")} placeholder="https://catalog.example.lan" />}
+                </Field>
+                <Field
+                  label="Time zone"
+                  error={errors["timezone"]}
+                  hint="Taken from this browser. Used for dates such as today's reading activity. You can change it later in Settings."
+                >
+                  {(p) => (
+                    <Input
+                      {...p}
+                      value={form.timezone}
+                      onChange={set("timezone")}
+                      list={zones.length ? "setup-timezones" : undefined}
+                      autoComplete="off"
+                      spellCheck={false}
+                      placeholder="Europe/Berlin"
+                    />
+                  )}
+                </Field>
+                {zones.length > 0 && (
+                  <datalist id="setup-timezones">
+                    {zones.map((z) => (
+                      <option key={z} value={z} />
+                    ))}
+                  </datalist>
+                )}
+              </div>
+            </details>
+            <Button type="submit" disabled={busy || step.kind === "already_done"}>
+              {busy ? "Creating account…" : "Create account"}
+            </Button>
+          </form>
+        )}
+
+        {screen === "confirm-origin" && (
+          <div className="flex flex-col gap-4">
+            <Alert variant="warning">
+              <p className="font-medium">The base URL does not match this page.</p>
+              <p className="mt-1">
+                You entered <code>{form.base_url}</code>, but you are using <code>{window.location.origin}</code>. If the
+                entered address is wrong, other devices may not reach the app until it is fixed.
+              </p>
+              <p className="mt-1">
+                To fix it later, open Slipcase at this server&apos;s IP address (that always works) and change it in Settings → Address. Or,
+                in the install folder, run <code className="break-all">docker compose exec slipcase slipcase-admin set-base-url</code>{" "}
+                followed by the right address.
+              </p>
+            </Alert>
+            <Button onClick={() => void submit(true)} disabled={busy}>
+              {busy ? "Creating account…" : "Use it anyway"}
+            </Button>
+            <Button variant="outline" onClick={() => dispatch({ kind: "form" })} disabled={busy}>
+              Go back and edit
+            </Button>
+          </div>
+        )}
+
+        {step.kind === "done" && (
+          <div className="flex flex-col gap-4">
+            <h2 ref={doneHeading} tabIndex={-1} className="font-serif text-2xl outline-none">
+              You are set up
+            </h2>
+            <Alert>
+              <p className="font-medium">You are signed in as the administrator.</p>
+              <LookupsOutcome lookups={step.lookups} />
+            </Alert>
+            {!window.isSecureContext && <Link className={tapLink} to="/help/https">Set up HTTPS for live scanning</Link>}
+            <Button asChild>
+              <Link to="/scan" replace>
+                Add your first item
+              </Link>
+            </Button>
+            <Button asChild variant="outline">
+              <Link to="/library" replace>
+                Go to the library
+              </Link>
+            </Button>
+            <p className="text-xs text-muted-foreground" data-testid="done-base-url">
+              {step.baseUrl ? (
+                <>
+                  Base URL: <code className="break-all">{step.baseUrl}</code>.
+                </>
+              ) : (
+                // The claim ends the first-run any-address exemption (security.md §5): only these work until a name is added.
+                "No base URL yet. Slipcase now answers at localhost and at local network addresses made of numbers, such as 192.168.1.20; " +
+                "an administrator's first sign-in at such an address sets the base URL. To use a name such as nas.local, add it under Settings → Other addresses."
+              )}
+            </p>
+            <Link className="inline-flex min-h-11 items-center self-start text-sm text-muted-foreground underline" to="/settings" replace>
+              Check the address settings
+            </Link>
+          </div>
+        )}
+      </div>
     </main>
   );
 }

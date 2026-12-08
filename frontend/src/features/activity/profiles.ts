@@ -83,7 +83,7 @@ function useInactiveGranted(enabled: boolean): Profile[] {
 }
 
 /**
- * `allowEveryone`: the Activity page offers a household view when there are several profiles;
+ * `allowEveryone`: the Activity page offers a household view when there are permitted profiles;
  * other screens always resolve to one person. `includeInactive`: also offer inactive granted
  * people, view-only (the Activity page; never a place to log for someone).
  */
@@ -100,7 +100,7 @@ export function useProfileChoice({ allowEveryone = false, includeInactive = fals
   const fallback = known(linked) ? linked : (primaryProfileId(active) ?? profiles[0]?.person_id ?? null);
 
   let choice: string | null;
-  if (allowEveryone && stored === EVERYONE && profiles.length > 1) choice = EVERYONE;
+  if (allowEveryone && stored === EVERYONE && profiles.length > 0) choice = EVERYONE;
   else choice = known(stored) ? stored : fallback;
   const personId = choice === EVERYONE ? fallback : choice;
   return {

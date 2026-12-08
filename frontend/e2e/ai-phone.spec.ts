@@ -60,7 +60,7 @@ test("AI screens: 44 px tap targets and no horizontal scroll at 360 and 320 px",
   await sweep(page, "AI suggestion review (existing title)");
   await page.keyboard.press("Escape");
 
-  await page.goto("/settings");
+  await page.goto("/settings?tab=metadata");
   await expect(page.getByTestId("ai-settings")).toContainText("fake-vision");
   await sweep(page, "Settings with the AI section");
 });

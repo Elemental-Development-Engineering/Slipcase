@@ -30,7 +30,7 @@ export function McpToggle({ item }: { item: Schemas["BoolSetting"] }) {
     <div className="flex max-w-xl flex-col gap-2 rounded-md border bg-card p-3">
       {error && <Alert variant="danger">{error}</Alert>}
       <label className="flex min-h-11 items-start gap-3 text-sm">
-        <input type="checkbox" className="mt-0.5 size-5" checked={item.value} disabled={busy || item.read_only} onChange={(e) => void change(e.target.checked)} />
+        <input type="checkbox" className="mt-0.5 size-5 shrink-0 max-sm:size-11" checked={item.value} disabled={busy || item.read_only} onChange={(e) => void change(e.target.checked)} />
         <span>
           Let agents connect over MCP
           <span className="block text-xs text-muted-foreground">

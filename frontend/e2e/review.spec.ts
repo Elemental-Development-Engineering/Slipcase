@@ -83,9 +83,10 @@ test("an agent's proposal is approved from the queue and the change appears", as
   await expect(page.getByRole("region", { name: "Evidence" })).toContainText("ISBN_13 9780000000002");
   await expect(page.getByRole("region", { name: "Evidence" })).toContainText("Read off the title page.");
 
+  const decisions = page.getByRole("group", { name: "Proposal decisions" });
   const approved = page.waitForResponse((r) => r.url().endsWith(`/api/v1/proposals/${id}/approve`));
   await page.getByLabel("Note (optional)").fill("Matches the book.");
-  await page.getByRole("button", { name: "Approve", exact: true }).click();
+  await decisions.getByRole("button", { name: "Approve", exact: true }).click();
   const res = await approved;
   expect(res.status()).toBe(200);
   expect(res.request().headers()["if-match"]).toBe('"1"');
@@ -96,6 +97,13 @@ test("an agent's proposal is approved from the queue and the change appears", as
   await page.getByRole("link", { name: "Open the title" }).click();
   await expect(page.getByRole("heading", { level: 1 })).toContainText("E2E Review Approve (agent)");
   expect((await getWork(page, work.id)).description).toBe("Agent blurb");
+
+  await page.goto("/review");
+  const filters = page.getByRole("group", { name: "Proposal status" });
+  await expect(filters.getByRole("button", { name: "Waiting for review", pressed: true })).toBeVisible();
+  await filters.getByRole("button", { name: "Approved" }).click();
+  await expect(page).toHaveURL(/status=APPROVED/);
+  await expect(page.getByRole("list", { name: "Proposals" })).toContainText(rationale);
 });
 
 test("a rejected proposal changes nothing", async ({ page }) => {

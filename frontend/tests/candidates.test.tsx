@@ -289,6 +289,10 @@ describe("Find metadata (enrich)", () => {
     expect(within(error).getByRole("link", { name: "Settings → Metadata sources" })).toHaveAttribute("href", "/settings#metadata-sources");
     expect(screen.getByRole("button", { name: "Edit work" })).toBeEnabled();
     expect(screen.getByRole("button", { name: "Find metadata" })).toBeEnabled();
+
+    await user.click(within(error).getByRole("link", { name: "Settings → Metadata sources" }));
+    expect(await screen.findByRole("tab", { name: "Metadata & AI", selected: true })).toBeVisible();
+    expect(screen.getByRole("heading", { name: "Metadata sources" })).toBeVisible();
   });
 
   it("someone else's active lookup (created: false, job not readable) is not an error: it refreshes the candidates", async () => {

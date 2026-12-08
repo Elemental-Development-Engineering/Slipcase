@@ -556,7 +556,7 @@ describe("AI off", () => {
 
   it("Settings shows a single read-only line", async () => {
     mockApi({ ...loggedIn, "GET /api/v1/settings": { body: settingsBody("https://catalog.example.lan", "database") } });
-    renderApp("/settings");
+    renderApp("/settings?tab=metadata");
     const section = await screen.findByTestId("ai-settings");
     expect(section).toHaveTextContent(/Off\./);
     expect(within(section).queryByText("Model")).not.toBeInTheDocument();
@@ -570,7 +570,7 @@ describe("AI off", () => {
       warnings: [{ code: "AI_PLAIN_HTTP_ENDPOINT", message: "The AI endpoint uses plain HTTP: photos and text cross your network unencrypted.", details: {} }],
     };
     mockApi({ ...loggedIn, "GET /api/v1/settings": { body } });
-    renderApp("/settings");
+    renderApp("/settings?tab=metadata");
     const section = await screen.findByTestId("ai-settings");
     expect(section).toHaveTextContent("http://models.garage.lan:11434");
     expect(section).toHaveTextContent("llava-1.6");

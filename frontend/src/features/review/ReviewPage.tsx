@@ -51,7 +51,7 @@ import { Evidence, StaleBadge, StatusBadge, Value, backLink } from "./parts";
  */
 
 const when = (iso: string) => new Date(iso).toLocaleString();
-const cell = "align-top max-sm:block max-sm:py-1 sm:border-t sm:p-2 max-sm:before:block max-sm:before:text-xs max-sm:before:text-muted-foreground max-sm:before:content-[attr(data-label)]";
+const cell = "align-top max-sm:block max-sm:py-1 sm:border-t sm:p-2 max-sm:before:block max-sm:before:text-xs max-sm:before:font-medium max-sm:before:text-muted-foreground max-sm:before:content-[attr(data-label)]";
 
 interface Failure {
   message: string;
@@ -88,8 +88,8 @@ function ChoiceFields({ f, choice, onChoose }: { f: FieldState; choice: Choice |
   const name = useId();
   const label = fieldLabel(f.field);
   const option = (value: Choice, text: string, shown: unknown) => (
-    <label className="flex min-h-11 items-start gap-3 rounded-md border bg-card p-2">
-      <input type="radio" name={name} className="mt-0.5 size-5 shrink-0" checked={choice === value} onChange={() => onChoose(value)} />
+    <label className="flex min-h-11 items-start gap-3 rounded-xl border bg-card p-2">
+      <input type="radio" name={name} className="mt-0.5 size-5 shrink-0 max-sm:size-11" checked={choice === value} onChange={() => onChoose(value)} />
       <span className="flex min-w-0 flex-col">
         <span className="font-medium">{text}</span>
         <Value value={shown} className="text-muted-foreground" />
@@ -139,7 +139,7 @@ function DiffTable({ op, pending, canDecide, draft, onChoose }: { op: ProposalOp
       <tbody>
         {fields.flatMap((f) => {
           const rows = [
-            <tr key={f.key} className={cn("max-sm:block max-sm:border-t max-sm:py-2", f.changedByPerson && "bg-warn-bg")} data-changed={f.changedByPerson || undefined}>
+            <tr key={f.key} className={cn("max-sm:mb-2 max-sm:block max-sm:rounded-xl max-sm:border max-sm:px-3 max-sm:py-2", f.changedByPerson && "bg-warn-bg")} data-changed={f.changedByPerson || undefined}>
               <th scope="row" className={cn(cell, "font-medium")}>
                 {fieldLabel(f.field)}
               </th>
@@ -230,7 +230,7 @@ function OperationCard({
   const resultPath = result ? targetPath(result.resource_type, result.resource_id) : null;
   const done = alreadyApplied(view, op);
   return (
-    <section className="flex flex-col gap-3 rounded-md border p-3" aria-label={`Change ${op.seq}`}>
+    <section className="flex min-w-0 flex-col gap-3 rounded-2xl border bg-card p-3 sm:p-4" aria-label={`Change ${op.seq}`}>
       <h3 className="flex flex-wrap items-center gap-2 font-medium">
         {view.operations.length > 1 ? `${op.seq}. ` : ""}
         {commandLabel(op.command)}
@@ -300,15 +300,53 @@ function decisionHelp(d: Decision, view: ProposalView): string | null {
   return null;
 }
 
+type ReviewDraft = {
+  draft: Draft;
+  values: { kind: "proposed" } | { kind: "editing" };
+  breakGlass: { kind: "off" } | { kind: "on" };
+  acknowledgement: { kind: "unconfirmed" } | { kind: "confirmed" };
+};
+
+type ReviewDraftAction =
+  | { type: "choose"; key: string; choice: Choice }
+  | { type: "edit"; key: string; value: string }
+  | { type: "toggle_editor" }
+  | { type: "toggle_break_glass" }
+  | { type: "toggle_acknowledgement" };
+
+function reviewDraftReducer(state: ReviewDraft, action: ReviewDraftAction): ReviewDraft {
+  switch (action.type) {
+    case "choose":
+      return { ...state, draft: { ...state.draft, choices: { ...state.draft.choices, [action.key]: action.choice } } };
+    case "edit":
+      if (state.values.kind !== "editing") return state;
+      return { ...state, draft: { ...state.draft, edits: { ...state.draft.edits, [action.key]: action.value } } };
+    case "toggle_editor":
+      return state.values.kind === "editing"
+        ? { ...state, values: { kind: "proposed" }, draft: { ...state.draft, edits: {} } }
+        : { ...state, values: { kind: "editing" } };
+    case "toggle_break_glass":
+      return { ...state, breakGlass: { kind: state.breakGlass.kind === "on" ? "off" : "on" } };
+    case "toggle_acknowledgement":
+      return { ...state, acknowledgement: { kind: state.acknowledgement.kind === "confirmed" ? "unconfirmed" : "confirmed" } };
+  }
+}
+
 function DecisionPanel({ view, onConflict }: { view: ProposalView; onConflict: (message: string) => Promise<void> }) {
   const { me, isAdmin } = useAuth();
   const qc = useQueryClient();
   const keys = useRef(new SubmissionKey());
-  const [draft, setDraft] = useState<Draft>(emptyDraft);
-  const [editing, setEditing] = useState(false);
+  const [review, updateReview] = useReducer(reviewDraftReducer, undefined, (): ReviewDraft => ({
+    draft: emptyDraft(),
+    values: { kind: "proposed" },
+    breakGlass: { kind: "off" },
+    acknowledgement: { kind: "unconfirmed" },
+  }));
+  const { draft } = review;
+  const editing = review.values.kind === "editing";
+  const breakGlass = review.breakGlass.kind === "on";
+  const acknowledged = review.acknowledgement.kind === "confirmed";
   const [note, setNote] = useState("");
-  const [breakGlass, setBreakGlass] = useState(false);
-  const [acknowledged, setAcknowledged] = useState(false);
   type Approval = { status: "idle" | "submitting" } | { status: "error"; failure: Failure };
   const [approval, setApproval] = useReducer((_: Approval, next: Approval) => next, { status: "idle" });
   const { state: modal, dispatch } = useDecisionDialog<"reject" | "withdraw", Failure>();
@@ -321,6 +359,7 @@ function DecisionPanel({ view, onConflict }: { view: ProposalView; onConflict: (
 
   const own = me?.actor.kind === view.submitter.kind && me?.actor.id === view.submitter.id;
   const needsBreakGlass = own && isAdmin && view.can_decide;
+  const actionable = view.status === "PENDING" && (view.can_decide || view.can_withdraw);
   const decision = useMemo(() => decide(view, draft), [view, draft]);
   const help = decisionHelp(decision, view);
   const needsAck = unacknowledged(view).length > 0;
@@ -399,93 +438,89 @@ function DecisionPanel({ view, onConflict }: { view: ProposalView; onConflict: (
             view={view}
             draft={draft}
             editing={editing}
-            onChoose={(k, c) => setDraft((d) => ({ ...d, choices: { ...d.choices, [k]: c } }))}
-            onEdit={(k, t) => setDraft((d) => ({ ...d, edits: { ...d.edits, [k]: t } }))}
+            onChoose={(key, choice) => updateReview({ type: "choose", key, choice })}
+            onEdit={(key, value) => updateReview({ type: "edit", key, value })}
           />
         ))}
       </section>
 
-      {(view.can_decide || view.can_withdraw) && (
+      {actionable && view.can_decide && (
         <section className="flex flex-col gap-3" aria-label="Decision">
           <h2 className="text-lg font-medium">Decide</h2>
           {failure && <Alert variant="danger">{failure.message}</Alert>}
-          {view.can_decide && (
-            <>
-              <div>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  aria-pressed={editing}
-                  onClick={() => {
-                    if (editing) setDraft((d) => ({ ...d, edits: {} }));
-                    setEditing(!editing);
-                  }}
-                >
-                  {editing ? "Discard my value changes" : "Change the proposed values"}
-                </Button>
-              </div>
-              <Field label={needsBreakGlass && breakGlass ? "Note (required)" : "Note (optional)"} error={failure?.noteError}>
-                {(p) => <Textarea {...p} value={note} onChange={(e) => setNote(e.target.value)} maxLength={2000} />}
-              </Field>
-              {needsBreakGlass && (
-                <label htmlFor={breakGlassId} className="flex min-h-11 items-start gap-3 text-sm">
-                  <input id={breakGlassId} type="checkbox" className="mt-0.5 size-5 shrink-0" checked={breakGlass} onChange={(e) => setBreakGlass(e.target.checked)} />
-                  <span>
-                    You submitted this yourself. Approve it anyway (break-glass). This is recorded with your note, and normally someone else should decide it.
-                  </span>
-                </label>
-              )}
-              {gone.length > 0 ? (
-                <Alert variant="warning">
-                  This relies on {gone.map((b) => `the ${entityLabel(b.entity_type)}`).join(" and ")}, which a person deleted since it was proposed, so it cannot be approved.{" "}
-                  {own ? "Withdraw it instead; you can propose again" : "Reject it instead; the agent can propose again"} against what is there now.
-                </Alert>
-              ) : needsAck && (
-                <label htmlFor={ackId} className="flex min-h-11 items-start gap-3 text-sm">
-                  <input id={ackId} type="checkbox" className="mt-0.5 size-5 shrink-0" checked={acknowledged} onChange={(e) => setAcknowledged(e.target.checked)} />
-                  <span>
-                    I checked what a person changed in {unacknowledged(view).map((b) => `the ${entityLabel(b.entity_type)}`).join(", ")} since this was proposed, and this change
-                    still applies.
-                  </span>
-                </label>
-              )}
-              {decision.kind === "blocked" && (
-                <Alert variant="warning">
-                  <ul className="list-disc pl-5">
-                    {decision.problems.map((p) => (
-                      <li key={p}>{p}</li>
-                    ))}
-                  </ul>
-                </Alert>
-              )}
-              {help && <p className="max-w-prose text-sm text-muted-foreground">{help}</p>}
-            </>
-          )}
-          <div className="flex flex-wrap gap-2">
-            {view.can_decide && (
-              <Button
-                type="button"
-                disabled={busy || decision.kind === "blocked" || decision.kind === "empty" || gone.length > 0 || (needsBreakGlass && !breakGlass) || (needsAck && !acknowledged)}
-                onClick={() => void approve()}
-              >
-                {/* Until it is resolved, a conflict or an unreadable edit reads as an approval with changes. */}
-                {busy ? "Working…" : (decision.kind === "approve" && decision.modified) || decision.kind === "blocked" ? "Approve with changes" : "Approve"}
-              </Button>
-            )}
-            {view.can_decide && !own && (
-              <Button type="button" variant="outline" disabled={busy} onClick={() => dispatch({ type: "open", kind: "reject" })}>
-                Reject
-              </Button>
-            )}
-            {view.can_withdraw && (
-              <Button type="button" variant="outline" disabled={busy} onClick={() => dispatch({ type: "open", kind: "withdraw" })}>
-                Withdraw
-              </Button>
-            )}
+          <div>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              aria-pressed={editing}
+              onClick={() => updateReview({ type: "toggle_editor" })}
+            >
+              {editing ? "Discard my value changes" : "Change the proposed values"}
+            </Button>
           </div>
+          <Field label={needsBreakGlass && breakGlass ? "Note (required)" : "Note (optional)"} error={failure?.noteError}>
+            {(p) => <Textarea {...p} value={note} onChange={(e) => setNote(e.target.value)} maxLength={2000} />}
+          </Field>
+          {needsBreakGlass && (
+            <label htmlFor={breakGlassId} className="flex min-h-11 items-start gap-3 text-sm">
+              <input id={breakGlassId} type="checkbox" className="mt-0.5 size-5 shrink-0 max-sm:size-11" checked={breakGlass} onChange={() => updateReview({ type: "toggle_break_glass" })} />
+              <span>
+                You submitted this yourself. Approve it anyway (break-glass). This is recorded with your note, and normally someone else should decide it.
+              </span>
+            </label>
+          )}
+          {gone.length > 0 ? (
+            <Alert variant="warning">
+              This relies on {gone.map((b) => `the ${entityLabel(b.entity_type)}`).join(" and ")}, which a person deleted since it was proposed, so it cannot be approved.{" "}
+              {own ? "Withdraw it instead; you can propose again" : "Reject it instead; the agent can propose again"} against what is there now.
+            </Alert>
+          ) : needsAck && (
+            <label htmlFor={ackId} className="flex min-h-11 items-start gap-3 text-sm">
+              <input id={ackId} type="checkbox" className="mt-0.5 size-5 shrink-0 max-sm:size-11" checked={acknowledged} onChange={() => updateReview({ type: "toggle_acknowledgement" })} />
+              <span>
+                I checked what a person changed in {unacknowledged(view).map((b) => `the ${entityLabel(b.entity_type)}`).join(", ")} since this was proposed, and this change
+                still applies.
+              </span>
+            </label>
+          )}
+          {decision.kind === "blocked" && (
+            <Alert variant="warning">
+              <ul className="list-disc pl-5">
+                {decision.problems.map((p) => (
+                  <li key={p}>{p}</li>
+                ))}
+              </ul>
+            </Alert>
+          )}
+          {help && <p className="max-w-prose text-sm text-muted-foreground">{help}</p>}
           {needsBreakGlass && !breakGlass && <p className="text-sm text-muted-foreground">To approve your own proposal, tick break-glass and add a note. Or withdraw it.</p>}
         </section>
+      )}
+
+      {actionable && (
+        <div role="group" aria-label="Proposal decisions" className="sticky bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-10 -mx-4 flex flex-wrap gap-2 border-t px-4 py-3 sc-glass sm:mx-0 sm:rounded-xl sm:border md:bottom-0">
+          {view.can_decide && (
+            <Button
+              type="button"
+              disabled={busy || decision.kind === "blocked" || decision.kind === "empty" || gone.length > 0 || (needsBreakGlass && !breakGlass) || (needsAck && !acknowledged)}
+              onClick={() => void approve()}
+            >
+              {/* Until it is resolved, a conflict or an unreadable edit reads as an approval with changes. */}
+              {busy ? "Working…" : (decision.kind === "approve" && decision.modified) || decision.kind === "blocked" ? "Approve with changes" : "Approve"}
+            </Button>
+          )}
+          {view.can_decide && !own && (
+            <Button type="button" variant="outline" disabled={busy} onClick={() => dispatch({ type: "open", kind: "reject" })}>
+              Reject
+            </Button>
+          )}
+          {view.can_withdraw && (
+            <Button type="button" variant="outline" disabled={busy} onClick={() => dispatch({ type: "open", kind: "withdraw" })}>
+              Withdraw
+            </Button>
+          )}
+        </div>
       )}
 
       <Dialog open={dialog !== "closed"} onClose={closeDialog} title={dialog === "reject" ? "Reject this proposal?" : "Withdraw this proposal?"}>
@@ -596,7 +631,7 @@ export function ReviewPage() {
       {notice && (
         <Alert variant="warning">
           <p>{notice}</p>
-          <button type="button" className="mt-2 min-h-11 underline" onClick={() => setNotice(null)}>
+          <button type="button" className="mt-2 min-h-11 min-w-11 underline" onClick={() => setNotice(null)}>
             Dismiss
           </button>
         </Alert>

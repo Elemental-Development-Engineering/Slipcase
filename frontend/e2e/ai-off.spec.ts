@@ -16,7 +16,7 @@ test("AI off: the API says so and nothing AI-related is visible except one read-
   await expect(page.getByRole("heading", { name: "Scan" }).first()).toBeVisible();
   await expect(page.getByText(/\bAI\b/)).toHaveCount(0);
 
-  await page.goto("/settings");
+  await page.goto("/settings?tab=metadata");
   const section = page.getByTestId("ai-settings");
   await expect(section).toContainText("Off.");
   await expect(section.getByText("Model", { exact: true })).toHaveCount(0);

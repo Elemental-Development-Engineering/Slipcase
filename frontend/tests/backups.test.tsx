@@ -69,7 +69,7 @@ describe("settings: backups", () => {
         }),
       },
     });
-    renderApp("/settings");
+    renderApp("/settings?tab=backups");
     const section = await screen.findByTestId("backup-settings");
     const last = await within(section).findByTestId("backup-last-backup");
     expect(last).toHaveTextContent("45 MB");
@@ -92,7 +92,7 @@ describe("settings: backups", () => {
 
   it("names only the variables the environment really sets", async () => {
     mockApi({ ...loggedIn, "GET /api/v1/admin/backups": { body: backupStatus({ schedule: "weekly", schedule_source: "env" }) } });
-    renderApp("/settings");
+    renderApp("/settings?tab=backups");
     const source = await screen.findByTestId("backup-schedule-source");
     expect(source).toHaveTextContent("The schedule is set by BACKUP_SCHEDULE in the server's environment; how many to keep is the default.");
     expect(source).toHaveTextContent(".env file in the install folder");
@@ -116,7 +116,7 @@ describe("settings: backups", () => {
         }),
       },
     });
-    renderApp("/settings");
+    renderApp("/settings?tab=backups");
     const section = await screen.findByTestId("backup-settings");
     const alert = await within(section).findByText(/deleting old archives failed or was skipped/);
     expect(alert.closest("[data-code]")).toHaveAttribute("data-code", "BACKUP_PRUNE_FAILED");
@@ -131,7 +131,7 @@ describe("settings: backups", () => {
       "POST /api/v1/admin/backups": { status: 202, body: { job: queuedJob, created: true, plan: null, warnings: [] } },
     });
     const user = userEvent.setup();
-    renderApp("/settings");
+    renderApp("/settings?tab=backups");
     const section = await screen.findByTestId("backup-settings");
     expect(await within(section).findByText("None yet")).toBeInTheDocument();
     api.set("GET /api/v1/admin/backups", {
@@ -159,7 +159,7 @@ describe("settings: backups", () => {
       "POST /api/v1/admin/backups": { status: 202, body: { job: queuedJob, created: false, plan: null, warnings: [] } },
     });
     const user = userEvent.setup();
-    renderApp("/settings");
+    renderApp("/settings?tab=backups");
     const section = await screen.findByTestId("backup-settings");
     expect(await within(section).findByRole("alert")).toHaveTextContent("The most recent backup failed.");
     expect(within(section).getByTestId("backup-last-failed-backup")).toHaveTextContent("disk_full");
@@ -174,7 +174,7 @@ describe("settings: backups", () => {
       "GET /api/v1/auth/me": { body: { ...meBody, user: { ...meBody.user, role: "editor" } } },
       "GET /api/v1/search": { body: { items: [], total: 0, limit: 50, offset: 0 } },
     });
-    renderApp("/settings");
+    renderApp("/settings?tab=backups");
     expect(await screen.findByRole("searchbox")).toBeInTheDocument();
     await openMore(userEvent.setup());
     expect(screen.queryByRole("button", { name: "Back up now" })).not.toBeInTheDocument();

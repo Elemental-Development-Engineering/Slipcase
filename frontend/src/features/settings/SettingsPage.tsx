@@ -4,6 +4,8 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link, useLocation } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, ApiError, NETWORK_ERROR_MESSAGE, SubmissionKey, ok, type Schemas } from "@/lib/api/client";
+import { useRouteTabs } from "@/components/ui/route-tabs";
+import { DisplayControls } from "@/components/DisplaySheet";
 import { Alert, LiveStatus } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -174,61 +176,78 @@ function TimezoneForm({ item }: { item: StringSetting }) {
   );
 }
 
+const TABS = [
+  { id: "general", label: "General" },
+  { id: "people", label: "People & Agents" },
+  { id: "metadata", label: "Metadata & AI" },
+  { id: "backups", label: "Backups" },
+  { id: "display", label: "Display" },
+] as const;
+const TAB_IDS = TABS.map(({ id }) => id);
+const card = "flex min-w-0 flex-col gap-3 rounded-2xl border bg-card p-4";
+const settingsLink = "inline-flex min-h-11 min-w-11 items-center self-start text-sm underline";
+
 export function SettingsPage() {
   const q = useQuery({ queryKey: queryKeys.settings, queryFn: () => ok(api.GET("/api/v1/settings")) });
   const { hash } = useLocation();
+  const metadataAnchor = hash === "#metadata-sources";
+  const tabs = useRouteTabs(TAB_IDS, "general", metadataAnchor ? "metadata" : undefined);
   const loaded = Boolean(q.data);
-  // A link such as /settings#metadata-sources (from a refused-key message) lands on that section.
+  // Provider-key notices link straight to this section.
   useEffect(() => {
-    if (!loaded || !hash) return;
-    document.getElementById(decodeURIComponent(hash.slice(1)))?.scrollIntoView?.({ block: "start" });
-  }, [loaded, hash]);
+    if (loaded && metadataAnchor) document.getElementById("metadata-sources")?.scrollIntoView?.({ block: "start" });
+  }, [loaded, metadataAnchor]);
   if (q.isPending) return <p className="text-sm text-muted-foreground">Loading…</p>;
   // A refused address is explained app-wide (HostNotAllowedNotice); no second, vaguer error here.
   if (q.error instanceof ApiError && q.error.code === "HOST_NOT_ALLOWED") return null;
   if (q.isError || !q.data) return <Alert variant="danger">Could not load settings.</Alert>;
 
-  const baseUrl = q.data.base_url;
+  const { base_url: baseUrl, allowed_hosts: allowedHosts, timezone, mcp_enabled: mcpEnabled, providers, ai } = q.data;
   return (
-    <div className="flex flex-col gap-8">
+    <div className="flex min-w-0 flex-col gap-4">
       <h1 className="font-serif text-2xl">Settings</h1>
-      {!baseUrl.value && (
-        <Alert variant="warning">
-          No base URL is configured. Save one below so links and the host allowlist use the right address.
-        </Alert>
-      )}
-      <section className="flex flex-col gap-3">
-        <h2 className="text-lg font-medium">Address</h2>
-        <BaseUrlForm item={baseUrl} />
-        <OtherAddresses item={q.data.allowed_hosts} baseUrl={typeof baseUrl.value === "string" ? baseUrl.value : null} />
-      </section>
-      <section className="flex flex-col gap-2">
-        <h2 className="text-lg font-medium">People and accounts</h2>
-        <p className="text-sm text-muted-foreground">Reading profiles, logins, roles and who may see whose activity.</p>
-        <Link className="inline-flex min-h-11 items-center self-start text-sm underline" to="/settings/people">
-          Manage people and accounts
-        </Link>
-      </section>
-      <section className="flex flex-col gap-3">
-        <h2 className="text-lg font-medium">Agents</h2>
-        <McpToggle item={q.data.mcp_enabled} />
-        <Link className="inline-flex min-h-11 items-center self-start text-sm underline" to="/settings/agents">
-          Manage agents and tokens
-        </Link>
-      </section>
-      <section id="metadata-sources" className="flex scroll-mt-4 flex-col gap-2">
-        <h2 className="text-lg font-medium">Metadata sources</h2>
-        <ProviderSources providers={q.data.providers} />
-        <Link className="inline-flex min-h-11 items-center self-start text-sm underline" to="/about/data-sources">
-          About data sources
-        </Link>
-      </section>
-      <AiSettings ai={q.data.ai} />
-      <BackupSettings />
-      <section className="flex flex-col gap-3">
-        <h2 className="text-lg font-medium">Time zone</h2>
-        <TimezoneForm item={q.data.timezone} />
-      </section>
+      {tabs.navigation(TABS, "Settings categories")}
+      {tabs.panel("general", <div className="flex flex-col gap-4">
+        {!baseUrl.value && (
+          <Alert variant="warning">
+            No base URL is configured. Save one below so links and the host allowlist use the right address.
+          </Alert>
+        )}
+        <section className={card}>
+          <h2 className="font-serif text-xl">Address</h2>
+          <BaseUrlForm item={baseUrl} />
+          <OtherAddresses item={allowedHosts} baseUrl={typeof baseUrl.value === "string" ? baseUrl.value : null} />
+        </section>
+        <section className={card}>
+          <h2 className="font-serif text-xl">Time zone</h2>
+          <TimezoneForm item={timezone} />
+        </section>
+      </div>)}
+      {tabs.panel("people", <div className="flex flex-col gap-4">
+        <section className={card}>
+          <h2 className="font-serif text-xl">People and accounts</h2>
+          <p className="text-sm text-muted-foreground">Reading profiles, logins, roles and who may see whose activity.</p>
+          <Link className={settingsLink} to="/settings/people">Manage people and accounts</Link>
+        </section>
+        <section className={card}>
+          <h2 className="font-serif text-xl">Agents</h2>
+          <McpToggle item={mcpEnabled} />
+          <Link className={settingsLink} to="/settings/agents">Manage agents and tokens</Link>
+        </section>
+      </div>)}
+      {tabs.panel("metadata", <div className="flex flex-col gap-4">
+        <section id="metadata-sources" className={`${card} scroll-mt-16`}>
+          <h2 className="font-serif text-xl">Metadata sources</h2>
+          <ProviderSources providers={providers} />
+          <Link className={settingsLink} to="/about/data-sources">About data sources</Link>
+        </section>
+        <div className={card}><AiSettings ai={ai} /></div>
+      </div>)}
+      {tabs.panel("backups", <div className={card}><BackupSettings /></div>)}
+      {tabs.panel("display", <section className={card}>
+        <h2 className="font-serif text-xl">Display preferences</h2>
+        <DisplayControls />
+      </section>)}
     </div>
   );
 }

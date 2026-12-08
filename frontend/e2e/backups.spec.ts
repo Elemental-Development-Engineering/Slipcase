@@ -14,7 +14,9 @@ async function status(page: Page, url: string): Promise<number> {
 test("an admin backs up from Settings; a non-admin sees no button and gets 403", async ({ page }) => {
   await login(page);
   await page.goto("/settings");
-  const section = page.getByTestId("backup-settings");
+  await page.getByRole("tab", { name: "Backups" }).click();
+  await expect(page).toHaveURL(/tab=backups/);
+  const section = page.getByRole("tabpanel", { name: "Backups" }).getByTestId("backup-settings");
   await expect(section.getByRole("heading", { name: "Backups" })).toBeVisible();
   await expect(section.getByText("Off (no scheduled backups)")).toBeVisible(); // BACKUP_SCHEDULE=off in e2e
   await section.getByRole("button", { name: "Back up now" }).click();

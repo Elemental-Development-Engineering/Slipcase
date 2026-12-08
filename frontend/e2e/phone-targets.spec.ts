@@ -224,10 +224,28 @@ test("every main screen: 44 px tap targets and no horizontal scroll at 360 and 3
   await sweep(page, "Recent scans");
   await visit(page, "/places", () => expect(page.getByRole("heading", { level: 1 })).toBeVisible());
   await sweep(page, "Places");
+  for (const [tab, add, form] of [
+    ["Locations", "location", "Add location"],
+    ["Digital providers", "provider", "Add provider"],
+    ["Formats", "format", "Add custom format"],
+  ] as const) {
+    await page.getByRole("tab", { name: tab }).click();
+    const panel = page.getByRole("tabpanel", { name: tab });
+    await expect(panel.getByRole("form", { name: form })).toBeHidden();
+    await panel.getByRole("button", { name: `+ Add ${add}` }).click();
+    await expect(panel.getByRole("form", { name: form })).toBeVisible();
+    await sweep(page, `Places, add ${add}`);
+    await panel.getByRole("button", { name: "Hide form" }).click();
+  }
   await visit(page, `/locations/${shelf.id}`, () => expect(page.getByRole("heading", { level: 1 })).toBeVisible());
   await sweep(page, "Location detail");
   await visit(page, "/settings", () => expect(page.getByRole("heading", { level: 1 })).toBeVisible());
-  await sweep(page, "Settings");
+  await sweep(page, "Settings, general");
+  for (const name of ["People & Agents", "Metadata & AI", "Backups", "Display"]) {
+    await page.getByRole("tab", { name }).click();
+    await expect(page.getByRole("tabpanel", { name })).toBeVisible();
+    await sweep(page, `Settings, ${name}`);
+  }
 
   // M5 activity screens: a reader with a book in progress (tied to a copy) and a finished series.
   const reader = await apiJson<{ id: string }>(page, "POST", "/api/v1/people", { display_name: "E2E Sweep Reader" });
@@ -241,8 +259,11 @@ test("every main screen: 44 px tap targets and no horizontal scroll at 360 and 3
   await visit(page, "/", () => expect(page.getByRole("region", { name: "Up next" }).getByRole("link", { name: "E2E Sweep Series" })).toBeVisible());
   await expect(page.getByRole("region", { name: "Continue reading & watching" }).getByRole("button", { name: /^Finish/ })).toBeVisible();
   await sweep(page, "Home, populated");
-  await visit(page, `/activity?person=${reader.id}`, () => expect(page.getByRole("list", { name: "Timeline" })).toBeVisible());
-  await sweep(page, "Activity");
+  await visit(page, `/activity?person=${reader.id}`, () => expect(page.getByRole("list", { name: "In progress" })).toBeVisible());
+  await sweep(page, "Activity, in progress");
+  await page.getByRole("tab", { name: /Timeline/ }).click();
+  await expect(page.getByRole("list", { name: "Timeline" })).toBeVisible();
+  await sweep(page, "Activity, timeline");
   await visit(page, "/activity?person=all", () => expect(page.getByRole("list", { name: "Household" })).toBeVisible());
   await sweep(page, "Activity, household");
   await visit(page, `/works/${created.work.id}`, () => expect(page.getByRole("region", { name: "Reading" }).getByRole("button", { name: /^Mark finished/ })).toBeVisible());
@@ -256,8 +277,11 @@ test("every main screen: 44 px tap targets and no horizontal scroll at 360 and 3
   await visit(page, `/activity/sessions/${inProgress.id}`, () => expect(page.getByRole("heading", { level: 1 })).toBeVisible());
   await sweep(page, "Activity session");
   await page.getByRole("button", { name: "Correct dates or copy" }).click();
-  await expect(page.getByRole("form", { name: "Edit dates and details" })).toBeVisible();
-  await sweep(page, "Activity session, edit form");
+  const editor = page.getByRole("dialog", { name: "Edit dates and details" });
+  await expect(editor.getByRole("form", { name: "Edit dates and details" })).toBeVisible();
+  await sweep(page, "Activity session, edit sheet");
+  await page.keyboard.press("Escape");
+  await expect(editor).toBeHidden();
   await visit(page, "/settings/people", () => expect(page.getByRole("heading", { level: 1 })).toBeVisible());
   await sweep(page, "People and accounts");
   const users = await apiJson<{ items: { id: string }[] }>(page, "GET", "/api/v1/users");
@@ -322,12 +346,16 @@ test("every main screen: 44 px tap targets and no horizontal scroll at 360 and 3
   await visit(page, `/review/${proposal.id}`, () => expect(page.getByRole("group", { name: "Resolve Title" })).toBeVisible());
   await expect(page.getByRole("img", { name: "Evidence photo 1" })).toBeVisible();
   await sweep(page, "Review detail, stale with conflict choices");
+  const decisions = page.getByRole("group", { name: "Proposal decisions" });
+  await expect(decisions.getByRole("button", { name: "Withdraw" })).toBeInViewport({ ratio: 1 });
+  await page.evaluate(() => window.scrollBy(0, 400));
+  await expect(decisions.getByRole("button", { name: "Withdraw" })).toBeInViewport({ ratio: 1 });
   await page.setViewportSize({ width: 360, height: 740 });
   await page.getByRole("button", { name: "Change the proposed values" }).click();
   await expect(page.getByLabel("Proposed creators")).toBeVisible();
   await sweep(page, "Review detail, value editors open");
   await page.setViewportSize({ width: 360, height: 740 });
-  await page.getByRole("button", { name: "Withdraw" }).click();
+  await decisions.getByRole("button", { name: "Withdraw" }).click();
   await expect(page.getByRole("dialog")).toBeVisible();
   await sweep(page, "Review withdraw confirmation");
   await page.getByRole("dialog").getByRole("button", { name: "Cancel" }).click();

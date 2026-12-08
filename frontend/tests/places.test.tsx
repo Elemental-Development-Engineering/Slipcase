@@ -32,6 +32,27 @@ describe("places access", () => {
   });
 });
 
+describe("Places categories", () => {
+  it.each([
+    { tab: "locations", title: "Locations", label: "Add location", form: "Add location" },
+    { tab: "providers", title: "Digital providers", label: "Add provider", form: "Add provider" },
+    { tab: "formats", title: "Formats", label: "Add format", form: "Add custom format" },
+  ])("opens and collapses the create form in $title", async ({ tab, title, label, form }) => {
+    mockApi(loggedIn);
+    const user = userEvent.setup();
+    renderApp(`/places?tab=${tab}`);
+    expect(await screen.findByRole("tab", { name: title, selected: true })).toBeVisible();
+    const add = screen.getByRole("button", { name: `+ ${label}`, expanded: false });
+    expect(screen.queryByRole("form", { name: form })).not.toBeInTheDocument();
+    await user.click(add);
+    expect(add).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByRole("form", { name: form })).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Hide form", expanded: true }));
+    expect(add).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByRole("form", { name: form })).not.toBeInTheDocument();
+  });
+});
+
 describe("add flow series", () => {
   it("sends a series membership with the new work", async () => {
     const api = mockApi({

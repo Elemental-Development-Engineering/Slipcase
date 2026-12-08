@@ -56,6 +56,35 @@ describe("alwaysAllowedHost (the server's rules without Other addresses, securit
 const unset = settingsBody(null, "unset");
 
 describe("settings", () => {
+  it("keeps named tab panels in sync with the selected settings category", async () => {
+    mockApi(loggedIn);
+    const user = userEvent.setup();
+    renderApp("/settings");
+    expect(await screen.findByRole("tabpanel", { name: "General" })).toBeVisible();
+    expect(screen.queryByRole("link", { name: "Manage people and accounts" })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("tab", { name: "People & Agents" }));
+    const people = screen.getByRole("tabpanel", { name: "People & Agents" });
+    expect(within(people).getByRole("link", { name: "Manage agents and tokens" })).toBeVisible();
+    await user.click(screen.getByRole("tab", { name: "Backups" }));
+    expect(await within(screen.getByRole("tabpanel", { name: "Backups" })).findByRole("button", { name: "Back up now" })).toBeVisible();
+    await user.click(screen.getByRole("tab", { name: "Display" }));
+    expect(within(screen.getByRole("tabpanel", { name: "Display" })).getByRole("button", { name: "System" })).toBeVisible();
+  });
+
+  it("selects Metadata & AI when a provider notice links to the metadata sources anchor", async () => {
+    mockApi(loggedIn);
+    const user = userEvent.setup();
+    renderApp("/settings?tab=general#metadata-sources");
+    expect(await screen.findByRole("tab", { name: "Metadata & AI", selected: true })).toBeVisible();
+    const metadata = screen.getByRole("tabpanel", { name: "Metadata & AI" });
+    expect(metadata.querySelector("#metadata-sources")).toBeVisible();
+    expect(within(metadata).getByRole("region", { name: "AI assistance" })).toBeVisible();
+    await user.click(screen.getByRole("tab", { name: "General" }));
+    expect(screen.getByRole("tabpanel", { name: "General" })).toBeVisible();
+    expect(metadata).not.toBeVisible();
+  });
+
   it("shows the no-base-URL banner and confirms an origin change", async () => {
     let first = true;
     const api = mockApi({
@@ -233,7 +262,7 @@ describe("metadata sources", () => {
       "PATCH /api/v1/settings": { body: { ...settingsBody("https://catalog.example.lan", "database"), warnings: [] } },
     });
     const user = userEvent.setup();
-    renderApp("/settings");
+    renderApp("/settings?tab=metadata");
     await user.click(await screen.findByRole("switch", { name: /Use The Movie Database/ }));
     const patch = api.callsTo("PATCH /api/v1/settings")[0]!;
     expect(patch.body).toEqual({ providers: { tmdb: { enabled: true } }, confirm_origin_change: false });
@@ -246,7 +275,7 @@ describe("metadata sources", () => {
       ...loggedIn,
       "GET /api/v1/settings": { body: withProviders((ps) => ps.map((p) => ({ ...p, read_only: true, source: "env" as const }))) },
     });
-    renderApp("/settings");
+    renderApp("/settings?tab=metadata");
     const sw = await screen.findByRole("switch", { name: /Use Open Library/ });
     expect(sw).toBeDisabled();
     expect(screen.getAllByText("Set by the PROVIDERS_ENABLED environment variable")).toHaveLength(2);
@@ -257,7 +286,7 @@ describe("metadata sources", () => {
       ...loggedIn,
       "GET /api/v1/settings": { body: withProviders((providers) => providers.map((p) => ({ ...p, terms_url: "data:text/plain,terms" }))) },
     });
-    renderApp("/settings");
+    renderApp("/settings?tab=metadata");
     await screen.findByText(/TMDB\) terms/);
     expect(screen.queryByRole("link", { name: /TMDB\) terms/ })).not.toBeInTheDocument();
   });
@@ -269,7 +298,7 @@ describe("metadata sources", () => {
         body: withProviders((ps) => ps.map((p) => (p.name === "tmdb" ? { ...p, enabled: true, reason: "missing_credentials" as const } : p))),
       },
     });
-    renderApp("/settings");
+    renderApp("/settings?tab=metadata");
     const status = await screen.findByTestId("provider-tmdb-status");
     expect(status).toHaveTextContent("Needs an API key. Paste one below, or set TMDB_API_KEY in the server's environment.");
     expect(status.textContent).not.toContain("—");
@@ -288,7 +317,7 @@ describe("metadata sources", () => {
     const server = settingsServer(withProviders((ps) => ps.map((p) => (p.name === "tmdb" ? { ...p, enabled: true, source: "database" as const, reason: "missing_credentials" as const } : p))));
     const api = mockApi({ ...loggedIn, ...server.routes });
     const user = userEvent.setup();
-    renderApp("/settings");
+    renderApp("/settings?tab=metadata");
     await user.type(await screen.findByLabelText("TMDB API key"), "0123456789abcdef0123456789abcdef");
     await user.click(screen.getByRole("button", { name: "Save key" }));
     expect(await screen.findByText("Key saved. TMDB uses it from the next lookup.")).toBeInTheDocument();
@@ -305,7 +334,7 @@ describe("metadata sources", () => {
     const server = settingsServer();
     mockApi({ ...loggedIn, ...server.routes });
     const user = userEvent.setup();
-    renderApp("/settings");
+    renderApp("/settings?tab=metadata");
     expect(await screen.findByTestId("provider-tmdb-status")).toHaveTextContent("Off");
     await user.type(screen.getByLabelText("TMDB API key"), "0123456789abcdef0123456789abcdef");
     await user.click(screen.getByRole("button", { name: "Save key" }));
@@ -319,7 +348,7 @@ describe("metadata sources", () => {
     server.keyCheck = "rejected";
     mockApi({ ...loggedIn, ...server.routes });
     const user = userEvent.setup();
-    renderApp("/settings");
+    renderApp("/settings?tab=metadata");
     const field = await screen.findByLabelText("TMDB API key");
     await user.type(field, "0123456789abcdef0123456789abcdef");
     await user.click(screen.getByRole("button", { name: "Save key" }));
@@ -336,7 +365,7 @@ describe("metadata sources", () => {
     server.keyCheck = "unchecked";
     mockApi({ ...loggedIn, ...server.routes });
     const user = userEvent.setup();
-    renderApp("/settings");
+    renderApp("/settings?tab=metadata");
     await user.type(await screen.findByLabelText("TMDB API key"), "0123456789abcdef0123456789abcdef");
     await user.click(screen.getByRole("button", { name: "Save key" }));
     const notice = await screen.findByText(/Key saved and TMDB switched on/);
@@ -349,7 +378,7 @@ describe("metadata sources", () => {
     );
     mockApi({ ...loggedIn, ...server.routes });
     const user = userEvent.setup();
-    renderApp("/settings");
+    renderApp("/settings?tab=metadata");
     await user.click(await screen.findByRole("button", { name: "Remove key" }));
     expect(await screen.findByText("Key removed and TMDB switched off.")).toBeInTheDocument();
     expect(await screen.findByRole("switch", { name: /Use The Movie Database/ })).not.toBeChecked();
@@ -364,7 +393,7 @@ describe("metadata sources", () => {
       "DELETE /api/v1/settings/providers/tmdb/credential": { body: { ...settingsBody("https://catalog.example.lan", "database"), warnings: [] } },
     });
     const user = userEvent.setup();
-    renderApp("/settings");
+    renderApp("/settings?tab=metadata");
     await user.click(await screen.findByRole("button", { name: "Remove key" }));
     await screen.findByText("Key removed.");
     const del = api.callsTo("DELETE /api/v1/settings/providers/tmdb/credential")[0]!;
@@ -378,7 +407,7 @@ describe("metadata sources", () => {
         body: withProviders((ps) => ps.map((p) => (p.name === "tmdb" ? { ...p, credentials_configured: true, credentials_source: "env" as const } : p))),
       },
     });
-    renderApp("/settings");
+    renderApp("/settings?tab=metadata");
     expect(await screen.findByText("The key is set by TMDB_API_KEY in the server's environment, so it cannot be changed here.")).toBeInTheDocument();
     expect(screen.queryByLabelText(/TMDB API key/)).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Remove key" })).not.toBeInTheDocument();
@@ -392,7 +421,7 @@ describe("metadata sources", () => {
       }),
     });
     const user = userEvent.setup();
-    renderApp("/settings");
+    renderApp("/settings?tab=metadata");
     await user.type(await screen.findByLabelText("TMDB API key"), "nope");
     await user.click(screen.getByRole("button", { name: "Save key" }));
     expect(await screen.findByText(/does not look like/)).toBeInTheDocument();
@@ -402,7 +431,7 @@ describe("metadata sources", () => {
   it("checks for an empty key without a request", async () => {
     const api = mockApi({ ...loggedIn });
     const user = userEvent.setup();
-    renderApp("/settings");
+    renderApp("/settings?tab=metadata");
     await screen.findByLabelText("TMDB API key");
     await user.click(screen.getByRole("button", { name: "Save key" }));
     expect(await screen.findByText("Paste the key first.")).toBeInTheDocument();
@@ -418,13 +447,13 @@ describe("metadata sources", () => {
         ),
       },
     });
-    renderApp("/settings");
+    renderApp("/settings?tab=metadata");
     expect(await screen.findByTestId("provider-tmdb-status")).toHaveTextContent("set OTHER_KEY in the server's environment");
   });
 
   it("shows Off for a disabled provider", async () => {
     mockApi({ ...loggedIn });
-    renderApp("/settings");
+    renderApp("/settings?tab=metadata");
     expect(await screen.findByTestId("provider-tmdb-status")).toHaveTextContent("Off");
   });
 
@@ -436,7 +465,7 @@ describe("metadata sources", () => {
       }),
     });
     const user = userEvent.setup();
-    renderApp("/settings");
+    renderApp("/settings?tab=metadata");
     await user.click(await screen.findByRole("switch", { name: /Use The Movie Database/ }));
     expect(await screen.findByText("Set by the PROVIDERS_ENABLED environment variable, so it cannot be changed here.")).toBeInTheDocument();
     expect(api.callsTo("GET /api/v1/settings").length).toBeGreaterThan(1);
