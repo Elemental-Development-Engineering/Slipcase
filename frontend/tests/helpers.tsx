@@ -257,7 +257,7 @@ export function settingsServer(initial: SettingsView = settingsBody("https://cat
   };
 }
 
-/** Open the header's compact "More" menu (Places, Settings, Account). */
+/** Open the mobile More sheet. */
 export async function openMore(user: UserEvent) {
-  await user.click(await screen.findByRole("button", { name: "More" }));
+  await user.click(await screen.findByRole("button", { name: /^More(?:,|$)/ }));
 }

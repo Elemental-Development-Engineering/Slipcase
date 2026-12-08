@@ -7,7 +7,7 @@ import { holdingsOfTitle, isbn13, login } from "./support";
 
 test("plain HTTP: the live scanner is unavailable with guidance and a typed code adds an item", async ({ page }) => {
   await login(page);
-  await page.getByRole("link", { name: /Scan/ }).click();
+  await page.getByRole("link", { name: "Scan", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Scan" })).toBeVisible();
 
   expect(await page.evaluate(() => window.isSecureContext)).toBe(false);

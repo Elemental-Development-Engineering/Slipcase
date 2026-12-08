@@ -1,4 +1,4 @@
-import { useId, type ReactNode } from "react";
+import { useId, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { X } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -13,12 +13,13 @@ type SheetProps = {
   children: ReactNode;
   footer?: ReactNode;
   className?: string;
+  fallbackFocus?: RefObject<HTMLElement | null>;
 };
 
-export function Sheet({ open, onClose, title, description, children, footer, className }: SheetProps) {
+export function Sheet({ open, onClose, title, description, children, footer, className, fallbackFocus }: SheetProps) {
   const titleId = useId();
   const descriptionId = useId();
-  const ref = useModalFocus(open, onClose);
+  const ref = useModalFocus(open, onClose, fallbackFocus);
 
   if (!open) return null;
 

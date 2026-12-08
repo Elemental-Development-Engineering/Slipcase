@@ -218,11 +218,15 @@ for (const scheme of ["light", "dark"] as const) {
       await screen(page, "About data sources", "/about/data-sources", () => expect(h1(page)).toBeVisible(), failures);
       await screen(page, "HTTPS help", "/help/https", () => expect(h1(page)).toBeVisible(), failures);
 
-      // The More menu, open.
+      // The More sheet on small screens.
       await page.goto("/library");
-      await page.getByRole("button", { name: /^More/ }).click();
-      await expect(page.getByRole("link", { name: "Account" })).toBeVisible();
-      await check(page, "More menu open", failures);
+      const more = page.getByRole("button", { name: /^More/ });
+      await expect(page.getByRole("navigation", { name: "Main" })).toBeVisible();
+      if (await more.isVisible()) {
+        await more.click();
+        await expect(page.getByRole("dialog", { name: "More" }).getByRole("link", { name: "Account" })).toBeVisible();
+        await check(page, "More sheet open", failures);
+      }
 
       // Error states: an unknown route, a Work that does not exist, and a failing API.
       await screen(page, "Error, unknown page", "/no-such-page", () => expect(page.getByText("That page does not exist.")).toBeVisible(), failures);
@@ -259,9 +263,13 @@ for (const scheme of ["light", "dark"] as const) {
       await screen(page, "Scan (redirected)", "/scan", redirectedToLibrary, failures);
       await screen(page, "Settings (redirected)", "/settings", redirectedToLibrary, failures);
       await page.goto("/library");
-      await page.getByRole("button", { name: /^More/ }).click();
-      await expect(page.getByRole("link", { name: "Account" })).toBeVisible();
-      await check(page, "More menu open", failures);
+      const more = page.getByRole("button", { name: /^More/ });
+      await expect(page.getByRole("navigation", { name: "Main" })).toBeVisible();
+      if (await more.isVisible()) {
+        await more.click();
+        await expect(page.getByRole("dialog", { name: "More" }).getByRole("link", { name: "Account" })).toBeVisible();
+        await check(page, "More sheet open", failures);
+      }
       await screen(page, "Error, unknown page", "/no-such-page", () => expect(page.getByText("That page does not exist.")).toBeVisible(), failures);
       expect(failures.lines(), `axe, viewer, ${scheme}:\n${failures.lines().join("\n")}`).toEqual([]);
     });

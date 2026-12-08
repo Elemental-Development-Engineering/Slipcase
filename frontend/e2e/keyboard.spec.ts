@@ -99,12 +99,19 @@ test("main navigation: Tab walks every item in order with a visible focus ring, 
   const nav = page.getByRole("navigation", { name: "Main" });
   const order: [string, Locator][] = [
     ["skip link", page.getByRole("link", { name: "Skip to content" })],
-    ["home", page.getByRole("link", { name: "Slipcase" })],
+    ["brand", page.getByRole("link", { name: "Slipcase" })],
+    ["collapse", page.getByRole("button", { name: "Collapse sidebar" })],
+    ["Home", nav.getByRole("link", { name: "Home" })],
     ["Library", nav.getByRole("link", { name: "Library" })],
     ["Activity", nav.getByRole("link", { name: "Activity" })],
     ["Add", nav.getByRole("link", { name: "Add" })],
     ["Scan", nav.getByRole("link", { name: "Scan" })],
-    ["More", nav.getByRole("button", { name: /^More/ })],
+    ["Review", nav.getByRole("link", { name: /^Review/ })],
+    ["Places", nav.getByRole("link", { name: "Places" })],
+    ["Settings", nav.getByRole("link", { name: "Settings" })],
+    ["Account", nav.getByRole("link", { name: "Account" })],
+    ["Display", page.getByRole("button", { name: "Display preferences" })],
+    ["About data sources", page.getByRole("link", { name: "About data sources" })],
     ["Sign out", page.getByRole("button", { name: /^Sign out/ })],
   ];
   for (const [label, locator] of order) {
@@ -114,21 +121,24 @@ test("main navigation: Tab walks every item in order with a visible focus ring, 
   }
   // Shift+Tab goes back; Enter on a link navigates.
   await tab(page, true);
-  await expect(order[6]![1]).toBeFocused();
-  await order[3]![1].focus();
+  await expect(order.at(-2)![1]).toBeFocused();
+  await nav.getByRole("link", { name: "Activity" }).focus();
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL(/\/activity/);
 });
 
-test("More menu: Enter opens it, Tab reaches its links, Escape closes it and returns focus to the button", async ({ page }) => {
+test("More sheet: Enter opens it, Tab reaches its links, Escape closes it and returns focus to the button", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 740 });
   await login(page);
   await page.goto("/library");
   const more = page.getByRole("button", { name: /^More/ });
   await more.focus();
   await page.keyboard.press("Enter");
   await expect(more).toHaveAttribute("aria-expanded", "true");
+  const sheet = page.getByRole("dialog", { name: "More" });
+  await expect(sheet.getByRole("button", { name: "Close" })).toBeFocused();
   await tab(page);
-  expect(await page.evaluate(() => !!document.activeElement?.closest("ul"))).toBe(true);
+  await expect(sheet.getByRole("link", { name: /^Review/ })).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(more).toHaveAttribute("aria-expanded", "false");
   await expect(more).toBeFocused();

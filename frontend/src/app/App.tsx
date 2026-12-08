@@ -1,8 +1,9 @@
 import { ErrorBoundary, LazyRoute } from "@/components/ErrorBoundary";
-import { Navigate, Route, Routes } from "react-router";
+import { Route, Routes } from "react-router";
 import { AuthProvider, useSessionExpiry } from "@/features/auth/auth";
 import { LoginPage } from "@/features/auth/LoginPage";
 import { SetupPage } from "@/features/setup/SetupPage";
+import { HomePage } from "@/features/home/HomePage";
 import { LibraryPage } from "@/features/library/LibraryPage";
 import { AddPage } from "@/features/library/AddPage";
 import { WorkPage } from "@/features/library/WorkPage";
@@ -56,7 +57,7 @@ function AppRoutes() {
         <Route path="/setup" element={<SetupPage />} />
         <Route path="/login" element={<LoginPage />} />
         <Route element={<RequireAuth />}>
-          <Route index element={<Navigate to="/library" replace />} />
+          <Route index element={<HomePage />} />
           <Route path="/library" element={<LibraryPage />} />
           <Route path="/works/:id" element={<WorkPage />} />
           <Route path="/releases/:id" element={<ReleasePage />} />

@@ -3,7 +3,7 @@ import { holdingsOfTitle, isbn13, login } from "./support";
 
 test("a commit whose response is lost is retried with the same key and saves exactly one copy", async ({ page }) => {
   await login(page);
-  await page.getByRole("link", { name: /Scan/ }).click();
+  await page.getByRole("link", { name: "Scan", exact: true }).click();
   await page.getByRole("button", { name: "Enter code" }).click();
   await page.getByRole("textbox", { name: "Enter code" }).fill(isbn13("555000111"));
   await page.getByRole("button", { name: "Look up" }).click();

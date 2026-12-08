@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef } from "react";
+import { useLayoutEffect, useRef, type RefObject } from "react";
 
 const FOCUSABLE = 'a[href], area[href], button, input:not([type="hidden"]), select, textarea, iframe, summary, [contenteditable="true"], [tabindex]';
 const openModals: HTMLElement[] = [];
@@ -12,7 +12,7 @@ function tabStops(dialog: HTMLElement): HTMLElement[] {
   return [...dialog.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((element) => element.tabIndex >= 0 && canFocus(element));
 }
 
-export function useModalFocus(open: boolean, onClose: () => void) {
+export function useModalFocus(open: boolean, onClose: () => void, fallbackFocus?: RefObject<HTMLElement | null>) {
   const dialogRef = useRef<HTMLDivElement>(null);
   const onCloseRef = useRef(onClose);
   useLayoutEffect(() => {
@@ -66,9 +66,12 @@ export function useModalFocus(open: boolean, onClose: () => void) {
       openModals.splice(openModals.indexOf(dialog), 1);
       document.removeEventListener("keydown", onKeyDown);
       document.removeEventListener("focusin", onFocusIn);
-      if (wasTopModal && opener?.isConnected) opener.focus();
+      if (wasTopModal) {
+        const target = opener?.isConnected && opener !== document.body ? opener : fallbackFocus?.current;
+        target?.focus();
+      }
     };
-  }, [open]);
+  }, [open, fallbackFocus]);
 
   return dialogRef;
 }

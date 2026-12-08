@@ -5,7 +5,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { describe, expect, it } from "vitest";
 import { App } from "@/app/App";
 import { setCsrfToken } from "@/lib/api/client";
-import { apiError, loggedIn, mockApi, meBody, renderApp } from "./helpers";
+import { apiError, loggedIn, mockApi, meBody, openMore, renderApp } from "./helpers";
 
 const lookupsOn = { requested: true, enabled: true, read_only: false, offline: false };
 
@@ -434,6 +434,7 @@ describe("login", () => {
     expect(login.headers.get("X-CSRF-Token")).toBeNull();
 
     // Logout is an unsafe request: it must carry the token.
+    await openMore(user);
     await user.click(screen.getByRole("button", { name: /Sign out/ }));
     await waitFor(() => expect(api.callsTo("POST /api/v1/auth/logout")).toHaveLength(1));
     expect(api.callsTo("POST /api/v1/auth/logout")[0]?.headers.get("X-CSRF-Token")).toBe("csrf-abc");

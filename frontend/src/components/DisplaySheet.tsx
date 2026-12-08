@@ -1,3 +1,4 @@
+import type { RefObject } from "react";
 import {
   DISPLAY_ACCENTS,
   DISPLAY_THEMES,
@@ -83,13 +84,14 @@ export function DisplayControls() {
   );
 }
 
-export function DisplaySheet({ open, onClose }: { open: boolean; onClose: () => void }) {
+export function DisplaySheet({ open, onClose, fallbackFocus }: { open: boolean; onClose: () => void; fallbackFocus?: RefObject<HTMLElement | null> }) {
   const { dispatch } = useDisplay();
 
   return (
     <Sheet
       open={open}
       onClose={onClose}
+      fallbackFocus={fallbackFocus}
       title="Display preferences"
       footer={<Button type="button" variant="outline" onClick={() => dispatch({ type: "reset" })}>Reset to defaults</Button>}
     >

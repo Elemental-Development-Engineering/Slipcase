@@ -140,6 +140,8 @@ test("every main screen: 44 px tap targets and no horizontal scroll at 360 and 3
   });
   await visit(page, "/library", () => expect(page.getByText("Nothing in the library yet.")).toBeVisible());
   await sweep(page, "Library, empty");
+  await visit(page, "/", () => expect(page.getByRole("link", { name: "Add your first title" })).toBeVisible());
+  await sweep(page, "Home, empty");
   await page.unroute("**/api/v1/search?*");
   await page.route("**/api/v1/reference-data", async (route) => {
     const res = await route.fetch();
@@ -170,6 +172,12 @@ test("every main screen: 44 px tap targets and no horizontal scroll at 360 and 3
   const unread = await apiJson<{ id: string }>(page, "POST", "/api/v1/works", { type: "BOOK", title: "E2E Sweep Unread", metadata_state: "PROVISIONAL" });
   const inProgress = await apiJson<{ id: string }>(page, "POST", "/api/v1/activity-sessions", { person_id: reader.id, work_id: created.work.id, state: "READING", holding_id: created.holding.id });
   await apiJson(page, "POST", "/api/v1/activity-sessions", { person_id: reader.id, work_id: series.id, state: "COMPLETED", completed_on: "2025-02-01" });
+  const me = await apiJson<{ user: { person_id: string } }>(page, "GET", "/api/v1/auth/me");
+  await apiJson(page, "POST", "/api/v1/activity-sessions", { person_id: me.user.person_id, work_id: created.work.id, state: "READING" });
+  await apiJson(page, "POST", "/api/v1/activity-sessions", { person_id: me.user.person_id, work_id: series.id, state: "PLAN_TO_WATCH" });
+  await visit(page, "/", () => expect(page.getByRole("region", { name: "Up next" }).getByRole("link", { name: "E2E Sweep Series" })).toBeVisible());
+  await expect(page.getByRole("region", { name: "Continue reading & watching" }).getByRole("button", { name: /^Finish/ })).toBeVisible();
+  await sweep(page, "Home, populated");
   await visit(page, `/activity?person=${reader.id}`, () => expect(page.getByRole("list", { name: "Timeline" })).toBeVisible());
   await sweep(page, "Activity");
   await visit(page, "/activity?person=all", () => expect(page.getByRole("list", { name: "Household" })).toBeVisible());
@@ -263,10 +271,10 @@ test("every main screen: 44 px tap targets and no horizontal scroll at 360 and 3
 
   await visit(page, "/account", () => expect(page.getByRole("heading", { level: 1 })).toBeVisible());
   await sweep(page, "Account");
-  await visit(page, "/library", () => expect(page.getByRole("button", { name: "More" })).toBeVisible());
-  await page.getByRole("button", { name: "More" }).click();
-  await expect(page.getByRole("link", { name: "Account" })).toBeVisible();
-  await sweep(page, "More menu open");
+  await visit(page, "/library", () => expect(page.getByRole("button", { name: /^More/ })).toBeVisible());
+  await page.getByRole("button", { name: /^More/ }).click();
+  await expect(page.getByRole("dialog", { name: "More" }).getByRole("link", { name: "Account" })).toBeVisible();
+  await sweep(page, "More sheet open");
 
   await visit(page, "/about/data-sources", () => expect(page.getByRole("heading", { level: 1 })).toBeVisible());
   await sweep(page, "About data sources");

@@ -21,7 +21,7 @@ export async function loginAs(page: Page, username: string, password: string, la
   await page.getByLabel("Username").fill(username);
   await page.getByLabel("Password").fill(password);
   await page.getByRole("button", { name: /sign in|log in/i }).click();
-  await expect(page.getByRole("link", { name: new RegExp(landmark) })).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: landmark, exact: true })).toBeVisible();
 }
 
 /**

@@ -23,7 +23,7 @@ test("plain HTTP (non-secure context): no camera attempt, the photo path resolve
   });
 
   await login(page);
-  await page.getByRole("link", { name: /Scan/ }).click();
+  await page.getByRole("link", { name: "Scan", exact: true }).click();
 
   expect(await page.evaluate(() => window.isSecureContext)).toBe(false);
   expect(await page.evaluate(() => typeof navigator.mediaDevices)).toBe("undefined");

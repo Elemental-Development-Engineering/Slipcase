@@ -3,7 +3,7 @@ import { act, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { api } from "@/lib/api/client";
 import { recordItem, resetSessionForTests } from "@/features/scan/session";
-import { adminUser, loggedIn, meBody, mockApi, renderApp } from "./helpers";
+import { adminUser, loggedIn, meBody, mockApi, openMore, renderApp } from "./helpers";
 
 vi.mock("@/lib/scanner/decoder", () => ({
   loadDecoder: async () => ({ label: "fake", native: false, decode: async () => [] }),
@@ -34,6 +34,7 @@ describe("R1-05: the scan session belongs to one signed-in user", () => {
     expect(scanKeys()).toEqual([expect.stringContaining("u1")]);
     expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument();
 
+    await openMore(user);
     await user.click(screen.getByRole("button", { name: /Sign out/ }));
     await waitFor(() => expect(scanKeys()).toEqual([]));
     expect(JSON.stringify(Object.entries(sessionStorage))).not.toContain("k-1");

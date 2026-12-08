@@ -3,7 +3,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, renderHook, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { adminUser, apiError, loggedIn, meBody, mockApi, renderApp } from "./helpers";
+import { adminUser, apiError, loggedIn, meBody, mockApi, openMore, renderApp } from "./helpers";
 import { identifierView, releaseDetail, workDetail } from "./fixtures";
 import { candidatePage, candidateView, jobView, provEntry, suggestedField } from "./fixtures-metadata";
 import { POLL, useEnrich } from "@/features/metadata/useEnrich";
@@ -522,7 +522,8 @@ describe("About data sources", () => {
     mockApi({ ...loggedIn, "GET /api/v1/search": { body: { items: [], total: 0, limit: 50, offset: 0 } } });
     const user = userEvent.setup();
     renderApp("/library");
-    await user.click(await screen.findByRole("link", { name: "About data sources" }));
+    await openMore(user);
+    await user.click(screen.getByRole("link", { name: "About data sources" }));
     expect(await screen.findByRole("heading", { name: "About data sources" })).toBeInTheDocument();
     expect(screen.getByText("This product uses the TMDB API but is not endorsed or certified by TMDB.")).toBeInTheDocument();
     expect(screen.getByText("Data from Open Library (openlibrary.org)")).toBeInTheDocument();
@@ -533,7 +534,8 @@ describe("About data sources", () => {
     mockApi({ ...loggedIn, "GET /api/v1/search": { body: { items: [], total: 0, limit: 50, offset: 0 } } });
     const user = userEvent.setup();
     renderApp("/library");
-    await user.click(await screen.findByRole("link", { name: "About data sources" }));
+    await openMore(user);
+    await user.click(screen.getByRole("link", { name: "About data sources" }));
     const logo = await screen.findByRole("img", { name: "TMDB" });
     expect(logo).toHaveAttribute("src", "/attribution/tmdb-alt-short-blue.svg");
     expect(logo.closest("a")).toHaveAttribute("href", "https://www.themoviedb.org/");

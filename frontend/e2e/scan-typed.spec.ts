@@ -106,7 +106,7 @@ test("typed scan of several items in a row without a page reload", async ({ page
 
   // The list and the count survive leaving the Scan screen and coming back (same tab).
   await page.getByRole("link", { name: /Library/ }).click();
-  await page.getByRole("link", { name: /Scan/ }).click();
+  await page.getByRole("link", { name: "Scan", exact: true }).click();
   await expect(page.getByTestId("added-count")).toHaveText("5");
   await expect(page.getByTestId("recent-list").getByRole("listitem")).toHaveCount(5);
 });

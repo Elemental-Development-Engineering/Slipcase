@@ -18,6 +18,11 @@ import { activityApi, type ProfileAccess } from "@/lib/api/activity";
 /** A profile choice; `inactive` people are offered view-only (A18). */
 export type Profile = ProfileAccess & { inactive?: boolean };
 
+export function primaryProfileId(active: ProfileAccess[], linked?: string | null): string | null {
+  if (linked && active.some((profile) => profile.person_id === linked)) return linked;
+  return active.find((profile) => profile.permission === "edit")?.person_id ?? active[0]?.person_id ?? null;
+}
+
 /** The household view on the Activity page (every permitted person). */
 export const EVERYONE = "all";
 
@@ -92,7 +97,7 @@ export function useProfileChoice({ allowEveryone = false, includeInactive = fals
   const linked = me?.user?.person_id ?? null;
   const stored = readStored(userId);
   const known = (id: string | null | undefined): id is string => !!id && profiles.some((p) => p.person_id === id);
-  const fallback = known(linked) ? linked : (active.find((p) => p.permission === "edit")?.person_id ?? profiles[0]?.person_id ?? null);
+  const fallback = known(linked) ? linked : (primaryProfileId(active) ?? profiles[0]?.person_id ?? null);
 
   let choice: string | null;
   if (allowEveryone && stored === EVERYONE && profiles.length > 1) choice = EVERYONE;

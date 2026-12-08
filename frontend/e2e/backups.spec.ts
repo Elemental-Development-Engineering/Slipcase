@@ -33,7 +33,7 @@ test("an admin backs up from Settings; a non-admin sees no button and gets 403",
   await page.getByLabel("Username").fill(EVE_USER);
   await page.getByLabel("Password").fill(EVE_PASSWORD);
   await page.getByRole("button", { name: /sign in|log in/i }).click();
-  await expect(page.getByRole("link", { name: /Scan/ })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Scan", exact: true })).toBeVisible();
   await page.goto("/settings");
   await expect(page.getByRole("searchbox")).toBeVisible(); // Settings is admin-only: back to the library
   await expect(page.getByRole("button", { name: "Back up now" })).toHaveCount(0);

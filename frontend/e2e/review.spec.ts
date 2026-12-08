@@ -68,9 +68,9 @@ test("an agent's proposal is approved from the queue and the change appears", as
   const id = await propose(page, token, work, rationale);
 
   await page.goto("/library");
-  await expect(page.getByRole("button", { name: /^More, \d+ waiting for review$/ })).toBeVisible();
-  await page.getByRole("button", { name: /^More/ }).click();
-  await page.getByRole("link", { name: /^Review/ }).click();
+  const review = page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: /^Review, \d+ waiting$/ });
+  await expect(review).toBeVisible();
+  await review.click();
   await expect(page.getByRole("heading", { level: 1, name: "Review" })).toBeVisible();
   const row = page.getByRole("list", { name: "Proposals" }).getByRole("listitem").filter({ hasText: rationale });
   await expect(row).toContainText(/From e2e-rev-\w+ \(agent\), sponsored by e2e/);

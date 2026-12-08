@@ -1,8 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { apiJson, horizontalOverflow, login, makeJpeg, undersizedControls } from "./support";
 
-/** The app header (brand, main nav, Sign out), not a page-level <header>. */
-const HEADER = 'header:has(nav[aria-label="Main"])';
+const HEADER = 'header:has(button[aria-label="Display preferences"])';
 
 // Photos against the real backend: the multipart XHR upload (session cookie, CSRF header,
 // Idempotency-Key), the IMAGE_VARIANTS job run by the in-process worker (JOBS_ENABLED is on by
@@ -83,30 +82,31 @@ test("the admin header and pages fit small phones with no horizontal scroll", as
   const nav = page.getByRole("navigation", { name: "Main" });
   for (const width of [360, 320]) {
     await page.setViewportSize({ width, height: 740 });
-    for (const path of ["/library", "/add", "/places", "/settings"]) {
+    for (const path of ["/", "/library", "/add", "/places", "/settings"]) {
       await page.goto(path);
-      await expect(nav.getByRole("button", { name: "More" })).toBeVisible();
+      await expect(nav.getByRole("button", { name: /^More/ })).toBeVisible();
       const overflow = await horizontalOverflow(page);
       expect(overflow, `${path} at ${width}px`).toBeLessThanOrEqual(0);
     }
     // Tap targets stay at least 44 px, with the labels kept for screen readers.
-    for (const name of ["Library", "Activity", "Add", "Scan"]) {
+    for (const name of ["Home", "Library", "Activity", "Scan"]) {
       const box = await nav.getByRole("link", { name }).boundingBox();
       expect(box!.height, `${name} height at ${width}px`).toBeGreaterThanOrEqual(44);
       expect(box!.width, `${name} width at ${width}px`).toBeGreaterThanOrEqual(44);
     }
-    // Places, Settings and Account sit in the compact More menu.
-    await nav.getByRole("button", { name: "More" }).click();
+    await expect(page.getByRole("link", { name: "Back to Home" })).toBeVisible();
+    await nav.getByRole("button", { name: /^More/ }).click();
+    const more = page.getByRole("dialog", { name: "More" });
     for (const name of ["Places", "Settings", "Account"]) {
-      const box = await nav.getByRole("link", { name }).boundingBox();
+      const box = await more.getByRole("link", { name }).boundingBox();
       expect(box!.height, `${name} height at ${width}px`).toBeGreaterThanOrEqual(44);
       expect(box!.width, `${name} width at ${width}px`).toBeGreaterThanOrEqual(44);
     }
-    expect(await horizontalOverflow(page), `More menu open at ${width}px`).toBeLessThanOrEqual(0);
+    expect(await horizontalOverflow(page), `More sheet open at ${width}px`).toBeLessThanOrEqual(0);
+    expect((await more.getByRole("button", { name: /^Sign out/ }).boundingBox())!.width).toBeGreaterThanOrEqual(44);
     await page.keyboard.press("Escape");
-    await expect(nav.getByRole("link", { name: "Settings" })).toHaveCount(0);
-    expect((await page.getByRole("button", { name: /^Sign out/ }).boundingBox())!.width).toBeGreaterThanOrEqual(44);
-    await expect(page.getByRole("link", { name: "Slipcase" })).toBeVisible();
+    await expect(more).toBeHidden();
+    await expect(nav.getByRole("button", { name: /^More/ })).toBeFocused();
   }
 });
 
@@ -140,13 +140,13 @@ test("a Work with photos: no horizontal scroll and every control is a 44 px targ
   }
 });
 
-test("Sign out stays on one line just under the sm breakpoint", async ({ page }) => {
+test("Sign out stays on one line in the More sheet across mobile breakpoints", async ({ page }) => {
   await login(page);
   await page.setViewportSize({ width: 660, height: 740 });
   await page.goto("/library");
-  const signOut = page.getByRole("button", { name: /^Sign out/ });
-  // 640-700 px is where the labelled nav is tightest; the label must never wrap.
-  for (const width of [640, 650, 660, 670, 680, 690, 700]) {
+  await page.getByRole("button", { name: /^More/ }).click();
+  const signOut = page.getByRole("dialog", { name: "More" }).getByRole("button", { name: /^Sign out/ });
+  for (const width of [320, 639, 640, 767]) {
     await page.setViewportSize({ width, height: 740 });
     const box = (await signOut.boundingBox())!;
     expect(box.height, `Sign out height at ${width}px`).toBeLessThanOrEqual(44);

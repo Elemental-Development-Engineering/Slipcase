@@ -63,7 +63,8 @@ describe("write controls follow catalog:write", () => {
   it("editor reaches /add", async () => {
     mockApi(routes(editorMe));
     renderApp("/add");
-    expect(await screen.findByRole("link", { name: /^Add$/ })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Add a title" })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /^Add$/ })).not.toBeInTheDocument();
     expect(screen.queryByRole("searchbox", { name: "Search the library" })).not.toBeInTheDocument();
   });
 });
