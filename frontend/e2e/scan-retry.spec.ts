@@ -30,7 +30,14 @@ test("a commit whose response is lost is retried with the same key and saves exa
   expect(await holdingsOfTitle(page, "E2E Retry Title")).toBe(1); // it did save on the server
   await expect(page.getByTestId("added-count")).toHaveText("0"); // but the phone never heard back
 
-  await form.getByRole("button", { name: "Add this copy" }).click();
+  // Closing with a missing response retains the original commit across a reload.
+  await page.getByRole("dialog", { name: "Scan result" }).getByRole("button", { name: "Close" }).click();
+  await page.reload();
+  await page.getByRole("button", { name: "Recent 1" }).click();
+  const recent = page.getByRole("dialog", { name: "Recent scans" });
+  await recent.getByRole("button", { name: "Retry" }).click();
+  await expect(recent.getByRole("link", { name: "Open", exact: true })).toBeVisible();
+  await recent.getByRole("button", { name: "Close" }).click();
   await expect(page.getByTestId("added-count")).toHaveText("1");
   expect(attempts).toBe(2);
   expect(keys[0]).toBeTruthy();

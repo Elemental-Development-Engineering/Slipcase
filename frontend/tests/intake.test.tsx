@@ -68,6 +68,12 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+async function openRecent(user: ReturnType<typeof userEvent.setup>, count: number) {
+  await user.click(await screen.findByRole("button", { name: `Recent ${count}` }));
+  const sheet = await screen.findByRole("dialog", { name: "Recent scans" });
+  return within(sheet).getByTestId("recent-list");
+}
+
 describe("guided intake states", () => {
   it("shows four visually distinct states", async () => {
     const api = mockApi({ ...loggedIn, "POST /api/v1/intake/resolve": resolved({}) });
@@ -169,7 +175,7 @@ describe("guided intake states", () => {
     const form = await screen.findByRole("form", { name: "Confirm add" });
     await user.type(within(form).getByLabelText("Title"), "The Dark Knight");
     await user.click(within(form).getByRole("button", { name: "Add this copy" }));
-    const recent = await screen.findByTestId("recent-list");
+    const recent = await openRecent(user, 1);
     expect(await within(recent).findByRole("link", { name: "Open title" })).toHaveAttribute("href", "/works/w9");
   });
 
@@ -261,6 +267,8 @@ describe("guided intake states", () => {
       }
       await user.click(within(form).getByRole("button", { name: "Add this copy" }));
       await waitFor(() => expect(screen.getByTestId("added-count")).toHaveTextContent(String(i + 1)));
+      expect(screen.queryByRole("dialog", { name: "Scan result" })).not.toBeInTheDocument();
+      expect(screen.getByTestId("toast")).toHaveTextContent("Added: Fresh Title");
     }
     const commits = api.callsTo("POST /api/v1/intake/commit");
     expect(commits).toHaveLength(5);
@@ -270,7 +278,7 @@ describe("guided intake states", () => {
       work: { mode: "new", title: "One" },
       holding: { location_id: "L2" },
     });
-    expect(within(screen.getByTestId("recent-list")).getAllByRole("listitem")).toHaveLength(5);
+    expect(within(await openRecent(user, 5)).getAllByRole("listitem")).toHaveLength(5);
   });
 
   it("keeps the session list and count across route navigation (sessionStorage)", async () => {
@@ -285,7 +293,7 @@ describe("guided intake states", () => {
     first.unmount();
     renderApp("/scan");
     expect(await screen.findByTestId("added-count")).toHaveTextContent("1");
-    expect(within(screen.getByTestId("recent-list")).getByText("Fresh Title")).toBeInTheDocument();
+    expect(within(await openRecent(user, 1)).getByText("Fresh Title")).toBeInTheDocument();
   });
 });
 
@@ -381,7 +389,7 @@ describe("commit failures", () => {
     await waitFor(() => expect(screen.getByTestId("added-count")).toHaveTextContent("1"));
   });
 
-  it("a network failure retries with the same Idempotency-Key; saved-for-later items retry from the list", async () => {
+  it("a network failure retries with the same Idempotency-Key and closing preserves the retry", async () => {
     let n = 0;
     const api = mockApi({
       ...loggedIn,
@@ -404,8 +412,11 @@ describe("commit failures", () => {
     const [a, b] = api.callsTo("POST /api/v1/intake/commit");
     expect(a!.headers.get("Idempotency-Key")).toBe(b!.headers.get("Idempotency-Key"));
 
-    await user.click(await screen.findByRole("button", { name: "Save for later" }));
-    const list = await screen.findByTestId("recent-list");
+    await screen.findByRole("button", { name: "Save for later" });
+    const sheet = screen.getByRole("dialog", { name: "Scan result" });
+    await user.click(within(sheet).getByRole("button", { name: "Close" }));
+    expect(sheet).not.toBeInTheDocument();
+    const list = await openRecent(user, 1);
     expect(within(list).getByText(/Not confirmed/)).toBeInTheDocument();
     await user.click(within(list).getByRole("button", { name: "Retry" }));
     await waitFor(() => expect(screen.getByTestId("added-count")).toHaveTextContent("1"));

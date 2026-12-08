@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { apiJson, asAgent, ensureLocation, issueAgentToken, login, makeJpeg } from "./support";
+import { apiJson, asAgent, ensureLocation, issueAgentToken, isbn13, login, makeJpeg } from "./support";
 
 // M8-07: keyboard-only use, in Chromium, Firefox and WebKit (Safari's engine). Every interaction below
 // is a key press: no click, no pointer. Tests that need a focused starting element use `focus()`, which
@@ -224,6 +224,27 @@ test("detail tabs and sheets support keyboard activation, Escape and focus retur
   await expect(photo).toBeFocused();
   await page.goBack();
   await expect(page.getByRole("tab", { name: /^Editions/ })).toHaveAttribute("aria-selected", "true");
+});
+
+test("scan sheets trap keyboard focus and Escape returns to the scanner", async ({ page }) => {
+  await login(page);
+  await page.goto("/scan");
+  const input = page.getByRole("textbox", { name: "Enter code" });
+  const opener = page.getByRole("button", { name: "Enter code", expanded: false });
+  await expect(input.or(opener).first()).toBeVisible();
+  if (await opener.isVisible()) {
+    await tabTo(page, opener);
+    await page.keyboard.press("Enter");
+  }
+  await tabTo(page, input);
+  await page.keyboard.type(isbn13("945678900"));
+  await page.keyboard.press("Enter");
+  const result = page.getByRole("dialog", { name: "Scan result" });
+  await expect(result.getByRole("button", { name: "Close" })).toBeFocused();
+  await tabTo(page, result.getByRole("button", { name: "Skip" }));
+  await page.keyboard.press("Enter");
+  await expect(result).toBeHidden();
+  await dialogRoundTrip(page, page.getByRole("button", { name: "Recent 1" }));
 });
 
 test("review reject dialog: Escape closes, focus returns to Reject", async ({ page }) => {

@@ -1,10 +1,10 @@
 import { expect, test, type Page } from "@playwright/test";
-import { ensureLocation, holdingsOfTitle, isbn13, login } from "./support";
+import { ensureLocation, holdingsOfTitle, horizontalOverflow, isbn13, login, undersizedControls } from "./support";
 
 const SHELF = "E2E Shelf";
 
 async function lookUp(page: Page, code: string): Promise<void> {
-  const open = page.getByRole("button", { name: "Enter code" });
+  const open = page.getByRole("button", { name: "Enter code", expanded: false });
   if (await open.isVisible()) await open.click();
   const box = page.getByRole("textbox", { name: "Enter code" });
   await box.fill(code);
@@ -61,8 +61,10 @@ test("typed scan of several items in a row without a page reload", async ({ page
 
   // 1. New item: no match, create manually, scanned code attached.
   await lookUp(page, a);
-  await expect(page.getByTestId("state-none")).toBeVisible();
+  const result = page.getByRole("dialog", { name: "Scan result" });
+  await expect(result.getByTestId("state-none")).toBeVisible();
   await createManually(page, "E2E Alpha", true);
+  await expect(result).toBeHidden();
   await expect(count).toHaveText("1");
   await expect(page.getByTestId("toast")).toContainText("E2E Alpha");
 
@@ -98,7 +100,10 @@ test("typed scan of several items in a row without a page reload", async ({ page
   await createManually(page, "E2E Delta", false);
   await expect(count).toHaveText("5");
 
-  await expect(page.getByTestId("recent-list").getByRole("listitem")).toHaveCount(5);
+  const recent = page.getByRole("dialog", { name: "Recent scans" });
+  await page.getByRole("button", { name: "Recent 5" }).click();
+  await expect(recent.getByTestId("recent-list").getByRole("listitem")).toHaveCount(5);
+  await recent.getByRole("button", { name: "Close" }).click();
   await expect(video).toBeVisible();
   await expectCameraLive(page);
   expect(await page.evaluate(() => (window as unknown as { __noReload?: boolean }).__noReload)).toBe(true);
@@ -108,5 +113,32 @@ test("typed scan of several items in a row without a page reload", async ({ page
   await page.getByRole("link", { name: /Library/ }).click();
   await page.getByRole("link", { name: "Scan", exact: true }).click();
   await expect(page.getByTestId("added-count")).toHaveText("5");
+  await page.getByRole("button", { name: "Recent 5" }).click();
   await expect(page.getByTestId("recent-list").getByRole("listitem")).toHaveCount(5);
+});
+
+test("live scanner controls and sheets fit a small viewport without scrolling the page", async ({ page }) => {
+  await login(page);
+  for (const width of [360, 320]) {
+    await page.setViewportSize({ width, height: 568 });
+    await page.goto("/scan");
+    await expectCameraLive(page);
+    await expect(page.getByTestId("viewfinder")).toBeInViewport({ ratio: 1 });
+    await expect(page.getByRole("button", { name: "Take or upload barcode photo" })).toBeInViewport({ ratio: 1 });
+    await expect(page.getByRole("button", { name: /^Recent/ })).toBeInViewport({ ratio: 1 });
+    expect(await undersizedControls(page, "body")).toEqual([]);
+    expect(await horizontalOverflow(page)).toBe(0);
+    await lookUp(page, isbn13("988123456"));
+    const result = page.getByRole("dialog", { name: "Scan result" });
+    await result.getByRole("button", { name: "Create manually" }).click();
+    await expect(result.getByRole("button", { name: "Add this copy" })).toBeInViewport({ ratio: 1 });
+    expect(await horizontalOverflow(page)).toBe(0);
+    await result.getByRole("button", { name: "Skip" }).click();
+    await expect(result).toBeHidden();
+    await expectCameraLive(page);
+    expect(await page.evaluate(() => ({
+      y: window.scrollY,
+      overflow: document.documentElement.scrollHeight - window.innerHeight,
+    }))).toEqual({ y: 0, overflow: 0 });
+  }
 });

@@ -32,12 +32,14 @@ test("plain HTTP (non-secure context): no camera attempt, the photo path resolve
 
   await page.getByLabel("Barcode photo").setInputFiles(PHOTO);
   await expect(page.getByTestId("scanned-code")).toHaveText(CODE, { timeout: 30_000 });
-  await expect(page.getByTestId("state-none")).toBeVisible();
+  const result = page.getByRole("dialog", { name: "Scan result" });
+  await expect(result.getByTestId("state-none")).toBeVisible();
 
   await page.getByRole("button", { name: "Create manually" }).click();
   const form = page.getByRole("form", { name: "Confirm add" });
   await form.getByLabel("Title").fill("E2E Photo Title");
   await form.getByRole("button", { name: "Add this copy" }).click();
+  await expect(result).toBeHidden();
   await expect(page.getByTestId("added-count")).toHaveText("1");
   expect(await holdingsOfTitle(page, "E2E Photo Title")).toBe(1);
 

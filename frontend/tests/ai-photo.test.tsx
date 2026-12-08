@@ -155,6 +155,7 @@ describe("Use a photo (M7-05 gap 1)", () => {
     await user.type(within(fields).getByLabelText("Title (from AI)"), "Edited Orchard");
     await user.click(screen.getByRole("button", { name: "Use these in the form" }));
     expect(within(screen.getByTestId("ai-keep-photo-form")).getByRole("checkbox")).toBeChecked();
+    expect(screen.getByRole("button", { name: /^Edition & series details/ })).toHaveAttribute("aria-expanded", "true");
 
     await user.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(api.callsTo("POST /api/v1/catalog-entries")).toHaveLength(1));

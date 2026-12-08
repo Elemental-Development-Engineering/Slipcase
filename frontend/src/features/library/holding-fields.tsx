@@ -117,11 +117,12 @@ interface Props {
   /** Field errors keyed by bare field name (ownership_kind, condition, ...). */
   errors: Record<string, string>;
   showStatus?: boolean;
+  section?: "all" | "core" | "details";
   /** Scan confirmation: only kind, place and condition. */
   compact?: boolean;
 }
 
-export function HoldingFields({ value, onChange, errors, showStatus, compact }: Props) {
+export function HoldingFields({ value, onChange, errors, showStatus, compact, section = "all" }: Props) {
   const ref = useReferenceData();
   const { canWriteCatalog } = useAuth();
   const placesLink = canWriteCatalog ? (
@@ -143,100 +144,104 @@ export function HoldingFields({ value, onChange, errors, showStatus, compact }: 
   }
 
   return (
-    <div className="grid gap-4 sm:grid-cols-2">
-      <Field label="Kind of copy" error={errors["ownership_kind"]}>
-        {(p) => (
-          <Select {...p} value={value.ownership_kind} onChange={(e) => changeKind(e.target.value as OwnershipKind)}>
-            {OWNERSHIP_KINDS.map((o) => (
-              <option key={o.value} value={o.value}>
-                {o.label}
-              </option>
-            ))}
-          </Select>
-        )}
-      </Field>
-      {showStatus && (
-        <Field label="Status" error={errors["status"]}>
-          {(p) => (
-            <Select {...p} value={value.status} onChange={(e) => patch({ status: e.target.value as HoldingStatus })}>
-              {HOLDING_STATUSES.map((o) => (
-                <option key={o.value} value={o.value}>
-                  {o.label}
-                </option>
-              ))}
-            </Select>
-          )}
-        </Field>
-      )}
-      {physical ? (
-        <Field label="Location" error={errors["location_id"]} hint={ref.isError ? "Locations could not be loaded." : locations.length === 0 ? <>No locations yet.{placesLink}</> : undefined}>
-          {(p) => (
-            <Select {...p} value={value.location_id} onChange={(e) => patch({ location_id: e.target.value })}>
-              <option value="">Not recorded</option>
-              {locations.map((l) => (
-                <option key={l.id} value={l.id}>
-                  {l.path.join(" › ")}
-                </option>
-              ))}
-            </Select>
-          )}
-        </Field>
-      ) : (
-        <Field label="Digital provider" error={errors["digital_provider_id"]} hint={ref.isError ? "Providers could not be loaded." : providers.length === 0 ? <>No providers yet.{placesLink}</> : undefined}>
-          {(p) => (
-            <Select {...p} value={value.digital_provider_id} onChange={(e) => patch({ digital_provider_id: e.target.value })}>
-              <option value="">Not recorded</option>
-              {providers.map((l) => (
-                <option key={l.id} value={l.id}>
-                  {l.label}
-                </option>
-              ))}
-            </Select>
-          )}
-        </Field>
-      )}
-      {physical && (
-        <Field label="Condition" error={errors["condition"]}>
-          {(p) => (
-            <Select {...p} value={value.condition} onChange={(e) => patch({ condition: e.target.value })}>
-              <option value="">Not recorded</option>
-              {CONDITIONS.map((o) => (
-                <option key={o.value} value={o.value}>
-                  {o.label}
-                </option>
-              ))}
-            </Select>
-          )}
-        </Field>
-      )}
-      {!compact && (
+    <div className="grid min-w-0 gap-4 sm:grid-cols-2">
+      {section !== "details" && (
         <>
-      <Field label="Owner" error={errors["owner_person_id"]}>
-        {(p) => (
-          <Select {...p} value={value.owner_person_id} onChange={(e) => patch({ owner_person_id: e.target.value })}>
-            <option value="">Household (not assigned)</option>
-            {people.map((o) => (
-              <option key={o.id} value={o.id}>
-                {o.display_name}
-              </option>
-            ))}
-          </Select>
-        )}
-      </Field>
-      <Field label="Acquired on" error={errors["acquired_on"]}>
-        {(p) => <Input {...p} type="date" value={value.acquired_on} onChange={(e) => patch({ acquired_on: e.target.value })} />}
-      </Field>
-      <Field label="Price paid" error={errors["purchase_amount_minor"]}>
-        {(p) => <Input {...p} inputMode="decimal" placeholder="18.99" value={value.amount} onChange={(e) => patch({ amount: e.target.value })} />}
-      </Field>
-      <Field label="Currency" error={errors["currency_code"]}>
-        {(p) => <Input {...p} maxLength={3} placeholder="USD" value={value.currency} onChange={(e) => patch({ currency: e.target.value.toUpperCase() })} />}
-      </Field>
-      <div className="sm:col-span-2">
-        <Field label="Notes" error={errors["notes"]}>
-          {(p) => <Textarea {...p} value={value.notes} onChange={(e) => patch({ notes: e.target.value })} />}
-        </Field>
-      </div>
+          <Field label="Kind of copy" error={errors["ownership_kind"]}>
+            {(p) => (
+              <Select {...p} value={value.ownership_kind} onChange={(e) => changeKind(e.target.value as OwnershipKind)}>
+                {OWNERSHIP_KINDS.map((o) => (
+                  <option key={o.value} value={o.value}>
+                    {o.label}
+                  </option>
+                ))}
+              </Select>
+            )}
+          </Field>
+          {showStatus && (
+            <Field label="Status" error={errors["status"]}>
+              {(p) => (
+                <Select {...p} value={value.status} onChange={(e) => patch({ status: e.target.value as HoldingStatus })}>
+                  {HOLDING_STATUSES.map((o) => (
+                    <option key={o.value} value={o.value}>
+                      {o.label}
+                    </option>
+                  ))}
+                </Select>
+              )}
+            </Field>
+          )}
+          {physical ? (
+            <Field label="Location" error={errors["location_id"]} hint={ref.isError ? "Locations could not be loaded." : locations.length === 0 ? <>No locations yet.{placesLink}</> : undefined}>
+              {(p) => (
+                <Select {...p} value={value.location_id} onChange={(e) => patch({ location_id: e.target.value })}>
+                  <option value="">Not recorded</option>
+                  {locations.map((l) => (
+                    <option key={l.id} value={l.id}>
+                      {l.path.join(" › ")}
+                    </option>
+                  ))}
+                </Select>
+              )}
+            </Field>
+          ) : (
+            <Field label="Digital provider" error={errors["digital_provider_id"]} hint={ref.isError ? "Providers could not be loaded." : providers.length === 0 ? <>No providers yet.{placesLink}</> : undefined}>
+              {(p) => (
+                <Select {...p} value={value.digital_provider_id} onChange={(e) => patch({ digital_provider_id: e.target.value })}>
+                  <option value="">Not recorded</option>
+                  {providers.map((l) => (
+                    <option key={l.id} value={l.id}>
+                      {l.label}
+                    </option>
+                  ))}
+                </Select>
+              )}
+            </Field>
+          )}
+          {physical && (
+            <Field label="Condition" error={errors["condition"]}>
+              {(p) => (
+                <Select {...p} value={value.condition} onChange={(e) => patch({ condition: e.target.value })}>
+                  <option value="">Not recorded</option>
+                  {CONDITIONS.map((o) => (
+                    <option key={o.value} value={o.value}>
+                      {o.label}
+                    </option>
+                  ))}
+                </Select>
+              )}
+            </Field>
+          )}
+        </>
+      )}
+      {section !== "core" && !compact && (
+        <>
+          <Field label="Owner" error={errors["owner_person_id"]}>
+            {(p) => (
+              <Select {...p} value={value.owner_person_id} onChange={(e) => patch({ owner_person_id: e.target.value })}>
+                <option value="">Household (not assigned)</option>
+                {people.map((o) => (
+                  <option key={o.id} value={o.id}>
+                    {o.display_name}
+                  </option>
+                ))}
+              </Select>
+            )}
+          </Field>
+          <Field label="Acquired on" error={errors["acquired_on"]}>
+            {(p) => <Input {...p} type="date" value={value.acquired_on} onChange={(e) => patch({ acquired_on: e.target.value })} />}
+          </Field>
+          <Field label="Price paid" error={errors["purchase_amount_minor"]}>
+            {(p) => <Input {...p} inputMode="decimal" placeholder="18.99" value={value.amount} onChange={(e) => patch({ amount: e.target.value })} />}
+          </Field>
+          <Field label="Currency" error={errors["currency_code"]}>
+            {(p) => <Input {...p} maxLength={3} placeholder="USD" value={value.currency} onChange={(e) => patch({ currency: e.target.value.toUpperCase() })} />}
+          </Field>
+          <div className="sm:col-span-2">
+            <Field label="Notes" error={errors["notes"]}>
+              {(p) => <Textarea {...p} value={value.notes} onChange={(e) => patch({ notes: e.target.value })} />}
+            </Field>
+          </div>
         </>
       )}
     </div>

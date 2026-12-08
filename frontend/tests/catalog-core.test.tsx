@@ -303,6 +303,7 @@ describe("duplicate release (409 POSSIBLE_DUPLICATE)", () => {
     renderApp("/add");
     await user.selectOptions(await screen.findByLabelText("Type"), "FILM");
     await user.type(screen.getByLabelText("Title"), "Orchard Field");
+    await user.click(screen.getByRole("button", { name: /^Barcodes & IDs/ }));
     await user.click(screen.getByRole("button", { name: "Add barcode or ID" }));
     await user.selectOptions(screen.getByLabelText("Identifier 1 kind"), "UPC_A");
     await user.type(screen.getByLabelText("Identifier 1 code"), "099999000078");

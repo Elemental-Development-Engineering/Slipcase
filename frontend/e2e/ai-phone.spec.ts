@@ -34,6 +34,7 @@ test("AI screens: 44 px tap targets and no horizontal scroll at 360 and 320 px",
   await sweep(page, "AI suggestion review (new entry)");
   await page.getByRole("button", { name: "Use these in the form" }).click();
   await expect(page.getByTestId("ai-in-use")).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Edition & series details/ })).toHaveAttribute("aria-expanded", "true");
   await sweep(page, "Add page prefilled from AI");
 
   // A photo on a Work: the per-photo button and the dialog.

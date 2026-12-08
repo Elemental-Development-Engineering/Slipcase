@@ -254,6 +254,7 @@ describe("manual add", () => {
     renderApp("/add");
 
     await user.type(await screen.findByLabelText("Title"), "Dune");
+    await user.click(screen.getByRole("button", { name: /^Edition & series details/ }));
     await user.type(screen.getByLabelText(/Year first published/), "1965");
     await user.click(screen.getByRole("button", { name: "Add creator" }));
     await user.type(screen.getByLabelText("Creator 1 name"), "Frank Herbert");
@@ -280,6 +281,79 @@ describe("manual add", () => {
         formats: [{ code: "PAPERBACK", quantity: null, description: null, technical_notes: null }],
       },
       holding: { ownership_kind: "PHYSICAL", status: "OWNED", condition: "GOOD", location_id: "L2" },
+    });
+  });
+
+  it("discloses edition, identifiers and copy details independently and keeps their values", async () => {
+    mockApi(loggedIn);
+    const user = userEvent.setup();
+    renderApp("/add");
+    const edition = await screen.findByRole("button", { name: /^Edition & series details/ });
+    const ids = screen.getByRole("button", { name: /^Barcodes & IDs/ });
+    const details = screen.getByRole("button", { name: "Owner, dates & purchase" });
+    for (const trigger of [edition, ids, details]) expect(trigger).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByLabelText("Owner")).not.toBeInTheDocument();
+    expect(screen.getByLabelText("Location")).toBeVisible();
+
+    await user.click(ids);
+    await user.click(screen.getByRole("button", { name: "Add barcode or ID" }));
+    await user.type(screen.getByLabelText("Identifier 1 code"), "9780000000026");
+    await user.click(ids);
+    expect(ids).toHaveTextContent("1 code entered");
+    expect(screen.queryByLabelText("Identifier 1 code")).not.toBeInTheDocument();
+    await user.click(ids);
+    expect(screen.getByLabelText("Identifier 1 code")).toHaveValue("9780000000026");
+    await user.click(details);
+    expect(screen.getByLabelText("Owner")).toBeVisible();
+    await user.selectOptions(screen.getByLabelText("Type"), "TV_SERIES");
+    expect(edition).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByRole("button", { name: "Add season" })).toBeVisible();
+    await user.click(edition);
+    expect(screen.queryByRole("button", { name: "Add season" })).not.toBeInTheDocument();
+  });
+
+  it("opens collapsed sections with 422 errors and focuses the first invalid field", async () => {
+    mockApi({
+      ...loggedIn,
+      "POST /api/v1/catalog-entries": apiError(422, "VALIDATION_FAILED", "Invalid", {
+        errors: [
+          { loc: ["body", "release", "edition_name"], code: "invalid", message: "Review the edition name." },
+          { loc: ["body", "holding", "notes"], code: "invalid", message: "Review the copy notes." },
+        ],
+      }),
+    });
+    const user = userEvent.setup();
+    renderApp("/add");
+    await user.type(await screen.findByLabelText("Title"), "Dune");
+    expect(screen.queryByLabelText("Edition")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    const edition = await screen.findByLabelText("Edition");
+    expect(edition).toHaveAccessibleDescription("Review the edition name.");
+    expect(edition).toHaveFocus();
+    expect(screen.getByLabelText("Notes")).toHaveAccessibleDescription("Review the copy notes.");
+    expect(screen.getByRole("button", { name: /^Barcodes & IDs/ })).toHaveAttribute("aria-expanded", "false");
+  });
+
+  it("toggles common formats in the existing editor and keeps quantities on other rows", async () => {
+    const api = mockApi({ ...loggedIn, "POST /api/v1/catalog-entries": created });
+    const user = userEvent.setup();
+    renderApp("/add");
+    const paperback = await screen.findByRole("button", { name: "Paperback" });
+    const hardcover = screen.getByRole("button", { name: "Hardcover" });
+    await user.click(paperback);
+    await user.click(hardcover);
+    await user.type(screen.getByLabelText("Format 2 quantity"), "3");
+    expect(paperback).toHaveAttribute("aria-pressed", "true");
+    await user.click(paperback);
+    expect(paperback).toHaveAttribute("aria-pressed", "false");
+    expect(screen.getByLabelText("Format 1")).toHaveValue("HARDCOVER");
+    expect(screen.getByLabelText("Format 1 quantity")).toHaveValue("3");
+    expect(screen.queryByLabelText("Format 2")).not.toBeInTheDocument();
+    await user.type(screen.getByLabelText("Title"), "Dune");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    await screen.findByRole("heading", { name: "Added" });
+    expect(api.callsTo("POST /api/v1/catalog-entries")[0]!.body).toMatchObject({
+      release: { formats: [{ code: "HARDCOVER", quantity: 3 }] },
     });
   });
 

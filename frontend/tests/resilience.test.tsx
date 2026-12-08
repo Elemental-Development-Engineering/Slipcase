@@ -230,6 +230,7 @@ describe("R1-09 Add page year validation", () => {
     const user = userEvent.setup();
     renderApp("/add");
     await user.type(await screen.findByLabelText("Title"), "Dune");
+    await user.click(screen.getByRole("button", { name: /^Edition & series details/ }));
     await user.type(screen.getByLabelText(/Year first published/), "nineteen");
     await user.type(screen.getByLabelText("Edition year"), "12345");
     await user.click(screen.getByRole("button", { name: "Save" }));

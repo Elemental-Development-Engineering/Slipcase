@@ -48,6 +48,7 @@ test("describe it: notice, suggestion, edit one field, commit a NEEDS_VERIFICATI
   await page.getByRole("button", { name: "Use these in the form" }).click();
   await expect(page.getByTestId("ai-in-use")).toBeVisible();
   await expect(page.getByLabel("Title", { exact: true })).toHaveValue("The Glass Orchard (E2E edit)");
+  await expect(page.getByRole("button", { name: /^Edition & series details/ })).toHaveAttribute("aria-expanded", "true");
   await expect(page.getByLabel("Edition year")).toHaveValue("2009");
 
   await page.getByLabel(/I own a copy/).uncheck();

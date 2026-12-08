@@ -1,7 +1,7 @@
 import { queryKeys } from "@/lib/api/query-keys";
 import { useSubmission, type DuplicateMatch } from "@/features/library/submission";
 import { tapLink } from "@/lib/utils";
-import { useReducer, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useImperativeHandle, useReducer, useRef, useState, type FormEvent, type ReactNode, type RefObject } from "react";
 import { Link } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { CheckCircle2, CircleHelp, CopyPlus, PackageSearch, PackageX, Sparkles } from "lucide-react";
@@ -140,7 +140,13 @@ interface PanelProps {
   result: ResolveResult;
   onFinished: (f: Finished) => void;
   onRescan: () => void;
+  dismissRef: RefObject<DismissConfirmation | null>;
 }
+
+/** Return true when the sheet can close without handling a pending submission. */
+export type DismissConfirmation = () => boolean;
+
+const actionsClass = "sticky bottom-0 z-10 flex flex-wrap gap-2 rounded-lg border bg-card p-2 shadow-xs";
 
 type SuggestedState = "PROVISIONAL" | "NEEDS_VERIFICATION";
 
@@ -150,7 +156,7 @@ type Step =
   | { type: "confirm"; target: Target; acceptInvalid: boolean; candidate?: Candidate; photoAnalysisId?: string | undefined; keepPhoto?: boolean; suggestedState?: SuggestedState };
 
 /** The four match states plus the confirmation view. Nothing is saved until the user confirms. */
-export function IntakePanel({ scan, hint, result, onFinished, onRescan }: PanelProps) {
+export function IntakePanel({ scan, hint, result, onFinished, onRescan, dismissRef }: PanelProps) {
   const [step, setStep] = useReducer((current: Step, next: Step) => current.type === "confirm" && next.type !== "choose" ? current : next, { type: "choose" });
   const aiStatus = useAiStatus();
   const releases = result.matches.filter((m) => m.kind === "RELEASE" && m.release_id);
@@ -173,6 +179,7 @@ export function IntakePanel({ scan, hint, result, onFinished, onRescan }: PanelP
         acceptInvalid={step.acceptInvalid}
         onCancel={() => setStep({ type: "choose" })}
         onFinished={onFinished}
+        dismissRef={dismissRef}
       />
     );
   }
@@ -312,16 +319,15 @@ export function IntakePanel({ scan, hint, result, onFinished, onRescan }: PanelP
             <p className="text-sm" data-testid="providers-off">
               {providersOffline
                 ? "Online lookups are paused (offline mode), so only your own library was checked. An admin can switch offline mode off to look up Open Library (books) and TMDB (films and TV)."
-                : "Online lookups are off, so only your own library was checked. An admin can turn on Open Library (books) and TMDB (films and TV) in "}
-              {!providersOffline && <Link to="/settings" className="underline">Settings → Metadata sources</Link>}
-              {!providersOffline && "."}
+                : "Online lookups are off, so only your own library was checked. An admin can turn on Open Library (books) and TMDB (films and TV). "}
+              {!providersOffline && <><br /><Link to="/settings" className={tapLink}>Settings → Metadata sources</Link></>}
             </p>
           )}
           {discBarcode && <DiscAdvice />}
         </StateCard>
       )}
 
-      <div className="flex flex-wrap gap-2">
+      <div className={actionsClass}>
         {result.match_status !== "NONE" && (
           <Button type="button" variant="outline" onClick={() => confirm({ kind: "new" })}>
             <PackageSearch className="size-4" aria-hidden /> Create manually
@@ -355,16 +361,21 @@ export function InvalidCodePanel({
   expected,
   onFinished,
   onRescan,
+  dismissRef,
+  replacement,
 }: {
+  replacement: ReactNode;
   scan: ScanResult;
   hint: MediaHint | null;
   message: string;
   expected: string | null;
   onFinished: (f: Finished) => void;
   onRescan: () => void;
+  dismissRef: RefObject<DismissConfirmation | null>;
 }) {
-  const [view, show] = useReducer((_: "invalid" | "confirm", next: "invalid" | "confirm") => next, "invalid");
-  if (view === "confirm") {
+  type InvalidView = { kind: "invalid" } | { kind: "confirm" };
+  const [view, show] = useReducer((_: InvalidView, next: InvalidView) => next, { kind: "invalid" });
+  if (view.kind === "confirm") {
     return (
       <ConfirmAdd
         target={{ kind: "new" }}
@@ -372,8 +383,9 @@ export function InvalidCodePanel({
         hint={hint}
         result={null}
         acceptInvalid
-        onCancel={() => show("invalid")}
+        onCancel={() => show({ kind: "invalid" })}
         onFinished={onFinished}
+        dismissRef={dismissRef}
       />
     );
   }
@@ -403,7 +415,7 @@ export function InvalidCodePanel({
           Rescan
         </Button>
         {expected && (
-          <Button type="button" variant="outline" onClick={() => show("confirm")}>
+          <Button type="button" variant="outline" onClick={() => show({ kind: "confirm" })}>
             Keep as unverified code
           </Button>
         )}
@@ -411,6 +423,7 @@ export function InvalidCodePanel({
           Skip
         </Button>
       </div>
+      {replacement}
     </div>
   );
 }
@@ -479,6 +492,7 @@ function ConfirmAdd({
   acceptInvalid,
   onCancel,
   onFinished,
+  dismissRef,
 }: {
   target: Target;
   candidate?: Candidate | null;
@@ -494,6 +508,7 @@ function ConfirmAdd({
   acceptInvalid: boolean;
   onCancel: () => void;
   onFinished: (f: Finished) => void;
+  dismissRef: RefObject<DismissConfirmation | null>;
 }) {
   const qc = useQueryClient();
   const ref = useReferenceData();
@@ -509,6 +524,23 @@ function ConfirmAdd({
   const networkFailure = submission.status === "network_error" ? submission.retry : null;
   const keys = useRef(new SubmissionKey());
   const [keepPhoto, setKeepPhoto] = useState(keepPhotoByDefault);
+
+  function saveForLater() {
+    if (!networkFailure) return;
+    onFinished({
+      outcome: "pending",
+      title: form.title.trim() || (target.kind !== "new" ? target.label : null),
+      detail: "No response from the server. Retry to confirm it was saved.",
+      retry: networkFailure,
+    });
+  }
+
+  useImperativeHandle(dismissRef, () => () => {
+    if (busy) return false;
+    if (!networkFailure) return true;
+    saveForLater();
+    return false;
+  });
 
   const newRelease = target.kind !== "release";
 
@@ -594,24 +626,6 @@ function ConfirmAdd({
           </ul>
         </Alert>
       )}
-      {networkFailure && (
-        <div className="flex flex-wrap gap-2">
-          <Button
-            type="button"
-            variant="outline"
-            onClick={() =>
-              onFinished({
-                outcome: "pending",
-                title: form.title.trim() || (target.kind !== "new" ? target.label : null),
-                detail: "No response from the server. Retry to confirm it was saved.",
-                retry: networkFailure,
-              })
-            }
-          >
-            Save for later
-          </Button>
-        </div>
-      )}
       {duplicates && (
         <Alert variant="warning" data-testid="possible-duplicate">
           <p className="font-medium">This code is already on another edition in the library.</p>
@@ -665,16 +679,20 @@ function ConfirmAdd({
         </>
       )}
       <HoldingFields compact value={form.holding} onChange={(holding) => setForm({ ...form, holding })} errors={holdingErrors} />
-      <div className="flex flex-wrap gap-2">
+      <div className={actionsClass}>
         <Button type="submit" disabled={busy}>
           {busy ? "Saving…" : "Add this copy"}
         </Button>
-        <Button type="button" variant="outline" onClick={onCancel} disabled={busy}>
-          Back
-        </Button>
-        <Button type="button" variant="outline" disabled={busy} onClick={() => onFinished({ outcome: "skipped", title: form.title.trim() || null })}>
-          Skip
-        </Button>
+        {networkFailure ? (
+          <Button type="button" variant="outline" onClick={saveForLater}>Save for later</Button>
+        ) : (
+          <>
+            <Button type="button" variant="outline" onClick={onCancel} disabled={busy}>Back</Button>
+            <Button type="button" variant="outline" disabled={busy} onClick={() => onFinished({ outcome: "skipped", title: form.title.trim() || null })}>
+              Skip
+            </Button>
+          </>
+        )}
       </div>
       </fieldset>
     </form>

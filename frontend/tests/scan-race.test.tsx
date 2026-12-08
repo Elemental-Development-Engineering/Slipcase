@@ -4,6 +4,7 @@ import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useCameraScanner } from "@/features/scan/useCameraScanner";
 import { resetSessionForTests } from "@/features/scan/session";
+import { clearSession } from "@/features/scan/session";
 import { loggedIn, mockApi, renderApp } from "./helpers";
 
 // The decoder returns whatever `camera.hits` holds, so a test can "show a barcode to the camera".
@@ -79,7 +80,7 @@ afterEach(() => {
 });
 
 async function typeCode(user: ReturnType<typeof userEvent.setup>, code: string) {
-  const open = screen.queryByRole("button", { name: "Enter code" });
+  const open = screen.queryByRole("button", { name: "Enter code", expanded: false });
   if (open) await user.click(open);
   const box = screen.getByRole("textbox", { name: "Enter code" });
   await user.clear(box);
@@ -153,6 +154,8 @@ describe("R1-02: one input owns the current item", () => {
     await screen.findByLabelText("Enter code");
 
     await typeCode(user, "9780000000026"); // slow
+    const loading = screen.getByRole("dialog", { name: "Barcode lookup" });
+    expect(within(loading).getByRole("status")).toHaveTextContent("Looking up 9780000000026");
     await typeCode(user, "9780000000033"); // newer, answers first
     expect(await screen.findByTestId("state-known")).toBeInTheDocument();
     api.set("POST /api/v1/intake/resolve", { body: resolvedBody() });
@@ -162,6 +165,33 @@ describe("R1-02: one input owns the current item", () => {
     });
     expect(screen.getByTestId("state-known")).toBeInTheDocument();
     expect(screen.queryByTestId("state-none")).not.toBeInTheDocument();
+  });
+
+  it("closing the lookup drops a response that arrives afterwards", async () => {
+    vi.spyOn(window, "isSecureContext", "get").mockReturnValue(false);
+    const api = mockApi({ ...loggedIn, "POST /api/v1/intake/resolve": { body: resolvedBody() } });
+    const mocked = globalThis.fetch;
+    let release!: () => void;
+    const slow = new Promise<void>((resolve) => { release = resolve; });
+    vi.stubGlobal("fetch", async (input: Request | string) => {
+      const req = input instanceof Request ? input : new Request(input);
+      if (new URL(req.url, "http://localhost").pathname.endsWith("/intake/resolve")) await slow;
+      return mocked(req);
+    });
+    const user = userEvent.setup();
+    renderApp("/scan");
+    await screen.findByLabelText("Enter code");
+    await typeCode(user, "9780000000026");
+    const dialog = screen.getByRole("dialog", { name: "Barcode lookup" });
+    await user.keyboard("{Escape}");
+    expect(dialog).not.toBeInTheDocument();
+    expect(screen.getByTestId("toast")).toHaveTextContent("Ready to scan");
+    await act(async () => {
+      release();
+      await waitFor(() => expect(api.callsTo("POST /api/v1/intake/resolve")).toHaveLength(1));
+    });
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(screen.getByRole("textbox", { name: "Enter code" })).toBeVisible();
   });
 });
 
@@ -181,7 +211,8 @@ describe("R1-04: the confirm form survives Clear list", () => {
     await typeCode(user, "9780000000033");
     await user.click(await screen.findByRole("button", { name: "Create manually" }));
     await user.type(await screen.findByLabelText("Title"), "Second, in progress");
-    await user.click(within(screen.getByRole("region", { name: "Recent results" })).getByRole("button", { name: "Clear list" }));
+    expect(screen.queryByRole("button", { name: /^Recent/ })).not.toBeInTheDocument();
+    act(() => clearSession());
     expect(screen.getByLabelText("Title")).toHaveValue("Second, in progress");
   });
 });

@@ -238,6 +238,8 @@ describe("candidate preview and confirmation (M7-05)", () => {
     await user.click(screen.getByRole("button", { name: "Use these in the form" }));
 
     expect(screen.getByLabelText("Title")).toHaveValue("Edited Orchard");
+    expect(screen.getByRole("button", { name: /^Edition & series details/ })).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByRole("button", { name: /^Barcodes & IDs/ })).toHaveAttribute("aria-expanded", "true");
     expect(screen.getByLabelText("Edition year")).toHaveValue("");
     expect(screen.getByLabelText("How well known")).toHaveValue("NEEDS_VERIFICATION");
     expect(screen.getByTestId("ai-in-use")).toHaveTextContent(/AI suggestion/);

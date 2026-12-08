@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { apiJson, ensureLocation, horizontalOverflow, login, makeJpeg, undersizedControls } from "./support";
+import { apiJson, ensureLocation, horizontalOverflow, isbn13, login, makeJpeg, undersizedControls } from "./support";
 
 // The spec's phone rule: on every screen this file visits, every visible interactive element is at
 // least 44x44 px below the `sm` breakpoint (each line box of a wrapped link counts), and no page
@@ -193,8 +193,35 @@ test("every main screen: 44 px tap targets and no horizontal scroll at 360 and 3
 
   await visit(page, "/add", () => expect(page.getByRole("heading", { level: 1 })).toBeVisible());
   await sweep(page, "Add");
-  await visit(page, "/scan", () => expect(page.getByRole("heading", { level: 1 })).toBeVisible());
-  await sweep(page, "Scan");
+  const save = page.getByRole("button", { name: "Save", exact: true });
+  await expect(save).toBeInViewport({ ratio: 1 });
+  await page.getByRole("button", { name: "Paperback", exact: true }).click();
+  await page.getByRole("button", { name: "Add creator" }).click();
+  await page.getByRole("button", { name: /^Barcodes & IDs/ }).click();
+  await page.getByRole("button", { name: "Add barcode or ID" }).click();
+  await page.getByRole("button", { name: "Owner, dates & purchase" }).click();
+  await page.getByLabel("Type", { exact: true }).selectOption("TV_SERIES");
+  await page.getByRole("button", { name: "Add season" }).click();
+  await sweep(page, "Add with optional details and rows");
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await expect(save).toBeInViewport({ ratio: 1 });
+  await page.addInitScript(() => {
+    if (navigator.mediaDevices) {
+      navigator.mediaDevices.getUserMedia = async () => { throw new DOMException("Camera permission denied", "NotAllowedError"); };
+    }
+  });
+  await visit(page, "/scan", () => expect(page.getByRole("textbox", { name: "Enter code" })).toBeVisible());
+  await sweep(page, "Scan fallback");
+  await page.getByRole("textbox", { name: "Enter code" }).fill(isbn13("977777777"));
+  await page.getByRole("button", { name: "Look up" }).click();
+  const scanResult = page.getByRole("dialog", { name: "Scan result" });
+  await scanResult.getByRole("button", { name: "Create manually" }).click();
+  await sweep(page, "Scan confirmation");
+  await expect(scanResult.getByRole("button", { name: "Add this copy" })).toBeInViewport({ ratio: 1 });
+  await scanResult.getByRole("button", { name: "Skip" }).click();
+  await page.getByRole("button", { name: "Recent 1" }).click();
+  await expect(page.getByRole("dialog", { name: "Recent scans" })).toBeVisible();
+  await sweep(page, "Recent scans");
   await visit(page, "/places", () => expect(page.getByRole("heading", { level: 1 })).toBeVisible());
   await sweep(page, "Places");
   await visit(page, `/locations/${shelf.id}`, () => expect(page.getByRole("heading", { level: 1 })).toBeVisible());

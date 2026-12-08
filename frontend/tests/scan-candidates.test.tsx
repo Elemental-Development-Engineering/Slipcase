@@ -184,7 +184,9 @@ describe("scan intake with provider candidates", () => {
     expect(items[0]!.retry.key).toBeTruthy();
     // And the retry reuses that key against the server.
     api.set("POST /api/v1/intake/commit", committed);
-    await userEvent.click(await screen.findByRole("button", { name: "Retry" }));
+    await user.click(screen.getByRole("button", { name: "Recent 1" }));
+    const recent = screen.getByRole("dialog", { name: "Recent scans" });
+    await user.click(within(recent).getByRole("button", { name: "Retry" }));
     await waitFor(() => expect(api.callsTo("POST /api/v1/intake/commit").length).toBeGreaterThan(0));
     expect(api.callsTo("POST /api/v1/intake/commit").at(-1)!.headers.get("Idempotency-Key")).toBe(items[0]!.retry.key);
   });

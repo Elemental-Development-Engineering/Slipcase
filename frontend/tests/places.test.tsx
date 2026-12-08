@@ -51,6 +51,7 @@ describe("add flow series", () => {
     const user = userEvent.setup();
     renderApp("/add");
     await user.type(await screen.findByLabelText("Title"), "Dune");
+    await user.click(screen.getByRole("button", { name: /^Edition & series details/ }));
     await user.click(screen.getByRole("button", { name: /Add series/ }));
     await user.type(screen.getByLabelText("Series 1 name"), "Dune Chronicles");
     await user.type(screen.getByLabelText("Series 1 label"), "Book 1");

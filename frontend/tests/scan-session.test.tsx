@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, screen, waitFor } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { api } from "@/lib/api/client";
 import { recordItem, resetSessionForTests } from "@/features/scan/session";
@@ -32,7 +32,14 @@ describe("R1-05: the scan session belongs to one signed-in user", () => {
     await screen.findByLabelText("Enter code");
     act(() => void recordItem({ code: "9780000000026", title: null, outcome: "pending", retry: { body: retryBody, key: "k-1" } }));
     expect(scanKeys()).toEqual([expect.stringContaining("u1")]);
-    expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument();
+    expect(screen.queryByTestId("recent-list")).not.toBeInTheDocument();
+    const trigger = screen.getByRole("button", { name: "Recent 1" });
+    await user.click(trigger);
+    const recent = within(screen.getByRole("dialog", { name: "Recent scans" }));
+    expect(recent.getByRole("button", { name: "Retry" })).toBeInTheDocument();
+    expect(recent.getByRole("checkbox", { name: "Beep" })).not.toBeChecked();
+    await user.keyboard("{Escape}");
+    expect(trigger).toHaveFocus();
 
     await openMore(user);
     await user.click(screen.getByRole("button", { name: /Sign out/ }));
@@ -51,7 +58,7 @@ describe("R1-05: the scan session belongs to one signed-in user", () => {
     mockApi({ ...loggedIn, "GET /api/v1/auth/me": { body: { ...meBody, user: { ...adminUser, id: "u2", username: "bob" } } } });
     renderApp("/scan");
     await screen.findByLabelText("Enter code");
-    expect(screen.queryByTestId("recent-list")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Recent/ })).not.toBeInTheDocument();
     expect(screen.getByTestId("added-count")).toHaveTextContent("0");
   });
 
@@ -65,7 +72,7 @@ describe("R1-05: the scan session belongs to one signed-in user", () => {
     await act(async () => {
       await api.GET("/api/v1/locations", { params: { query: {} } } as never).catch(() => undefined);
     });
-    await waitFor(() => expect(screen.queryByTestId("recent-list")).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.queryByRole("button", { name: /^Recent/ })).not.toBeInTheDocument());
     expect(scanKeys()).toHaveLength(1);
     expect(JSON.stringify(Object.entries(sessionStorage))).toContain("k-2");
   });

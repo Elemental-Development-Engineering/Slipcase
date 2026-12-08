@@ -30,6 +30,22 @@ describe("skip link", () => {
 });
 
 describe("add form", () => {
+  it("opens and closes optional details from the keyboard", async () => {
+    mockApi(loggedIn);
+    const user = userEvent.setup();
+    renderApp("/add");
+    const section = await screen.findByRole("button", { name: /^Edition & series details/ });
+    section.focus();
+    await user.keyboard("{Enter}");
+    expect(section).toHaveAttribute("aria-expanded", "true");
+    await user.tab();
+    expect(screen.getByLabelText(/Year first published/)).toHaveFocus();
+    await user.tab({ shift: true });
+    await user.keyboard(" ");
+    expect(section).toHaveAttribute("aria-expanded", "false");
+    expect(section).toHaveFocus();
+  });
+
   it("moves focus to the first field with a problem after a failed save", async () => {
     mockApi({
       ...loggedIn,

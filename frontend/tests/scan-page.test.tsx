@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { screen, waitFor } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { adminUser, loggedIn, meBody, mockApi, renderApp } from "./helpers";
 
@@ -40,7 +40,12 @@ describe("Scan page", () => {
     await userEvent.type(screen.getByLabelText("Enter code"), "978-0-00-000002-6");
     await userEvent.click(screen.getByRole("button", { name: "Look up" }));
 
-    expect(await screen.findByTestId("state-known")).toHaveTextContent("Matching release");
+    const result = await screen.findByRole("dialog", { name: "Scan result" });
+    expect(within(result).getByTestId("state-known")).toHaveTextContent("Matching release");
+    await userEvent.click(within(result).getByRole("button", { name: "Skip" }));
+    expect(result).not.toBeInTheDocument();
+    expect(screen.getByTestId("toast")).toHaveTextContent("Skipped");
+    expect(screen.getByTestId("added-count")).toHaveTextContent("0");
     expect(api.callsTo("POST /api/v1/intake/resolve")).toHaveLength(1);
     expect(api.callsTo("POST /api/v1/intake/resolve")[0]!.body).toEqual({
       raw_code: "9780000000026",

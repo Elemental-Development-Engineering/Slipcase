@@ -97,8 +97,9 @@ async function describeIt(a: ReturnType<typeof analysis>) {
   const box = await screen.findByLabelText("Enter code");
   await user.type(box, "9780000000019");
   await user.click(screen.getByRole("button", { name: "Look up" }));
-  await user.click(await screen.findByRole("button", { name: /Describe it/ }));
-  const gate = await screen.findByRole("form", { name: "Ask AI" });
+  const sheet = await screen.findByRole("dialog", { name: "Scan result" });
+  await user.click(within(sheet).getByRole("button", { name: /Describe it/ }));
+  const gate = await within(sheet).findByRole("form", { name: "Ask AI" });
   await user.type(within(gate).getByLabelText("Describe it"), "The Glass Orchard");
   await user.click(within(gate).getByRole("checkbox", { name: /I understand/ }));
   await user.click(within(gate).getByRole("button", { name: "Send to AI" }));
