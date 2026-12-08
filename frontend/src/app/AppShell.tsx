@@ -1,6 +1,8 @@
 import { queryKeys } from "@/lib/api/query-keys";
+import { DisplaySheet } from "@/components/DisplaySheet";
 import { ServerUnavailable } from "@/components/ServerUnavailable";
-import { useEffect, useId, useRef, useState, type ComponentType } from "react";
+import { SlipcaseMark } from "@/components/SlipcaseMark";
+import { useEffect, useId, useReducer, useRef, useState, type ComponentType } from "react";
 import { Link, NavLink, Navigate, Outlet, useLocation, useNavigate } from "react-router";
 import { useQuery } from "@tanstack/react-query";
 import { BookOpen, BookOpenCheck, ClipboardCheck, LogOut, MapPin, Menu, Plus, ScanBarcode, Settings as SettingsIcon, UserRound } from "lucide-react";
@@ -160,6 +162,13 @@ export function RequireAdmin() {
   return isAdmin ? <Outlet /> : <Navigate to="/library" replace />;
 }
 
+type DisplaySheetState = { status: "open" } | { status: "closed" };
+type DisplaySheetAction = { type: "open" } | { type: "close" };
+
+function displaySheetReducer(_state: DisplaySheetState, action: DisplaySheetAction): DisplaySheetState {
+  return action.type === "open" ? { status: "open" } : { status: "closed" };
+}
+
 function AppShell() {
   const { me, isAdmin, canWriteCatalog, canReview } = useAuth();
   const pending = usePendingCount(canReview);
@@ -168,6 +177,7 @@ function AppShell() {
   const location = useLocation();
   const initialNotice = (location.state as { notice?: { base_url: string } } | null)?.notice ?? null;
   const [notice, setNotice] = useState(initialNotice);
+  const [displaySheet, dispatchDisplaySheet] = useReducer(displaySheetReducer, { status: "closed" });
 
   // Admins see a banner while no base URL is configured (ADR-0010).
   const settings = useQuery({
@@ -185,7 +195,7 @@ function AppShell() {
           #hash link, so the router's URL is untouched. Hidden until it has focus. */}
       <a
         href="#main"
-        className="sr-only focus:not-sr-only focus:fixed focus:left-2 focus:top-2 focus:z-50 focus:rounded-md focus:border focus:bg-background focus:px-3 focus:py-2 focus:text-sm"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-2 focus:top-2 focus:z-50 focus:inline-flex focus:min-h-11 focus:min-w-11 focus:items-center focus:rounded-xl focus:border focus:bg-background focus:px-3 focus:text-sm"
         onClick={(e) => {
           e.preventDefault();
           const main = document.getElementById("main");
@@ -195,12 +205,10 @@ function AppShell() {
       >
         Skip to content
       </a>
-      <header className="sticky top-0 z-10 border-b bg-background/95 backdrop-blur">
+      <header className="sc-glass sticky top-0 z-10 border-b">
         <div className="mx-auto flex max-w-5xl items-center px-1 py-2 sm:gap-2 sm:px-4">
           <Link to="/library" className="inline-flex min-h-11 min-w-11 items-center justify-center px-1 font-serif text-xl sm:mr-2 sm:px-0">
-            <span aria-hidden className="sm:hidden">
-              A
-            </span>
+            <SlipcaseMark className="size-7 sm:hidden" />
             <span className="sr-only sm:not-sr-only">Slipcase</span>
           </Link>
           <nav aria-label="Main" className="flex flex-1 items-center sm:gap-1">
@@ -277,12 +285,21 @@ function AppShell() {
         <main id="main" tabIndex={-1} className="outline-none">
           <Outlet />
         </main>
-        <footer className="border-t pt-4 text-xs text-muted-foreground">
+        <footer className="flex flex-wrap items-center justify-between gap-x-3 border-t pt-4 text-xs text-muted-foreground">
           <Link className="inline-flex min-h-11 items-center underline" to="/about/data-sources">
             About data sources
           </Link>
+          <button
+            type="button"
+            aria-haspopup="dialog"
+            className="min-h-11 min-w-11 underline"
+            onClick={() => dispatchDisplaySheet({ type: "open" })}
+          >
+            Display preferences
+          </button>
         </footer>
       </div>
+      <DisplaySheet open={displaySheet.status === "open"} onClose={() => dispatchDisplaySheet({ type: "close" })} />
     </div>
   );
 }

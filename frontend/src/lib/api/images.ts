@@ -35,7 +35,10 @@ export const IMAGE_ROLES: { value: ImageRole; label: string }[] = [
 
 /** The server-provided `variants[].url` for a size (authenticated; cookie auth works in an <img>). */
 export function variantSrc(img: Pick<ImageView, "variants">, size: 320 | 1200): string | undefined {
-  const raw = img.variants.find((v) => v.size === size)?.url;
+  return sameOriginImageSrc(img.variants.find((v) => v.size === size)?.url);
+}
+
+export function sameOriginImageSrc(raw: string | null | undefined): string | undefined {
   if (!raw) return undefined;
   try {
     const url = new URL(raw, window.location.origin);

@@ -1,37 +1,75 @@
 @import "tailwindcss";
 
-@custom-variant dark (&:where(.dark, .dark *));
+@custom-variant dark (&:where(.dark, .dark *, [data-theme="dark"], [data-theme="dark"] *, [data-theme="amoled"], [data-theme="amoled"] *));
 
 :root {
-  --background: oklch(0.985 0.003 90);
-  --foreground: oklch(0.22 0.01 260);
-  --muted: oklch(0.955 0.004 90);
-  --muted-foreground: oklch(0.45 0.01 260);
-  --border: oklch(0.89 0.006 90);
-  --card: oklch(1 0 0);
-  --accent: oklch(0.45 0.09 195);
-  --accent-foreground: oklch(0.99 0 0);
-  --danger: oklch(0.5 0.19 27);
-  --danger-bg: oklch(0.97 0.02 27);
-  --warn-bg: oklch(0.97 0.04 85);
-  --ring: oklch(0.55 0.12 195);
+  color-scheme: light;
+  --background: light-dark(#f8f5ec, #0b1115);
+  --card: light-dark(#fffdf8, #111a20);
+  --muted: light-dark(#f0eadc, #162229);
+  --border: light-dark(#d5cbb8, #263740);
+  --border-strong: light-dark(#9b9382, #4d6470);
+  --foreground: light-dark(#182226, #eef2ec);
+  --muted-foreground: light-dark(#47565a, #b4c3bf);
+  --surface-glass: light-dark(rgba(248, 245, 236, 0.88), rgba(11, 17, 21, 0.88));
+  --ok: light-dark(#25653b, #78d49a);
+  --ok-bg: light-dark(#e7f4ec, rgba(120, 212, 154, 0.14));
+  --warn: light-dark(#8a5400, #f0b849);
+  --warn-bg: light-dark(#fcf2dc, rgba(240, 184, 73, 0.15));
+  --danger: light-dark(#a13d32, #f29887);
+  --danger-bg: light-dark(#fbeae8, rgba(242, 152, 135, 0.15));
+  --brass: light-dark(#935e15, #d4a359);
+  --brass-soft: light-dark(#f5e8d4, #322919);
 }
 
 @media (prefers-color-scheme: dark) {
-  :root {
-    --background: oklch(0.19 0.008 260);
-    --foreground: oklch(0.95 0.004 90);
-    --muted: oklch(0.25 0.008 260);
-    --muted-foreground: oklch(0.72 0.01 260);
-    --border: oklch(0.33 0.01 260);
-    --card: oklch(0.22 0.008 260);
-    --accent: oklch(0.72 0.1 195);
-    --accent-foreground: oklch(0.17 0.01 260);
-    --danger: oklch(0.75 0.15 27);
-    --danger-bg: oklch(0.27 0.05 27);
-    --warn-bg: oklch(0.28 0.04 85);
-    --ring: oklch(0.72 0.1 195);
+  :root:not([data-theme="light"], [data-theme="amoled"]) {
+    color-scheme: dark;
   }
+}
+
+:root.dark:not([data-theme="light"]),
+[data-theme="dark"],
+[data-theme="amoled"] {
+  color-scheme: dark;
+}
+
+[data-theme="amoled"] {
+  --background: #000000;
+  --card: #0d0f12;
+  --muted: #161920;
+  --border: #252a35;
+  --border-strong: #424a5c;
+  --foreground: #f4f5f2;
+  --muted-foreground: #a5adbc;
+  --surface-glass: rgba(0, 0, 0, 0.90);
+}
+
+:where(:root, [data-accent]) {
+  --accent: light-dark(#166568, #38b2ac);
+  --accent-soft: light-dark(#e5f0eb, #142c2f);
+  --accent-foreground: light-dark(#fffdf8, #0b1115);
+  --ring: var(--accent);
+}
+
+[data-accent="terracotta"] {
+  --accent: light-dark(#974a37, #f19e85);
+  --accent-soft: light-dark(#f6e7df, #352521);
+}
+
+[data-accent="indigo"] {
+  --accent: light-dark(#4a51a0, #aeb5f8);
+  --accent-soft: light-dark(#ecebfa, #252940);
+}
+
+[data-accent="forest"] {
+  --accent: light-dark(#3e6137, #a6c78f);
+  --accent-soft: light-dark(#e9efdf, #253125);
+}
+
+[data-accent="plum"] {
+  --accent: light-dark(#79476b, #e0a7cf);
+  --accent-soft: light-dark(#f4e7ef, #382637);
 }
 
 @theme inline {
@@ -40,15 +78,51 @@
   --color-muted: var(--muted);
   --color-muted-foreground: var(--muted-foreground);
   --color-border: var(--border);
+  --color-border-strong: var(--border-strong);
   --color-card: var(--card);
   --color-accent: var(--accent);
+  --color-accent-soft: var(--accent-soft);
   --color-accent-foreground: var(--accent-foreground);
   --color-danger: var(--danger);
   --color-danger-bg: var(--danger-bg);
+  --color-ok: var(--ok);
+  --color-ok-bg: var(--ok-bg);
+  --color-warn: var(--warn);
   --color-warn-bg: var(--warn-bg);
+  --color-brass: var(--brass);
+  --color-brass-soft: var(--brass-soft);
+  --color-surface-glass: var(--surface-glass);
   --color-ring: var(--ring);
   --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   --font-serif: ui-serif, Georgia, "Times New Roman", serif;
+}
+
+@utility no-scrollbar {
+  scrollbar-width: none;
+
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+@utility sc-glass {
+  background: var(--surface-glass);
+  backdrop-filter: blur(12px);
+}
+
+@utility sc-cover-sheen {
+  &::after {
+    position: absolute;
+    inset: 0 auto 0 0;
+    width: 9%;
+    background: linear-gradient(90deg, rgb(0 0 0 / 26%), rgb(255 255 255 / 13%) 45%, rgb(0 0 0 / 14%) 85%, transparent);
+    content: "";
+    pointer-events: none;
+  }
+}
+
+@utility pb-safe {
+  padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
 }
 
 @layer base {

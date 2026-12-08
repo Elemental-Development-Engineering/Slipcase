@@ -20,6 +20,7 @@ import { SessionPage } from "@/features/activity/SessionPage";
 import { AccountPage } from "@/features/account/AccountPage";
 import { ReviewListPage } from "@/features/review/ReviewListPage";
 import { ReviewPage } from "@/features/review/ReviewPage";
+import { DisplayProvider } from "@/lib/display";
 import { RequireAdmin, RequireAuth, RequireCatalogWrite, RequireReview } from "./AppShell";
 import { HostNotAllowedNotice } from "./HostNotAllowed";
 
@@ -35,9 +36,15 @@ function NotFound() {
   );
 }
 
-/** Routes only. The caller provides the Router and QueryClientProvider. */
+/** The caller provides the Router and QueryClientProvider. */
 export function App() {
-  return <ErrorBoundary><AppRoutes /></ErrorBoundary>;
+  return (
+    <ErrorBoundary>
+      <DisplayProvider>
+        <AppRoutes />
+      </DisplayProvider>
+    </ErrorBoundary>
+  );
 }
 
 function AppRoutes() {

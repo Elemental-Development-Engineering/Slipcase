@@ -34,6 +34,46 @@ async function visit(page: Page, path: string, ready: () => Promise<unknown>): P
   await ready();
 }
 
+test("display preferences fit phones and follow the system scheme until overridden", async ({ page }) => {
+  await page.emulateMedia({ colorScheme: "dark" });
+  await login(page);
+  const root = page.locator("html");
+  const body = page.locator("body");
+  await expect(root).toHaveAttribute("data-theme", "dark");
+  await expect(body).toHaveCSS("background-color", "rgb(11, 17, 21)");
+
+  await page.emulateMedia({ colorScheme: "light" });
+  await expect(root).toHaveAttribute("data-theme", "light");
+  await expect(body).toHaveCSS("background-color", "rgb(248, 245, 236)");
+  const opener = page.getByRole("button", { name: "Display preferences" });
+  await opener.click();
+  const sheet = page.getByRole("dialog", { name: "Display preferences" });
+  await expect(sheet.getByRole("button", { name: "System" })).toBeFocused();
+  await sweep(page, "Display preferences");
+  const mobile = (await sheet.boundingBox())!;
+  expect(mobile.x).toBe(0);
+  expect(mobile.width).toBe(320);
+  expect(mobile.y + mobile.height).toBe(740);
+  expect(mobile.height).toBeLessThanOrEqual(740 * 0.85);
+
+  await sheet.getByRole("button", { name: "AMOLED" }).click();
+  await sheet.getByRole("button", { name: "Plum" }).click();
+  await expect(body).toHaveCSS("background-color", "rgb(0, 0, 0)");
+  await expect(root).toHaveAttribute("data-accent", "plum");
+  await page.setViewportSize({ width: 1024, height: 740 });
+  const desktop = (await sheet.boundingBox())!;
+  expect(desktop.height).toBe(740);
+  expect(desktop.x + desktop.width).toBe(1024);
+  expect(desktop.width).toBeLessThan(1024);
+
+  await page.keyboard.press("Escape");
+  await expect(sheet).toBeHidden();
+  await expect(opener).toBeFocused();
+  await page.reload();
+  await expect(root).toHaveAttribute("data-theme", "amoled");
+  await expect(root).toHaveAttribute("data-accent", "plum");
+});
+
 test("every main screen: 44 px tap targets and no horizontal scroll at 360 and 320 px", async ({ page }) => {
   await login(page);
   await ensureLocation(page, "E2E Shelf");

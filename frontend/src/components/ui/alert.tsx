@@ -2,11 +2,11 @@ import * as React from "react";
 import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "@/lib/utils";
 
-const alertVariants = cva("rounded-md border p-3 text-sm", {
+const alertVariants = cva("rounded-xl border p-3 text-sm shadow-xs", {
   variants: {
     variant: {
       info: "bg-muted",
-      warning: "bg-warn-bg",
+      warning: "bg-warn-bg text-warn",
       danger: "border-danger bg-danger-bg text-danger",
     },
   },
