@@ -95,8 +95,25 @@ test("every main screen: 44 px tap targets and no horizontal scroll at 360 and 3
     await expect(panel.getByTestId("photo")).toHaveCount(n);
   }
 
-  await visit(page, "/library", () => expect(page.getByRole("link", { name: /E2E Phone Sweep/ }).first()).toBeVisible());
-  await sweep(page, "Library");
+  await visit(page, `/library?q=E2E+Phone+Sweep&location_id=${shelf.id}&view=cozy`, () => expect(page.getByRole("link", { name: /E2E Phone Sweep/ }).first()).toBeVisible());
+  await expect(page.getByRole("button", { name: "Remove Location: E2E Shelf filter" })).toBeVisible();
+  await sweep(page, "Library, cozy view with filters");
+  const filters = page.getByRole("button", { name: /^Filters/ });
+  await filters.click();
+  const sheet = page.getByRole("dialog", { name: "Filter and sort" });
+  await expect(sheet.getByLabel("Location")).toHaveValue(shelf.id);
+  await expect(sheet.getByRole("button", { name: "Show 1 work" })).toBeInViewport();
+  await sweep(page, "Library, filters open");
+  const panelBounds = (await sheet.boundingBox())!;
+  expect(panelBounds.width).toBe(320);
+  expect(panelBounds.y + panelBounds.height).toBe(740);
+  await sheet.getByRole("button", { name: "Show 1 work" }).click();
+  await expect(filters).toBeFocused();
+  for (const view of ["Compact", "List"] as const) {
+    await page.getByRole("button", { name: view }).click();
+    await expect(page).toHaveURL(new RegExp(`[?&]view=${view.toLowerCase()}(?:&|$)`));
+    await sweep(page, `Library, ${view.toLowerCase()} view`);
+  }
 
   // Table view: a few titles, one long enough to wrap in the title column at 320 px.
   for (const title of ["E2E Phone Table Short", `E2E Phone Table ${"Extraordinarily Long Title ".repeat(4).trim()}`, "E2E Phone Table Third"]) {

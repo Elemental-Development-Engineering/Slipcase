@@ -1,19 +1,38 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter, useNavigate } from "react-router";
 import { App } from "@/app/App";
+import { applyFilterChange, WorkCard } from "@/features/library/LibraryPage";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it } from "vitest";
-import { apiError, loggedIn, mockApi, renderApp } from "./helpers";
+import { afterEach, describe, expect, it } from "vitest";
+import { apiError, loggedIn, meBody, mockApi, renderApp } from "./helpers";
 import { holdingView, page, workDetail, workSummary } from "./fixtures";
 
+const searchRoute = "GET /api/v1/search";
+const withProfiles = {
+  ...loggedIn,
+  "GET /api/v1/auth/me": {
+    body: {
+      ...meBody,
+      effective_scopes: [...meBody.effective_scopes, "activity:read"],
+      profiles: [
+        { person_id: "p2", display_name: "Ben", permission: "edit" },
+        { person_id: "p1", display_name: "Ada", permission: "view" },
+      ],
+    },
+  },
+};
+
 describe("library search", () => {
-  it("restores the search fields and request when navigating Back and Forward", async () => {
-    const api = mockApi({ ...loggedIn, "GET /api/v1/search": { body: page([]) } });
+  afterEach(() => localStorage.removeItem("slipcase.display.v1"));
+
+  it("restores all facets, search, sort, and view while the sheet stays open on Back and Forward", async () => {
+    const api = mockApi({ ...withProfiles, [searchRoute]: { body: page([]) } });
+    const user = userEvent.setup();
     const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
     const routes = [
-      "/library?q=First&creator=Ada&identifier=111&year_from=1900&year_to=1910",
-      "/library?q=Second&creator=Bea&identifier=222&year_from=2000&year_to=2010",
+      "/library?q=First&type=FILM&format=DVD&owned=true&ownership_kind=PHYSICAL&location_id=L2&creator=Ada&identifier=111&year_from=1900&year_to=1910&missing=identifiers&sort=-year&offset=50&view=list",
+      "/library?q=Second&type=BOOK&owned_formats_only=PAPERBACK&ownership_kind=OWNED_FILE&digital_provider_id=P1&metadata_state=VERIFIED&series_id=s1&activity_person_id=p2&activity_state=COMPLETED&creator=Bea&identifier=222&year_from=2000&year_to=2010&sort=relevance&view=table",
     ];
     function History() {
       const navigate = useNavigate();
@@ -22,19 +41,156 @@ describe("library search", () => {
     render(<QueryClientProvider client={client}><MemoryRouter initialEntries={routes}><History /><App /></MemoryRouter></QueryClientProvider>);
     const search = await screen.findByRole("searchbox", { name: "Search the library" });
     expect(search).toHaveValue("Second");
+    await user.click(screen.getByRole("button", { name: /^Filters/ }));
+    const sheet = within(screen.getByRole("dialog", { name: "Filter and sort" }));
+    expect(sheet.getByLabelText("Creator")).toHaveValue("Bea");
     for (const [button, route] of [["Back", routes[0]!], ["Forward", routes[1]!]] as const) {
-      await userEvent.click(screen.getByRole("button", { name: button }));
+      await user.click(screen.getByRole("button", { name: button }));
       const expected = new URL(route, "http://localhost").searchParams;
       expect(search).toHaveValue(expected.get("q"));
-      expect(screen.getByLabelText("Creator")).toHaveValue(expected.get("creator"));
-      expect(screen.getByLabelText(/Identifier \(barcode/)).toHaveValue(expected.get("identifier"));
-      expect(screen.getByLabelText("Year from")).toHaveValue(expected.get("year_from"));
-      expect(screen.getByLabelText("Year to")).toHaveValue(expected.get("year_to"));
+      for (const [label, key] of [
+        ["Type", "type"], ["Creator", "creator"], ["Identifier (barcode, ISBN, ID)", "identifier"],
+        ["Year from", "year_from"], ["Year to", "year_to"], ["Sort by", "sort"], ["Location", "location_id"],
+        ["Digital provider", "digital_provider_id"], ["Series", "series_id"], ["Ownership", "owned"],
+        ["Kind of copy", "ownership_kind"], ["How well known", "metadata_state"], ["Activity of", "activity_person_id"],
+      ]) {
+        expect(sheet.getByLabelText(label!)).toHaveValue(expected.get(key!) ?? "");
+      }
+      if (button === "Back") {
+        expect(within(sheet.getByRole("group", { name: "Has an edition in format" })).getByLabelText("DVD")).toBeChecked();
+        expect(sheet.getByLabelText("Identifiers")).toBeChecked();
+        expect(sheet.queryByLabelText("Their status")).not.toBeInTheDocument();
+        expect(screen.getByRole("button", { name: "List", pressed: true })).toBeInTheDocument();
+      } else {
+        expect(within(sheet.getByRole("group", { name: "Owned only in format" })).getByLabelText("Paperback")).toBeChecked();
+        expect(sheet.getByLabelText("Identifiers")).not.toBeChecked();
+        expect(sheet.getByLabelText("Their status")).toHaveValue("COMPLETED");
+        expect(screen.getByRole("button", { name: "Table", pressed: true })).toBeInTheDocument();
+      }
+      expected.delete("view");
+      expected.set("limit", "50");
+      if (!expected.has("offset")) expected.set("offset", "0");
       await waitFor(() => {
-        const latest = api.callsTo("GET /api/v1/search").at(-1)?.query;
-        for (const [name, value] of expected) expect(latest?.get(name)).toBe(value);
+        const latest = api.callsTo(searchRoute).at(-1)!.query;
+        expect(Object.fromEntries(latest)).toEqual(Object.fromEntries(expected));
       });
     }
+  });
+
+  it("toggles quick filters, resolves ownership conflicts, and clears quick facets in one tap", async () => {
+    const api = mockApi({ ...withProfiles, [searchRoute]: { body: page([workSummary()]) } });
+    const user = userEvent.setup();
+    renderApp("/library?creator=Ada&location_id=L2&owned_formats_only=DVD");
+    const rail = within(await screen.findByRole("group", { name: "Quick filters" }));
+    const chip = (name: string) => rail.getByRole("button", { name });
+    expect(chip("All")).toHaveAttribute("aria-pressed", "true");
+
+    for (const [label, key, value] of [
+      ["Books", "type", "BOOK"], ["Films", "type", "FILM"], ["TV", "type", "TV_SERIES"],
+      ["Owned", "owned", "true"], ["Not owned", "owned", "false"],
+      ["Needs check", "metadata_state", "NEEDS_VERIFICATION"], ["In progress", "activity_state", "READING,WATCHING"],
+    ]) {
+      await user.click(chip(label!));
+      expect(chip(label!)).toHaveAttribute("aria-pressed", "true");
+      await waitFor(() => expect(api.callsTo(searchRoute).at(-1)?.query.get(key!)).toBe(value));
+    }
+    const filtered = api.callsTo(searchRoute).at(-1)!.query;
+    expect(filtered.get("activity_person_id")).toBe("p1");
+    expect(filtered.has("location_id")).toBe(false);
+    expect(filtered.has("owned_formats_only")).toBe(false);
+
+    await user.click(chip("TV"));
+    expect(chip("TV")).toHaveAttribute("aria-pressed", "false");
+    await user.click(chip("All"));
+    expect(chip("All")).toHaveAttribute("aria-pressed", "true");
+    await waitFor(() => expect(Object.fromEntries(api.callsTo(searchRoute).at(-1)!.query)).toEqual({ creator: "Ada", limit: "50", offset: "0" }));
+  });
+
+  it("shows deep filter pills and removes one without clearing the others", async () => {
+    const api = mockApi({ ...loggedIn, [searchRoute]: { body: page([]) } });
+    const user = userEvent.setup();
+    renderApp("/library?type=FILM&location_id=L2&creator=Ada&sort=-year");
+    expect(await screen.findByText("0 works")).toHaveAttribute("aria-live", "polite");
+    const pills = within(screen.getByRole("group", { name: "Active filters" }));
+    expect(pills.getAllByRole("button")).toHaveLength(3);
+    expect(screen.queryByRole("button", { name: "In progress" })).not.toBeInTheDocument();
+    await user.click(pills.getByRole("button", { name: "Remove Location: Office › Bookcase 1 filter" }));
+    await waitFor(() => expect(Object.fromEntries(api.callsTo(searchRoute).at(-1)!.query)).toEqual({
+      type: "FILM", creator: "Ada", sort: "-year", limit: "50", offset: "0",
+    }));
+    expect(pills.getByRole("button", { name: "Remove Sort: Newest first filter" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Clear all" }));
+    expect(screen.queryByRole("group", { name: "Active filters" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "All", pressed: true })).toBeInTheDocument();
+  });
+
+  it("keeps sheet edits on close, and clears filters without changing the selected view", async () => {
+    const api = mockApi({ ...loggedIn, [searchRoute]: { body: page([workSummary()]) } });
+    const user = userEvent.setup();
+    renderApp("/library?view=table");
+    const opener = await screen.findByRole("button", { name: "Filters" });
+    expect(opener).toHaveAttribute("aria-haspopup", "dialog");
+    expect(screen.queryByRole("dialog", { name: "Filter and sort" })).not.toBeInTheDocument();
+    await user.click(opener);
+    const dialog = screen.getByRole("dialog", { name: "Filter and sort" });
+    const sheet = within(dialog);
+    await user.selectOptions(sheet.getByLabelText("Type"), "FILM");
+    await user.selectOptions(sheet.getByLabelText("Sort by"), "-year");
+    await user.click(await sheet.findByRole("button", { name: "Show 1 work" }));
+    expect(dialog).not.toBeInTheDocument();
+    expect(opener).toHaveFocus();
+    expect(opener).toHaveAccessibleName(/2 active/);
+    await user.click(opener);
+    const reopened = within(screen.getByRole("dialog", { name: "Filter and sort" }));
+    expect(reopened.getByLabelText("Type")).toHaveValue("FILM");
+    expect(reopened.getByLabelText("Sort by")).toHaveValue("-year");
+    await user.click(reopened.getByRole("button", { name: "Clear filters" }));
+    expect(reopened.getByLabelText("Type")).toHaveValue("");
+    expect(reopened.getByLabelText("Sort by")).toHaveValue("title");
+    await waitFor(() => expect(Object.fromEntries(api.callsTo(searchRoute).at(-1)!.query)).toEqual({ limit: "50", offset: "0" }));
+    await user.click(await reopened.findByRole("button", { name: "Show 1 work" }));
+    expect(screen.getByRole("table", { name: "Works" })).toBeInTheDocument();
+  });
+
+  it("switches between Cozy, Compact, List and Table and persists the view preference", async () => {
+    const user = userEvent.setup();
+    const api = mockApi({ ...loggedIn, [searchRoute]: { body: page([workSummary()]) } });
+    localStorage.setItem("slipcase.display.v1", JSON.stringify({ libraryView: "list" }));
+    const app = renderApp("/library?creator=Mira&offset=50");
+    const list = await screen.findByRole("list", { name: "Works" });
+    expect(list).toHaveClass("flex-col");
+    expect(screen.getByRole("button", { name: "List", pressed: true })).toBeInTheDocument();
+    const switcher = within(screen.getByRole("group", { name: "View" }));
+    for (const [label, layout] of [["Cozy", "grid-cols-2"], ["Compact", "grid-cols-3"], ["List", "flex-col"]] as const) {
+      await user.click(switcher.getByRole("button", { name: label }));
+      expect(switcher.getByRole("button", { name: label, pressed: true })).toBeInTheDocument();
+      expect(screen.getByRole("list", { name: "Works" })).toHaveClass(layout);
+      expect(screen.getByRole("link", { name: /The Lantern Keeper/ })).toHaveAttribute("href", "/works/w1");
+    }
+
+    await user.click(switcher.getByRole("button", { name: "Table" }));
+    expect(switcher.getByRole("button", { name: "Table", pressed: true })).toBeInTheDocument();
+    expect(screen.getByRole("table", { name: "Works" })).toBeInTheDocument();
+    expect(JSON.parse(localStorage.getItem("slipcase.display.v1")!).libraryView).toBe("table");
+    expect(Object.fromEntries(api.callsTo(searchRoute).at(-1)!.query)).toEqual({ creator: "Mira", limit: "50", offset: "50" });
+
+    app.unmount();
+    renderApp("/library?view=grid");
+    expect(await screen.findByRole("list", { name: "Works" })).toHaveClass("grid-cols-2");
+    expect(screen.getByRole("button", { name: "Cozy", pressed: true })).toBeInTheDocument();
+  });
+
+  it("keeps the card and URL filter helper available to callers", () => {
+    const params = new URLSearchParams("location_id=L2&offset=50&view=compact");
+    expect(applyFilterChange(params, { owned: "false" }).toString()).toBe("view=compact&owned=false");
+    render(
+      <MemoryRouter>
+        <ul><WorkCard work={workSummary({ owned_holding_count: 0, metadata_state: "PROVISIONAL" })} names={new Map()} /></ul>
+      </MemoryRouter>,
+    );
+    const link = screen.getByRole("link", { name: /The Lantern Keeper/ });
+    expect(link).toHaveAttribute("href", "/works/w1");
+    expect(link).toHaveAccessibleName(/Not owned.*Provisional/);
   });
 
   it("lists works, then renders search results for a query", async () => {
@@ -47,12 +203,11 @@ describe("library search", () => {
     const user = userEvent.setup();
     renderApp("/library");
 
-    expect(await screen.findByText("The Lantern Keeper")).toBeInTheDocument();
-    expect(screen.getByText(/Owned: 3/)).toBeInTheDocument();
-    expect(screen.getByText(/Mira Example/)).toBeInTheDocument();
+    const work = await screen.findByRole("link", { name: /The Lantern Keeper/ });
+    expect(work).toHaveAccessibleName(/Owned: 3.*Mira Example/);
 
     await user.type(screen.getByRole("searchbox", { name: "Search the library" }), "lantern");
-    expect(await screen.findByText("Found: lantern")).toBeInTheDocument();
+    expect(await screen.findByRole("link", { name: /Found: lantern/ })).toBeInTheDocument();
     expect(screen.getByText("Matched on title, creators")).toBeInTheDocument();
     const call = api.callsTo("GET /api/v1/search").at(-1)!;
     expect(call.query.get("q")).toBe("lantern");

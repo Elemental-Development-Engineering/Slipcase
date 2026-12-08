@@ -11,14 +11,14 @@ describe("library filters", () => {
     const api = mockApi({ ...loggedIn, ...search });
     const user = userEvent.setup();
     renderApp("/library?type=FILM&owned_formats_only=DVD&creator=Noor");
-    await screen.findByText("The Lantern Keeper");
+    await screen.findByRole("link", { name: /The Lantern Keeper/ });
     const first = api.callsTo("GET /api/v1/search")[0]!;
     expect(first.query.get("type")).toBe("FILM");
     expect(first.query.get("owned_formats_only")).toBe("DVD");
     expect(first.query.get("creator")).toBe("Noor");
     expect(first.query.get("limit")).toBe("50");
 
-    // Filters panel is open because filters are active; pick a location and a kind.
+    await user.click(screen.getByRole("button", { name: /^Filters/ }));
     await user.selectOptions(screen.getByLabelText("Location"), "L2");
     await waitFor(() => expect(api.callsTo("GET /api/v1/search").at(-1)!.query.get("location_id")).toBe("L2"));
     await user.selectOptions(screen.getByLabelText("Ownership"), "true");
@@ -32,7 +32,8 @@ describe("library filters", () => {
     const api = mockApi({ ...loggedIn, ...search });
     const user = userEvent.setup();
     renderApp("/library?format=BLU_RAY");
-    await screen.findByText("The Lantern Keeper");
+    await screen.findByRole("link", { name: /The Lantern Keeper/ });
+    await user.click(screen.getByRole("button", { name: /^Filters/ }));
     await user.click(within(screen.getByRole("group", { name: "Owned only in format" })).getByLabelText("DVD"));
     await waitFor(() => expect(api.callsTo("GET /api/v1/search").at(-1)!.query.get("owned_formats_only")).toBe("DVD"));
     expect(api.callsTo("GET /api/v1/search").at(-1)!.query.has("format")).toBe(false);
@@ -42,7 +43,7 @@ describe("library filters", () => {
     mockApi({ ...loggedIn, ...search });
     const user = userEvent.setup();
     renderApp("/library");
-    await screen.findByText("The Lantern Keeper");
+    await screen.findByRole("link", { name: /The Lantern Keeper/ });
     await user.click(screen.getByRole("button", { name: "Table" }));
     const table = await screen.findByRole("table");
     expect(within(table).getByRole("link", { name: "The Lantern Keeper" })).toBeInTheDocument();

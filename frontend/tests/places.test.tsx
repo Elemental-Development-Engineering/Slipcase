@@ -25,7 +25,7 @@ describe("places access", () => {
   it("hides Places from a read-only viewer and redirects /places to the library", async () => {
     mockApi({ ...loggedIn, ...search, "GET /api/v1/auth/me": { body: viewerMe } });
     renderApp("/places");
-    expect(await screen.findByText("The Lantern Keeper")).toBeInTheDocument();
+    expect(await screen.findByRole("link", { name: /The Lantern Keeper/ })).toBeInTheDocument();
     await openMore(userEvent.setup());
     expect(screen.getByRole("link", { name: "Account" })).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: /Places/ })).not.toBeInTheDocument();

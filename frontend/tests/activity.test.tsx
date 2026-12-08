@@ -354,6 +354,7 @@ describe("library activity filters", () => {
     const api = mockApi({ ...loggedIn, "GET /api/v1/auth/me": { body: activityMe() }, "GET /api/v1/search": { body: page([]) } });
     const user = userEvent.setup();
     renderApp("/library");
+    await user.click(await screen.findByRole("button", { name: "Filters" }));
     const who = await screen.findByLabelText("Activity of");
     expect(within(who).getAllByRole("option").map((o) => o.textContent)).toEqual(["Anyone or no one", "Ada", "Ben", "Cleo"]);
     await user.selectOptions(who, "p2");

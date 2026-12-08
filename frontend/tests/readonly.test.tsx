@@ -1,4 +1,5 @@
 import { screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import { adminUser, loggedIn, meBody, mockApi, renderApp } from "./helpers";
 import { holdingView, identifierView, page, releaseDetail, workDetail, workSummary } from "./fixtures";
@@ -78,6 +79,7 @@ describe("library filters round-trip", () => {
     expect(q).toContain("year_from=1990");
     expect(q).toContain("year_to=2000");
     expect(q).toContain("missing=identifiers");
+    await userEvent.click(screen.getByRole("button", { name: /^Filters/ }));
     expect(screen.getByLabelText("Year from")).toHaveValue("1990");
     expect(screen.getByLabelText("Identifiers")).toBeChecked();
   });

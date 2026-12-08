@@ -141,7 +141,14 @@ for (const scheme of ["light", "dark"] as const) {
       const failures = new Findings();
       await login(page);
 
-      await screen(page, "Library, grid", "/library", () => expect(page.getByRole("link", { name: /A11y Book/ }).first()).toBeVisible(), failures);
+      await screen(page, "Library, cozy", "/library", () => expect(page.getByRole("link", { name: /A11y Book/ }).first()).toBeVisible(), failures);
+      await screen(page, "Library, compact with filters", "/library?view=compact&type=BOOK&sort=-title", () => expect(page.getByRole("link", { name: /A11y Book/ }).first()).toBeVisible(), failures);
+      await page.getByRole("button", { name: /^Filters/ }).click();
+      await expect(page.getByRole("dialog", { name: "Filter and sort" }).getByRole("button", { name: "Close" })).toBeFocused();
+      await check(page, "Library, filters open", failures);
+      await page.keyboard.press("Escape");
+      await expect(page.getByRole("button", { name: /^Filters/ })).toBeFocused();
+      await screen(page, "Library, list", "/library?view=list", () => expect(page.getByRole("link", { name: /A11y Book/ }).first()).toBeVisible(), failures);
       await screen(page, "Library, table", "/library?view=table", () => expect(page.getByRole("table")).toBeVisible(), failures);
       await screen(page, "Library, filtered to nothing", "/library?q=zzzznothingmatches", () => expect(page.getByText(/No matches for/)).toBeVisible(), failures);
       await screen(page, "Work", `/works/${fx.work}`, () => expect(page.getByRole("region", { name: "Photos" }).getByTestId("photo")).toHaveCount(2), failures);
@@ -245,7 +252,7 @@ for (const scheme of ["light", "dark"] as const) {
       test.setTimeout(120_000);
       const failures = new Findings();
       await loginAs(page, VIEWER.username, VIEWER.password);
-      await screen(page, "Library, grid", "/library", () => expect(page.getByRole("link", { name: /A11y Book/ }).first()).toBeVisible(), failures);
+      await screen(page, "Library, cozy", "/library", () => expect(page.getByRole("link", { name: /A11y Book/ }).first()).toBeVisible(), failures);
       await screen(page, "Library, table", "/library?view=table", () => expect(page.getByRole("table")).toBeVisible(), failures);
       await screen(page, "Work", `/works/${fx.work}`, () => expect(h1(page)).toBeVisible(), failures);
       await screen(page, "Release", `/releases/${fx.release}`, () => expect(h1(page)).toBeVisible(), failures);
