@@ -5,8 +5,9 @@ import ThemeToggle from "../ThemeToggle.astro";
 ---
 <header class="site-bar">
   <div class="wrap bar-inner">
-    <a class="wordmark" href={withBase("/")} aria-label="Slipcase home"><Mark aria-hidden="true" />Slipcase</a>
+    <a class="wordmark" href={withBase("/")} aria-label="Slipcase home"><Mark aria-hidden="true" /><span class="wordmark-label">Slipcase</span></a>
     <nav aria-label="Main navigation">
+      <a href={withBase("/#interface")}>Interface</a>
       <a href={withBase(DOCS_ROOT)}>Docs</a>
       <a href={withBase("/docs/synced/install/")}>Install</a>
       <a href={withBase("/docs/synced/agent-guide/")} aria-label="Agents and MCP"><span class="wide-label">Agents &amp; </span>MCP</a>

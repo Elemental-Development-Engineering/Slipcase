@@ -1,6 +1,7 @@
 ---
 import Header from "../components/landing/Header.astro";
 import HeroSplit from "../components/landing/HeroSplit.astro";
+import InterfaceBand from "../components/landing/InterfaceBand.astro";
 import DomainModelBand from "../components/landing/DomainModelBand.astro";
 import HumanAgentBand from "../components/landing/HumanAgentBand.astro";
 import QuickDeployBand from "../components/landing/QuickDeployBand.astro";
@@ -43,6 +44,7 @@ const image = new URL(withBase("/og-card.png"), SITE_URL).href;
     <Header />
     <main id="content" tabindex="-1">
       <HeroSplit />
+      <InterfaceBand />
       <DomainModelBand />
       <HumanAgentBand />
       <QuickDeployBand />

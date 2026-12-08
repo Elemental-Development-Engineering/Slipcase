@@ -5,6 +5,7 @@
   "packageManager": "pnpm@12.18.0",
   "scripts": {
     "sync:docs": "node scripts/sync-docs.mjs",
+    "screenshots": "node scripts/capture-screenshots.mjs",
     "dev": "pnpm sync:docs && ASTRO_TELEMETRY_DISABLED=1 astro dev",
     "build": "pnpm sync:docs && ASTRO_TELEMETRY_DISABLED=1 astro build",
     "preview": "ASTRO_TELEMETRY_DISABLED=1 astro preview",

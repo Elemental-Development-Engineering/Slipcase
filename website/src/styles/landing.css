@@ -129,20 +129,25 @@ code, pre { font-family: var(--sc-font-mono); }
   .archive-footer nav { margin-left: 0; }
   .footer-inner { align-items: start; flex-direction: column; gap: 16px; }
 }
+@media (max-width: 39rem) {
+  .site-bar .wide-label { display: none; }
+  .github-pill { padding: 0; flex: 0 0 34px; }
+}
 @media (max-width: 34rem) {
-  .bar-inner { width: calc(100% - 20px); gap: 6px; }
-  .bar-inner nav { margin-right: 2px; gap: 11px; }
+  .bar-inner { width: calc(100% - 20px); gap: 6px; white-space: nowrap; }
+  .bar-inner nav { margin-inline: auto; gap: clamp(6px, 2vw, 11px); }
   .bar-inner nav a { font-size: .76rem; }
   .bar-inner .wordmark { font-size: 23px; gap: 4px; }
   .bar-inner .wordmark svg { width: 25px; }
-  .wide-label { display: none; }
-  .github-pill { padding: 0; width: 34px; }
   .hero-grid { padding-top: 28px; }
   .hero h1 { margin-top: 20px; }
   .capabilities { gap: 14px 10px; }
   .capabilities li { gap: 6px; }
   .capabilities strong { font-size: .78rem; }
   .stage-mount { padding: 5px; }
+}
+@media (max-width: 24.25rem) {
+  .bar-inner .wordmark-label { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; }

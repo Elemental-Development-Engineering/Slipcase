@@ -1,0 +1,197 @@
+---
+import { withBase } from "../../config/site";
+import { screenshots } from "../../data/screenshots";
+import { createInitialInterfaceState } from "../../lib/ui-machines";
+
+const { screen: initialScreen } = createInitialInterfaceState();
+---
+<section class="band interface-band" id="interface" aria-labelledby="interface-title">
+  <div class="wrap">
+    <p class="section-label">Interface · Phone &amp; Desktop</p>
+    <div class="band-intro">
+      <h2 id="interface-title">Built for the shelf in your hand.</h2>
+      <p>A fixed bottom bar keeps Scan within reach. Swipe through snap-scroll shelves, browse by cover, and confirm a match in a sheet that adapts to your screen. These previews follow your light or dark theme automatically.</p>
+    </div>
+    <slipcase-interface>
+      <div class="interface-tabs" role="tablist" aria-label="Slipcase screens">
+        {screenshots.map(({ id, num, tabLabel }) => (
+          <button
+            type="button"
+            role="tab"
+            id={`interface-tab-${id}`}
+            data-screen-tab={id}
+            aria-controls={`interface-panel-${id}`}
+            aria-selected={id === initialScreen ? "true" : "false"}
+            tabindex={id === initialScreen ? 0 : -1}
+          >
+            <span class="interface-tab-number">{num}</span>{" "}{tabLabel}
+          </button>
+        ))}
+      </div>
+      {screenshots.map((screen, i) => {
+        const loading = i === 0 ? "eager" : "lazy";
+        return (
+          <div
+            class="interface-panel"
+            role="tabpanel"
+            id={`interface-panel-${screen.id}`}
+            data-screen-panel={screen.id}
+            aria-labelledby={`interface-tab-${screen.id}`}
+            tabindex="0"
+            hidden={screen.id !== initialScreen}
+          >
+            <figure>
+              <div class="interface-showcase">
+                <div class="interface-window">
+                  <div class="interface-window-bar">
+                    <span class="interface-window-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+                    <code>{screen.route}</code>
+                  </div>
+                  <img class="interface-shot interface-shot-dark" src={withBase(screen.desktopDark)} alt={screen.desktopAlt} width="1920" height="1200" loading={loading} decoding="async" />
+                  <img class="interface-shot interface-shot-light" src={withBase(screen.desktopLight)} alt={screen.desktopAlt} width="1920" height="1200" loading={loading} decoding="async" />
+                </div>
+                <div class="interface-phone">
+                  <div class="interface-phone-speaker" aria-hidden="true"></div>
+                  <div class="interface-phone-screen">
+                    <img class="interface-shot interface-shot-dark" src={withBase(screen.phoneDark)} alt={screen.phoneAlt} width="780" height="1688" loading={loading} decoding="async" />
+                    <img class="interface-shot interface-shot-light" src={withBase(screen.phoneLight)} alt={screen.phoneAlt} width="780" height="1688" loading={loading} decoding="async" />
+                  </div>
+                </div>
+              </div>
+              <figcaption class="interface-caption">
+                <div>
+                  <h3>{screen.title}</h3>
+                  <p>{screen.summary}</p>
+                </div>
+                <ul class="interface-highlights">
+                  {screen.highlights.map(highlight => <li>{highlight}</li>)}
+                </ul>
+              </figcaption>
+            </figure>
+          </div>
+        );
+      })}
+    </slipcase-interface>
+  </div>
+</section>
+
+<script>
+  import "./interface-client";
+</script>
+
+<style>
+  slipcase-interface { display: block; }
+  .interface-tabs {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: .375rem;
+    padding: .375rem;
+    border: 1px solid var(--sc-border);
+    border-radius: .8rem;
+    background: var(--sc-bg-elevated);
+    margin-bottom: .75rem;
+  }
+  .interface-tabs button {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: clamp(.25rem, 1vw, .625rem);
+    min-height: 44px;
+    padding: .25rem;
+    border: 1px solid transparent;
+    border-radius: .5rem;
+    background: var(--sc-bg-elevated);
+    color: var(--sc-text-muted);
+    font: 600 clamp(.75rem, 1.5vw, .875rem)/1.2 var(--sc-font-sans);
+    cursor: pointer;
+  }
+  .interface-tabs button:hover { background: var(--sc-surface); color: var(--sc-text); }
+  .interface-tabs button[aria-selected="true"] {
+    border-color: var(--sc-accent);
+    background: var(--sc-accent-soft);
+    color: var(--sc-text);
+  }
+  .interface-tab-number { color: var(--sc-accent); font: 500 .7rem/1 var(--sc-font-mono); }
+  .interface-panel { border-radius: .95rem; }
+  .interface-panel[hidden] { display: none; }
+  .interface-panel figure { margin: 0; }
+  .interface-showcase {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-items: center;
+    gap: clamp(1.25rem, 3.5vw, 3.5rem);
+    padding: clamp(.75rem, 3vw, 2.5rem);
+    border: 1px solid var(--sc-border);
+    border-radius: .95rem;
+    background: radial-gradient(ellipse at 25% 0%, var(--sc-accent-soft), transparent 72%), var(--sc-surface);
+  }
+  .interface-window,
+  .interface-phone {
+    border: 1px solid var(--sc-border-strong);
+    background: var(--sc-bg-elevated);
+    box-shadow: 0 1.1rem 1.8rem -1.25rem color-mix(in srgb, var(--sc-text) 35%, transparent);
+  }
+  .interface-window { min-width: 0; overflow: hidden; border-radius: .65rem; }
+  .interface-window-bar {
+    display: flex;
+    align-items: center;
+    gap: .7rem;
+    padding: .4rem .6rem;
+    border-bottom: 1px solid var(--sc-border);
+  }
+  .interface-window-dots { display: flex; flex: none; gap: .25rem; }
+  .interface-window-dots i { width: .32rem; aspect-ratio: 1; border-radius: 50%; background: var(--sc-border-strong); }
+  .interface-window-bar code {
+    min-width: 0;
+    margin-inline: auto;
+    padding: .2rem .55rem;
+    border: 1px solid var(--sc-border);
+    border-radius: 1rem;
+    background: var(--sc-surface-2);
+    color: var(--sc-text-muted);
+    overflow-wrap: anywhere;
+    font: 500 clamp(.64rem, 1.2vw, .75rem)/1.2 var(--sc-font-mono);
+  }
+  .interface-phone {
+    width: min(100%, 15rem);
+    justify-self: center;
+    padding: .35rem;
+    border-radius: 1.45rem;
+  }
+  .interface-phone-speaker {
+    width: 1.5rem;
+    height: .18rem;
+    margin: .18rem auto .4rem;
+    border-radius: 1rem;
+    background: var(--sc-border-strong);
+  }
+  .interface-phone-screen { overflow: hidden; border-radius: 1.05rem; }
+  .interface-shot { display: block; width: 100%; height: auto; }
+  .interface-shot-light,
+  :global(:root[data-theme="light"]) .interface-shot-dark { display: none; }
+  :global(:root[data-theme="light"]) .interface-shot-light { display: block; }
+  .interface-caption {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: .9rem 1.75rem;
+    padding: 1.25rem .375rem 0;
+  }
+  .interface-caption h3 { font: 500 clamp(1.5rem, 2.7vw, 2.25rem)/1.06 var(--sc-font-display); }
+  .interface-caption p { margin-top: .35rem; max-width: 65ch; color: var(--sc-text-muted); font-size: .9rem; }
+  .interface-highlights { display: flex; flex-wrap: wrap; gap: .375rem; list-style: none; padding: 0; margin: 0; }
+  .interface-highlights li {
+    padding: .22rem .6rem;
+    border: 1px solid var(--sc-border);
+    border-radius: 1rem;
+    background: var(--sc-accent-soft);
+    color: var(--sc-accent);
+    font: 500 .72rem/1.4 var(--sc-font-mono);
+  }
+  @media (min-width: 52rem) {
+    .interface-tabs { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+    .interface-showcase { grid-template-columns: minmax(0, 1fr) clamp(10rem, 20vw, 17.5rem); }
+    .interface-phone { width: 100%; }
+  }
+</style>
