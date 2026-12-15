@@ -1,0 +1,1 @@
+Malcador GitHub integration test.
