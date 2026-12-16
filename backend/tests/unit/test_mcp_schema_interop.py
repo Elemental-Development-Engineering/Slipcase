@@ -138,8 +138,17 @@ def test_normalize_mcp_input_schema_edge_cases() -> None:
             "multi_branch": {
                 "anyOf": [{"type": "string"}, {"type": "integer"}, {"type": "null"}],
             },
-            "null_only_enum": {
-                "anyOf": [{"type": "null", "enum": [None]}, {"type": "null"}],
+            "overlapping_oneof_null": {
+                "oneOf": [{"type": "null", "enum": [None]}, {"type": "null"}],
+            },
+            "both_enum_and_const": {
+                "anyOf": [{"type": "string", "enum": ["a"], "const": "a"}, {"type": "null"}],
+            },
+            "branch_with_min_length": {
+                "anyOf": [
+                    {"type": "string", "enum": ["a", "bb"], "minLength": 2},
+                    {"type": "null"},
+                ],
             },
         },
     }
@@ -154,4 +163,12 @@ def test_normalize_mcp_input_schema_edge_cases() -> None:
         "enum": ["proposal", None],
     }
     assert "anyOf" in normalized["properties"]["multi_branch"]
-    assert normalized["properties"]["null_only_enum"]["type"] == ["null"]
+    # Overlapping oneOf must NOT be rewritten (it rejects null in JSON Schema)
+    assert "oneOf" in normalized["properties"]["overlapping_oneof_null"]
+    with pytest.raises(jsonschema.ValidationError):
+        jsonschema.Draft202012Validator(
+            normalized["properties"]["overlapping_oneof_null"]
+        ).validate(None)
+    # Schemas with both enum and const or branch-specific constraints are left untouched
+    assert "anyOf" in normalized["properties"]["both_enum_and_const"]
+    assert "anyOf" in normalized["properties"]["branch_with_min_length"]

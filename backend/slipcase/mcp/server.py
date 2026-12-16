@@ -241,10 +241,11 @@ Get one Holding (one owned copy or entitlement of a Release) by id: ownership_ki
 details, the Release and Works it is a copy of, revision and ui_url."""
 
 REFERENCE_DATA_DESCRIPTION: Final = """\
-Get everything needed to turn names into IDs: work types, every media format code, the location \
-tree (each with its full path), digital providers, the people you may see (with your permission \
-on each and can_act_for), your default person and every enum value. Call it before filtering by \
-location, provider, series or format. Same document as the resource slipcase://reference-data."""
+Get everything needed to turn names into IDs and check your permissions: your effective_scopes \
+(server-enforced), work types, every media format code, the location tree (each with its full \
+path), digital providers, the people you may see (with your permission on each and can_act_for), \
+your default person and every enum value. Call it before filtering by location, provider, series \
+or format. Same document as the resource slipcase://reference-data."""
 
 QUERY_ACTIVITY_DESCRIPTION: Final = """\
 Read reading and viewing history (activity sessions) of the people your token may view. Returns \
@@ -719,7 +720,10 @@ def build_server(app: FastAPI) -> SlipcaseMCPServer:
                     uri=REFERENCE_DATA_URI,
                     name="reference-data",
                     title="Slipcase reference data",
-                    description="Formats, locations, providers, people and enums, with their IDs.",
+                    description=(
+                        "Effective scopes, formats, locations, providers, people and enums, "
+                        "with their IDs."
+                    ),
                     mime_type="application/json",
                     scope=Scope.CATALOG_READ,
                     render=_reference_document,

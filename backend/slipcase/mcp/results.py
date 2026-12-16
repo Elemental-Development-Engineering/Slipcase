@@ -81,15 +81,18 @@ def output_schema(model: type[BaseModel]) -> dict[str, Any]:
 
 _LITERAL_SCHEMA_KEYS = frozenset({"const", "default", "enum", "example", "examples"})
 _SCHEMA_MAP_KEYS = frozenset({"properties", "patternProperties", "$defs"})
+_ALLOWED_INNER_KEYS = frozenset({"type", "enum", "const", "description", "title", "default"})
+_OUTER_GUARD_KEYS = frozenset({"type", "enum", "const", "not", "allOf", "if", "then", "else"})
 
 
 def normalize_mcp_input_schema(schema: dict[str, Any]) -> dict[str, Any]:
-    """Normalize nullable enum/const unions in MCP input schemas for client interoperability.
+    """Normalize demonstrably equivalent nullable enum/const unions in MCP input schemas.
 
-    Converts ``{"anyOf": [{"type": "string", "enum": [...]}, {"type": "null"}]}`` (and
-    ``const`` / ``oneOf`` equivalents) into ``{"type": ["string", "null"], "enum": [..., None]}``
-    so strict JSON Schema validators and clients that collapse ``anyOf`` into ``nullable: true``
-    both accept ``null`` while rejecting invalid values.
+    Upstream JSON Schema ``anyOf: [{"type": "string", "enum": [...]}, {"type": "null"}]``
+    is already spec-valid, but some MCP clients collapse ``anyOf`` + ``{"type": "null"}`` into
+    ``nullable: true`` without adding ``null`` to ``enum``. Converting strictly equivalent
+    two-branch unions into ``{"type": ["string", "null"], "enum": [..., None]}`` preserves
+    standard JSON Schema semantics while fixing client interoperability.
     """
 
     def _walk(node: Any, *, in_schema_map: bool = False) -> Any:
@@ -107,38 +110,45 @@ def normalize_mcp_input_schema(schema: dict[str, Any]) -> dict[str, Any]:
             else:
                 out[key] = _walk(value, in_schema_map=False)
 
-        if in_schema_map or "type" in out or "enum" in out or "const" in out:
+        if in_schema_map or any(k in out for k in _OUTER_GUARD_KEYS):
+            return out
+        if "anyOf" in out and "oneOf" in out:
             return out
 
         for union_key in ("anyOf", "oneOf"):
             branches = out.get(union_key)
-            if not isinstance(branches, list) or len(branches) < 2:
+            if not isinstance(branches, list) or len(branches) != 2:
                 continue
             null_branches = [b for b in branches if b == {"type": "null"}]
             other_branches = [b for b in branches if b != {"type": "null"}]
             if len(null_branches) != 1 or len(other_branches) != 1:
                 continue
             inner = other_branches[0]
-            if not isinstance(inner, dict) or "type" not in inner:
+            if not isinstance(inner, dict) or not set(inner).issubset(_ALLOWED_INNER_KEYS):
                 continue
-            if "enum" in inner:
-                raw_values = list(inner["enum"])
-            elif "const" in inner:
-                raw_values = [inner["const"]]
-            else:
+            has_enum = "enum" in inner
+            has_const = "const" in inner
+            if has_enum == has_const or "type" not in inner:
+                continue
+            raw_values = list(inner["enum"]) if has_enum else [inner["const"]]
+            if None in raw_values:
                 continue
             inner_type = inner["type"]
             if isinstance(inner_type, str):
-                merged_type: list[str] = (
-                    [inner_type] if inner_type == "null" else [inner_type, "null"]
-                )
+                if inner_type == "null":
+                    continue
+                merged_type: list[str] = [inner_type, "null"]
             elif isinstance(inner_type, list):
+                if (
+                    not inner_type
+                    or "null" in inner_type
+                    or not all(isinstance(t, str) for t in inner_type)
+                ):
+                    continue
                 merged_type = list(dict.fromkeys([*inner_type, "null"]))
             else:
                 continue
-            merged_enum = list(raw_values)
-            if None not in merged_enum:
-                merged_enum.append(None)
+            merged_enum = [*raw_values, None]
             replaced = {k: v for k, v in out.items() if k != union_key}
             for k, v in inner.items():
                 if k not in ("type", "enum", "const"):
