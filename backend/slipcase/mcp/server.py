@@ -412,7 +412,7 @@ def _guarded(
         if scope is not None:
             require_scopes(call.actor, scope)
         with call.read() as session:
-            return success_result(body(call, session))
+            return success_result(call.absolutize_ui_urls(body(call, session), session))
     except AppError as error:
         return error_result(error, request_id)
     except OperationalError as exc:  # a full volume or a busy lock: the REST 503, as a tool error

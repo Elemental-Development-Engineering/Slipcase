@@ -32,7 +32,7 @@ from sqlalchemy import text
 from slipcase.db.session import Database
 from slipcase.domain.clock import format_timestamp, new_id, utc_now, utc_now_iso
 from slipcase.mcp import TOOL_NAMES, tools_for_scopes
-from slipcase.mcp.results import output_schema
+from slipcase.mcp.results import absolutize_ui_urls, output_schema
 from slipcase.schemas.activity import ActivitySessionPage
 from slipcase.schemas.catalog import HoldingView, ReleaseDetail, WorkDetail, WorkPage
 from slipcase.schemas.intake import ResolveResult
@@ -318,23 +318,27 @@ async def test_every_tool_returns_the_rest_body(live: Live, read_token: str) -> 
     async with connect(live, read_token) as client:
         page = await client.call_tool("catalog_search", {"q": "station"})
         assert not page.is_error
-        assert page.structured_content == rest(live, read_token, "/api/v1/search", q="station")
+        assert page.structured_content == absolutize_ui_urls(
+            rest(live, read_token, "/api/v1/search", q="station"), live.url
+        )
         assert json.loads(page.content[0].text) == page.structured_content
         work_id = page.structured_content["items"][0]["id"]
 
         work = await client.call_tool("catalog_get_work", {"work_id": work_id})
-        assert work.structured_content == rest(live, read_token, f"/api/v1/works/{work_id}")
-        assert work.structured_content["ui_url"] == f"/works/{work_id}"
+        assert work.structured_content == absolutize_ui_urls(
+            rest(live, read_token, f"/api/v1/works/{work_id}"), live.url
+        )
+        assert work.structured_content["ui_url"] == f"{live.url}/works/{work_id}"
         release_id = work.structured_content["releases"][0]["id"]
 
         release = await client.call_tool("catalog_get_release", {"release_id": release_id})
         body = rest(live, read_token, f"/api/v1/releases/{release_id}")
-        assert release.structured_content == body
+        assert release.structured_content == absolutize_ui_urls(body, live.url)
         holding_id = body["holdings"][0]["id"]
 
         holding = await client.call_tool("catalog_get_holding", {"holding_id": holding_id})
-        assert holding.structured_content == rest(
-            live, read_token, f"/api/v1/holdings/{holding_id}"
+        assert holding.structured_content == absolutize_ui_urls(
+            rest(live, read_token, f"/api/v1/holdings/{holding_id}"), live.url
         )
 
         ref = await client.call_tool("catalog_get_reference_data", {})
@@ -709,8 +713,8 @@ async def test_m2_gate_whats_on_shelf_2(live: Live, read_token: str) -> None:
         on_shelf = await client.call_tool("catalog_search", {"location_id": shelf["id"]})
         dvds = await client.call_tool("catalog_search", {"location_id": SHELF_2, "format": ["DVD"]})
     assert titles(on_shelf) == ON_SHELF_2
-    assert on_shelf.structured_content == rest(
-        live, read_token, "/api/v1/search", location_id=SHELF_2
+    assert on_shelf.structured_content == absolutize_ui_urls(
+        rest(live, read_token, "/api/v1/search", location_id=SHELF_2), live.url
     )
     assert titles(dvds) == {"Station Nine"}
 
@@ -736,7 +740,9 @@ async def test_query_activity_and_get_work_see_only_granted_people(live: Live) -
     async with connect(live, token) as client:
         page = await client.call_tool("catalog_query_activity", {})
         assert not page.is_error, page.structured_content
-        assert page.structured_content == rest(live, token, "/api/v1/activity-sessions")
+        assert page.structured_content == absolutize_ui_urls(
+            rest(live, token, "/api/v1/activity-sessions"), live.url
+        )
         assert {i["person"]["id"] for i in page.structured_content["items"]} == {BLAKE}
         assert page.structured_content["total"] == 3
         jsonschema.validate(page.structured_content, output_schema(ActivitySessionPage))
@@ -747,7 +753,9 @@ async def test_query_activity_and_get_work_see_only_granted_people(live: Live) -
         assert [i["state"] for i in reading.structured_content["items"]] == ["READING"]
 
         work = await client.call_tool("catalog_get_work", {"work_id": SHARED_BOOK})
-        assert work.structured_content == rest(live, token, f"/api/v1/works/{SHARED_BOOK}")
+        assert work.structured_content == absolutize_ui_urls(
+            rest(live, token, f"/api/v1/works/{SHARED_BOOK}"), live.url
+        )
         (entry,) = work.structured_content["activity"]
         assert entry["person"]["id"] == BLAKE and entry["permission"] == "view"
         assert entry["current_session"]["can_edit"] is False
@@ -891,3 +899,204 @@ async def test_catalog_propose_change_accepts_explicit_null_and_rejects_bad_enum
         )
         assert bad.is_error
         assert tool_error(bad)["code"] == "VALIDATION_FAILED"
+
+
+async def test_mcp_ui_url_deployments_and_spoofed_headers(live: Live) -> None:
+    token, _ = live.token(["catalog:read", "proposals:write"])
+
+    # 1. Without base_url configured, loopback MCP calls get live.url for entities and proposals
+    #    and spoofed X-Forwarded-* headers from an untrusted peer are ignored.
+    async with connect(live, token) as client:
+        work = (
+            await client.call_tool("catalog_get_work", {"work_id": SHARED_BOOK})
+        ).structured_content
+        assert work["ui_url"] == f"{live.url}/works/{SHARED_BOOK}"
+        rel_id = work["releases"][0]["id"]
+        rel = (
+            await client.call_tool("catalog_get_release", {"release_id": rel_id})
+        ).structured_content
+        assert rel["ui_url"] == f"{live.url}/releases/{rel_id}"
+        hold_id = work["holdings"][0]["id"]
+        hold = (
+            await client.call_tool("catalog_get_holding", {"holding_id": hold_id})
+        ).structured_content
+        assert hold["ui_url"] == f"{live.url}/holdings/{hold_id}"
+
+        prop = (
+            await client.call_tool(
+                "catalog_propose_change",
+                {
+                    "dry_run": True,
+                    "operations": [
+                        {
+                            "command": "UpdateWork",
+                            "target_entity_type": "work",
+                            "target_id": SHARED_BOOK,
+                            "expected_revision": work["revision"],
+                            "payload": {"sort_title": "Lantern Cartographer, The"},
+                        }
+                    ],
+                },
+            )
+        ).structured_content
+        assert prop["ui_url"] == f"{live.url}/review/{prop['id']}"
+
+    # Untrusted forwarded headers must not influence ui_url, and disallowed Host is rejected.
+    with live_http.client(base_url=live.url) as raw:
+        spoofed = raw.post(
+            "/mcp",
+            json={
+                "jsonrpc": "2.0",
+                "id": 1,
+                "method": "tools/call",
+                "params": {"name": "catalog_get_work", "arguments": {"work_id": SHARED_BOOK}},
+            },
+            headers={
+                **ACCEPT,
+                **bearer(token),
+                "X-Forwarded-Host": "evil.example",
+                "X-Forwarded-Proto": "javascript",
+            },
+        )
+        assert spoofed.status_code == 200
+        body = (
+            json.loads(spoofed.text.split("data: ", 1)[1].splitlines()[0])
+            if "data: " in spoofed.text
+            else spoofed.json()
+        )
+        assert body["result"]["structuredContent"]["ui_url"] == f"{live.url}/works/{SHARED_BOOK}"
+
+        bad_host = raw.post(
+            "/mcp",
+            json={"jsonrpc": "2.0", "id": 2, "method": "tools/list", "params": {}},
+            headers={**ACCEPT, **bearer(token), "Host": "evil.example"},
+        )
+        assert bad_host.status_code == 400
+        assert bad_host.json()["error"]["code"] == "HOST_NOT_ALLOWED"
+
+    # 2. Once canonical base_url is configured (e.g. Tailscale HTTPS), it overrides loopback Host.
+    live.store("base_url", "https://slipcase.tailnet.example")
+    async with connect(live, token) as client:
+        work = (
+            await client.call_tool("catalog_get_work", {"work_id": SHARED_BOOK})
+        ).structured_content
+        assert work["ui_url"] == f"https://slipcase.tailnet.example/works/{SHARED_BOOK}"
+
+
+def test_mcp_trusted_proxy_and_unconfigured_private_ip_links(
+    app: FastAPI, catalog_db: Database, tmp_path: Path
+) -> None:
+    import ipaddress
+
+    from slipcase.config import Settings
+    from slipcase.main import create_app
+
+    settings = Settings(
+        data_dir=app.state.settings.data_dir,
+        backup_dir=tmp_path / "backups",
+        trusted_proxies=(ipaddress.ip_network("127.0.0.1/32"),),
+        trust_forwarded_host=True,
+        allowed_hosts=("slipcase.tailnet.example",),
+    )
+    proxied_app = create_app(settings)
+    try:
+        with serve(proxied_app, catalog_db) as proxied_live:
+            token, _ = proxied_live.token(["catalog:read", "proposals:write"])
+            with live_http.client(base_url=proxied_live.url) as raw:
+                r_work = raw.post(
+                    "/mcp",
+                    json={
+                        "jsonrpc": "2.0",
+                        "id": 1,
+                        "method": "tools/call",
+                        "params": {
+                            "name": "catalog_get_work",
+                            "arguments": {"work_id": SHARED_BOOK},
+                        },
+                    },
+                    headers={
+                        **ACCEPT,
+                        **bearer(token),
+                        "X-Forwarded-Proto": "https",
+                        "X-Forwarded-Host": "slipcase.tailnet.example",
+                    },
+                )
+                assert r_work.status_code == 200
+                work_body = (
+                    json.loads(r_work.text.split("data: ", 1)[1].splitlines()[0])
+                    if "data: " in r_work.text
+                    else r_work.json()
+                )
+                assert (
+                    work_body["result"]["structuredContent"]["ui_url"]
+                    == f"https://slipcase.tailnet.example/works/{SHARED_BOOK}"
+                )
+
+                r_prop = raw.post(
+                    "/mcp",
+                    json={
+                        "jsonrpc": "2.0",
+                        "id": 2,
+                        "method": "tools/call",
+                        "params": {
+                            "name": "catalog_propose_change",
+                            "arguments": {
+                                "dry_run": True,
+                                "operations": [
+                                    {
+                                        "command": "UpdateWork",
+                                        "target_entity_type": "work",
+                                        "target_id": SHARED_BOOK,
+                                        "expected_revision": 1,
+                                        "payload": {"sort_title": "Lantern Cartographer, The"},
+                                    }
+                                ],
+                            },
+                        },
+                    },
+                    headers={
+                        **ACCEPT,
+                        **bearer(token),
+                        "X-Forwarded-Proto": "https",
+                        "X-Forwarded-Host": "slipcase.tailnet.example",
+                    },
+                )
+                assert r_prop.status_code == 200
+                prop_body = (
+                    json.loads(r_prop.text.split("data: ", 1)[1].splitlines()[0])
+                    if "data: " in r_prop.text
+                    else r_prop.json()
+                )
+                prop_id = prop_body["result"]["structuredContent"]["id"]
+                assert (
+                    prop_body["result"]["structuredContent"]["ui_url"]
+                    == f"https://slipcase.tailnet.example/review/{prop_id}"
+                )
+
+                # Unconfigured private IP Host (allowed by HostPolicy, not trusted for links)
+                r_priv = raw.post(
+                    "/mcp",
+                    json={
+                        "jsonrpc": "2.0",
+                        "id": 3,
+                        "method": "tools/call",
+                        "params": {
+                            "name": "catalog_get_work",
+                            "arguments": {"work_id": SHARED_BOOK},
+                        },
+                    },
+                    headers={
+                        **ACCEPT,
+                        **bearer(token),
+                        "Host": "192.168.1.99:9999",
+                    },
+                )
+                assert r_priv.status_code == 200
+                priv_body = (
+                    json.loads(r_priv.text.split("data: ", 1)[1].splitlines()[0])
+                    if "data: " in r_priv.text
+                    else r_priv.json()
+                )
+                assert priv_body["result"]["structuredContent"]["ui_url"] == f"/works/{SHARED_BOOK}"
+    finally:
+        proxied_app.state.db.dispose()

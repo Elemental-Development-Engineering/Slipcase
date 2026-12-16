@@ -45,7 +45,9 @@ from slipcase.errors import AppError, FieldError, validation_failed
 from slipcase.mcp.auth import require_scopes
 from slipcase.mcp.context import Call, begin, request_id
 from slipcase.mcp.results import (
+    absolutize_ui_urls,
     argument_error,
+    compact_json,
     error_result,
     normalize_mcp_input_schema,
     output_schema,
@@ -231,7 +233,23 @@ class RouteTool:
             call = begin(app, ctx)
             # The REST route's own scope dependency answers before the body is validated.
             require_scopes(call.actor, self.scope)
-            return self.run(self, call, self.parse(arguments))
+            parsed = self.parse(arguments)
+            fallback_base = call.fallback_base_url()
+            result = self.run(self, call, parsed)
+            if (
+                fallback_base is not None
+                and not result.is_error
+                and result.structured_content is not None
+            ):
+                data = absolutize_ui_urls(result.structured_content, fallback_base)
+                if data is not result.structured_content:
+                    return result.model_copy(
+                        update={
+                            "content": [TextContent(type="text", text=compact_json(data))],
+                            "structured_content": data,
+                        }
+                    )
+            return result
         except AppError as error:
             return error_result(error, rid)
         except (

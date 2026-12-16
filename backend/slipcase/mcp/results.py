@@ -21,7 +21,9 @@ from pydantic import BaseModel
 from slipcase.errors import AppError, ErrorCode, FieldError, error_body, validation_failed
 
 __all__ = [
+    "absolutize_ui_urls",
     "argument_error",
+    "compact_json",
     "error_result",
     "normalize_mcp_input_schema",
     "output_schema",
@@ -29,13 +31,13 @@ __all__ = [
 ]
 
 
-def _dumps(body: Any) -> str:
+def compact_json(body: Any) -> str:
     return json.dumps(body, ensure_ascii=False, separators=(",", ":"))
 
 
 def success_result(body: dict[str, Any]) -> CallToolResult:
     return CallToolResult(
-        content=[TextContent(type="text", text=_dumps(body))], structured_content=body
+        content=[TextContent(type="text", text=compact_json(body))], structured_content=body
     )
 
 
@@ -44,7 +46,7 @@ def error_result(error: AppError, request_id: str | None) -> CallToolResult:
         error.code, error.message, details=error.details, hint=error.hint, request_id=request_id
     )
     return CallToolResult(
-        content=[TextContent(type="text", text=_dumps(body))],
+        content=[TextContent(type="text", text=compact_json(body))],
         structured_content=body,
         is_error=True,
     )
@@ -162,3 +164,43 @@ def normalize_mcp_input_schema(schema: dict[str, Any]) -> dict[str, Any]:
     result = _walk(schema)
     assert isinstance(result, dict)
     return result
+
+
+def absolutize_ui_urls(payload: Any, base_url: str | None) -> Any:
+    """Resolve root-relative ``ui_url`` values against ``base_url`` in MCP responses.
+
+    Returns the original object unchanged when no ``ui_url`` field is modified.
+    """
+    if base_url is None:
+        return payload
+
+    def _walk(node: Any) -> tuple[Any, bool]:
+        if isinstance(node, list):
+            items: list[Any] = []
+            changed = False
+            for item in node:
+                new_item, item_changed = _walk(item)
+                items.append(new_item)
+                changed = changed or item_changed
+            return (items, True) if changed else (node, False)
+        if isinstance(node, dict):
+            out: dict[str, Any] = {}
+            changed = False
+            for key, value in node.items():
+                if (
+                    key == "ui_url"
+                    and isinstance(value, str)
+                    and value.startswith("/")
+                    and not value.startswith("//")
+                ):
+                    out[key] = f"{base_url}{value}"
+                    changed = True
+                else:
+                    new_val, val_changed = _walk(value)
+                    out[key] = new_val
+                    changed = changed or val_changed
+            return (out, True) if changed else (node, False)
+        return node, False
+
+    updated, _ = _walk(payload)
+    return updated

@@ -27,7 +27,7 @@ from sqlalchemy import text
 
 from slipcase.db.session import Database
 from slipcase.mcp import TOOL_NAMES, TOOL_SCOPES
-from slipcase.mcp.results import output_schema
+from slipcase.mcp.results import absolutize_ui_urls, output_schema
 from slipcase.schemas.intake import ResolveResult
 from slipcase.schemas.proposals import ProposalFiled, ProposalPage, ProposalView
 from tests import live_http
@@ -307,17 +307,19 @@ async def test_add_holding_body_and_idempotency_are_shared_with_rest(live: Live)
         assert schema is not None
         jsonschema.validate(body, schema)
         holding = rest(live, token, f"/api/v1/holdings/{body['id']}")
-        assert {k: v for k, v in body.items() if k != "warnings"} == holding
+        assert {k: v for k, v in body.items() if k != "warnings"} == absolutize_ui_urls(
+            holding, live.url
+        )
         assert [w["code"] for w in body["warnings"]] == ["ALREADY_OWNED"]
 
         # REST with the MCP call's key and body replays the MCP result, and vice versa
         r = post(live, token, "/api/v1/holdings", args, key="m-1")
         assert r.status_code == 201 and r.headers["Idempotent-Replayed"] == "true"
-        assert r.json() == body
+        assert absolutize_ui_urls(r.json(), live.url) == body
         r = post(live, token, "/api/v1/holdings", args, key="r-1")
         assert r.status_code == 201, r.text
         replay = await client.call_tool("catalog_add_holding", {**args, "idempotency_key": "r-1"})
-        assert ok(replay) == r.json()
+        assert ok(replay) == absolutize_ui_urls(r.json(), live.url)
         assert meta(replay) == {"status": 201, "idempotent_replayed": True}
 
 
@@ -346,7 +348,9 @@ async def test_create_entry_and_propose_change_share_rest_idempotency(live: Live
         )
         assert meta(created)["status"] == 201
         r = post(live, writer, "/api/v1/catalog-entries", entry, key="e-1")
-        assert r.headers["Idempotent-Replayed"] == "true" and r.json() == ok(created)
+        assert r.headers["Idempotent-Replayed"] == "true" and absolutize_ui_urls(
+            r.json(), live.url
+        ) == ok(created)
 
         filed = await client.call_tool(
             "catalog_propose_change", {**proposal, "idempotency_key": "p-1"}
@@ -355,7 +359,10 @@ async def test_create_entry_and_propose_change_share_rest_idempotency(live: Live
         assert body["status"] == "PENDING" and body["origin"] == "DIRECT"
         assert body["submitter"]["kind"] == "agent"
         r = post(live, writer, "/api/v1/proposals", proposal, key="p-1")
-        assert r.headers["Idempotent-Replayed"] == "true" and r.json() == body
+        assert (
+            r.headers["Idempotent-Replayed"] == "true"
+            and absolutize_ui_urls(r.json(), live.url) == body
+        )
 
         # the same key with a different body is the REST IDEMPOTENCY_MISMATCH
         other = {**proposal, "rationale": "Something else."}
@@ -499,9 +506,13 @@ async def test_review_required_carries_a_submittable_proposal(live: Live) -> Non
         assert [op["command"] for op in body["operations"]] == ["AddHolding"]
 
         shown = ok(await client.call_tool("catalog_get_proposal", {"proposal_id": body["id"]}))
-        assert shown == rest(live, token, f"/api/v1/proposals/{body['id']}")
+        assert shown == absolutize_ui_urls(
+            rest(live, token, f"/api/v1/proposals/{body['id']}"), live.url
+        )
         pending = ok(await client.call_tool("catalog_list_pending_proposals", {}))
-        assert pending == rest(live, token, "/api/v1/proposals", status="PENDING", mine="true")
+        assert pending == absolutize_ui_urls(
+            rest(live, token, "/api/v1/proposals", status="PENDING", mine="true"), live.url
+        )
         assert [p["id"] for p in pending["items"]] == [body["id"]]
     after = counts(live)
     assert after["holdings"] == before["holdings"] and after["proposals"] == before["proposals"] + 1
@@ -531,7 +542,7 @@ async def test_review_fallback_files_the_proposal(live: Live) -> None:
             key="rf-1",
             review_fallback="proposal",
         )
-        assert r.status_code == 202 and r.json() == body
+        assert r.status_code == 202 and absolutize_ui_urls(r.json(), live.url) == body
         shown = ok(
             await client.call_tool("catalog_get_proposal", {"proposal_id": filed.proposal_id})
         )
@@ -593,11 +604,14 @@ async def test_record_reading_matches_rest_and_completes_the_open_session(live: 
         assert meta(logged)["status"] == 201
         assert body["person"]["id"] == AVERY  # the token's default person
         assert body["completed_on"] is None and body["started_on"] is None  # never invented
-        assert body == {
-            **rest(live, token, f"/api/v1/activity-sessions/{body['id']}"),
-            "warnings": [],
-            "moved_open_session": False,
-        }
+        assert body == absolutize_ui_urls(
+            {
+                **rest(live, token, f"/api/v1/activity-sessions/{body['id']}"),
+                "warnings": [],
+                "moved_open_session": False,
+            },
+            live.url,
+        )
         r = post(
             live,
             token,
@@ -605,7 +619,10 @@ async def test_record_reading_matches_rest_and_completes_the_open_session(live: 
             {"work_id": NIGHT_FREIGHT, "state": "COMPLETED"},
             key="a-1",
         )
-        assert r.headers["Idempotent-Replayed"] == "true" and r.json() == body
+        assert (
+            r.headers["Idempotent-Replayed"] == "true"
+            and absolutize_ui_urls(r.json(), live.url) == body
+        )
 
         # Avery has an open WANT_TO_READ session on Les Marées Lentes
         conflict = tool_error(
@@ -782,7 +799,9 @@ async def test_resolve_barcode_matches_rest_and_keeps_ambiguity(live: Live) -> N
     for result, code in ((isbn, "978-1-00-000020-7"), (ambiguous, AMBIGUOUS_UPC)):
         body = ok(result)
         jsonschema.validate(body, output_schema(ResolveResult))
-        assert body == post(live, token, "/api/v1/intake/resolve", {"raw_code": code}).json()
+        assert body == absolutize_ui_urls(
+            post(live, token, "/api/v1/intake/resolve", {"raw_code": code}).json(), live.url
+        )
     labels = [m.get("label") for m in ok(ambiguous)["matches"] if m["kind"] == "RELEASE"]
     assert len(labels) == 2 and all(labels), ok(ambiguous)["matches"]
     error = tool_error(bad)

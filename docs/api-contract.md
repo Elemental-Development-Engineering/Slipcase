@@ -28,7 +28,7 @@ in `docs/domain-model.md`. Authorization rules are in `docs/security.md`.
 | Pagination | `limit` and `offset` (§4). Only the change feed uses a cursor. | D14 |
 | Errors | One envelope (§3). | D15 |
 | Request IDs | `X-Request-ID` is accepted or generated, then echoed in the response, the error body, the logs and the audit trail. | D16 |
-| Deep links | Resources include `ui_url`. It is absolute when `base_url` is configured, otherwise a root-relative path. | plan §12.1 |
+| Deep links | Resources include `ui_url`. REST returns an absolute URL when `base_url` is configured, otherwise a root-relative path; MCP falls back to the validated, allowlisted HTTP request origin once claimed, else root-relative. | plan §12.1 |
 | Body limits | JSON bodies are limited to 1 MiB (`413 REQUEST_TOO_LARGE`). Image uploads are limited to 15 MB (`413 UPLOAD_TOO_LARGE`). Every `413` is sent with `Connection: close` (M8-05), so the server drops the connection rather than reading the rest of the body. | |
 | Caching | `/api/*` responses carry `Cache-Control: no-store`. Image variants are cacheable privately (`private, max-age=31536000, immutable`, with content-addressed URLs). | |
 | CORS | None. The server never emits `Access-Control-Allow-*`. | security.md |

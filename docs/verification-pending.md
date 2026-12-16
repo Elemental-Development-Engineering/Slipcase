@@ -110,7 +110,7 @@ Checks (record the Hermes version and each outcome):
    `Fictional House › Living Room › Bookcase A › Shelf 2`), then `catalog_search` with its
    `location_id` → **The Lantern Cartographer, Les Marées Lentes, Station Nine**. "Which DVDs are on
    Shelf 2?" → **Station Nine**.
-4. Hermes cites `ui_url` links (root-relative `/works/<id>` while no base URL is set).
+4. Hermes cites `ui_url` links (canonical `base_url` when set, else trusted HTTP request origin, else root-relative `/works/<id>`).
 5. Wrong token: change one character of `SLIPCASE_TOKEN`, reconnect → Hermes reports an auth
    error (the server answers `401` with `WWW-Authenticate: Bearer`). Restore the token.
 6. From a shell: `curl -i -X GET http://127.0.0.1:8765/mcp` → `405` with `Allow: POST`.

@@ -89,7 +89,7 @@ tests in `backend/tests/integration/test_mcp.py` and
      Each write runs the mirrored REST route's command through the same pipeline, with the
      same idempotency operation and fingerprint, so MCP has no power REST lacks. There is no
      approve tool. A new tool needs one of these merged or retired first.
-8. **Results.** Tools return structured content that reuses REST DTOs (ADR-0003), plus `ui_url`.
+8. **Results.** Tools return structured content that reuses REST DTOs (ADR-0003), plus `ui_url` (resolving root-relative paths against a trusted HTTP request origin when `base_url` is unset).
    They never include raw provider payloads.
 9. **Interop tests.** These run in CI:
    - the official SDK `Client` over Streamable HTTP with an `Authorization` header (spike PASS:
