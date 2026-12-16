@@ -1904,6 +1904,7 @@ without guessing:
 ```json
 { "generated_at": "2026-11-07T14:03:22.120Z",
   "actor": { "kind": "agent", "id": "c2d00000-0000-4000-8000-000000000001", "label": "agent:malcador" },
+  "effective_scopes": ["catalog:read", "proposals:write"],
   "work_types": [ { "code": "BOOK", "display_name": "Book", "activity_type": "READ" },
                   { "code": "FILM", "display_name": "Film", "activity_type": "WATCH" },
                   { "code": "TV_SERIES", "display_name": "TV series", "activity_type": "WATCH" } ],

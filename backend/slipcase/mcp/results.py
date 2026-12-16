@@ -23,6 +23,7 @@ from slipcase.errors import AppError, ErrorCode, FieldError, error_body, validat
 __all__ = [
     "argument_error",
     "error_result",
+    "normalize_mcp_input_schema",
     "output_schema",
     "success_result",
 ]
@@ -76,3 +77,88 @@ def argument_error(errors: list[dict[str, Any]]) -> AppError:
 def output_schema(model: type[BaseModel]) -> dict[str, Any]:
     """The JSON schema of a REST response model."""
     return copy.deepcopy(model.model_json_schema(mode="serialization"))
+
+
+_LITERAL_SCHEMA_KEYS = frozenset({"const", "default", "enum", "example", "examples"})
+_SCHEMA_MAP_KEYS = frozenset({"properties", "patternProperties", "$defs"})
+_ALLOWED_INNER_KEYS = frozenset({"type", "enum", "const", "description", "title", "default"})
+_OUTER_GUARD_KEYS = frozenset({"type", "enum", "const", "not", "allOf", "if", "then", "else"})
+
+
+def normalize_mcp_input_schema(schema: dict[str, Any]) -> dict[str, Any]:
+    """Normalize demonstrably equivalent nullable enum/const unions in MCP input schemas.
+
+    Upstream JSON Schema ``anyOf: [{"type": "string", "enum": [...]}, {"type": "null"}]``
+    is already spec-valid, but some MCP clients collapse ``anyOf`` + ``{"type": "null"}`` into
+    ``nullable: true`` without adding ``null`` to ``enum``. Converting strictly equivalent
+    two-branch unions into ``{"type": ["string", "null"], "enum": [..., None]}`` preserves
+    standard JSON Schema semantics while fixing client interoperability.
+    """
+
+    def _walk(node: Any, *, in_schema_map: bool = False) -> Any:
+        if isinstance(node, list):
+            return [_walk(item) for item in node]
+        if not isinstance(node, dict):
+            return node
+
+        out: dict[str, Any] = {}
+        for key, value in node.items():
+            if not in_schema_map and key in _LITERAL_SCHEMA_KEYS:
+                out[key] = copy.deepcopy(value)
+            elif not in_schema_map and key in _SCHEMA_MAP_KEYS and isinstance(value, dict):
+                out[key] = _walk(value, in_schema_map=True)
+            else:
+                out[key] = _walk(value, in_schema_map=False)
+
+        if in_schema_map or any(k in out for k in _OUTER_GUARD_KEYS):
+            return out
+        if "anyOf" in out and "oneOf" in out:
+            return out
+
+        for union_key in ("anyOf", "oneOf"):
+            branches = out.get(union_key)
+            if not isinstance(branches, list) or len(branches) != 2:
+                continue
+            null_branches = [b for b in branches if b == {"type": "null"}]
+            other_branches = [b for b in branches if b != {"type": "null"}]
+            if len(null_branches) != 1 or len(other_branches) != 1:
+                continue
+            inner = other_branches[0]
+            if not isinstance(inner, dict) or not set(inner).issubset(_ALLOWED_INNER_KEYS):
+                continue
+            has_enum = "enum" in inner
+            has_const = "const" in inner
+            if has_enum == has_const or "type" not in inner:
+                continue
+            raw_values = list(inner["enum"]) if has_enum else [inner["const"]]
+            if None in raw_values:
+                continue
+            inner_type = inner["type"]
+            if isinstance(inner_type, str):
+                if inner_type == "null":
+                    continue
+                merged_type: list[str] = [inner_type, "null"]
+            elif isinstance(inner_type, list):
+                if (
+                    not inner_type
+                    or "null" in inner_type
+                    or not all(isinstance(t, str) for t in inner_type)
+                ):
+                    continue
+                merged_type = list(dict.fromkeys([*inner_type, "null"]))
+            else:
+                continue
+            merged_enum = [*raw_values, None]
+            replaced = {k: v for k, v in out.items() if k != union_key}
+            for k, v in inner.items():
+                if k not in ("type", "enum", "const"):
+                    replaced.setdefault(k, v)
+            replaced["type"] = merged_type
+            replaced["enum"] = merged_enum
+            return replaced
+
+        return out
+
+    result = _walk(schema)
+    assert isinstance(result, dict)
+    return result

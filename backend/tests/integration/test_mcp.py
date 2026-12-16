@@ -807,3 +807,87 @@ def test_tool_request_resolves_its_actor_once(
             )
         assert client.post("/mcp", json=call, headers=headers).status_code == 401
         assert len(resolutions) == 2
+
+
+async def test_catalog_get_reference_data_reflects_scope_and_sponsor_changes(
+    live: Live,
+) -> None:
+    token, token_id = live.token(["catalog:read", "proposals:write"], sponsor=EDITOR)
+    async with connect(live, token) as client:
+        ref = await client.call_tool("catalog_get_reference_data", {})
+        assert not ref.is_error
+        assert ref.structured_content["effective_scopes"] == ["catalog:read", "proposals:write"]
+
+        # Downgrade sponsor to viewer and confirm next reference-data call drops proposals:write.
+        with live.db.write() as session:
+            session.execute(
+                text("UPDATE users SET role=:role, can_review=0 WHERE id=:id"),
+                {"role": "viewer", "id": EDITOR},
+            )
+        ref_downgraded = await client.call_tool("catalog_get_reference_data", {})
+        assert not ref_downgraded.is_error
+        assert ref_downgraded.structured_content["effective_scopes"] == ["catalog:read"]
+
+        # Restore sponsor to editor and narrow token scopes directly.
+        with live.db.write() as session:
+            session.execute(
+                text("UPDATE users SET role=:role WHERE id=:id"),
+                {"role": "editor", "id": EDITOR},
+            )
+            session.execute(
+                text("UPDATE agent_tokens SET scopes=:scopes WHERE id=:id"),
+                {"scopes": json.dumps(["catalog:read"]), "id": token_id},
+            )
+        ref_narrowed = await client.call_tool("catalog_get_reference_data", {})
+        assert ref_narrowed.structured_content["effective_scopes"] == ["catalog:read"]
+
+
+async def test_catalog_propose_change_accepts_explicit_null_and_rejects_bad_enum(
+    live: Live,
+) -> None:
+    token, _ = live.token(["catalog:read", "proposals:write"], sponsor=EDITOR)
+    async with connect(live, token) as client:
+        ok = await client.call_tool(
+            "catalog_propose_change",
+            {
+                "dry_run": True,
+                "rationale": "Explicit null fields on create operation",
+                "operations": [
+                    {
+                        "command": "CreateCatalogEntry",
+                        "target_entity_type": None,
+                        "target_id": None,
+                        "expected_revision": None,
+                        "payload": {
+                            "work": {"mode": "new", "type": "BOOK", "title": "Null Schema Test"},
+                            "release": {
+                                "mode": "new",
+                                "display_name": "Paperback",
+                                "formats": [{"code": "PAPERBACK", "quantity": 1}],
+                            },
+                            "holding": {"ownership_kind": "PHYSICAL"},
+                        },
+                    }
+                ],
+            },
+        )
+        assert not ok.is_error, ok.content
+        assert ok.structured_content["dry_run"] is True
+
+        bad = await client.call_tool(
+            "catalog_propose_change",
+            {
+                "dry_run": True,
+                "operations": [
+                    {
+                        "command": "UpdateWork",
+                        "target_entity_type": "bogus_entity",
+                        "target_id": SHARED_BOOK,
+                        "expected_revision": 1,
+                        "payload": {"title": "Nope"},
+                    }
+                ],
+            },
+        )
+        assert bad.is_error
+        assert tool_error(bad)["code"] == "VALIDATION_FAILED"

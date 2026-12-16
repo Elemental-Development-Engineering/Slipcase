@@ -177,7 +177,8 @@ async def test_write_tools_take_the_mutation_controls_and_the_rest_body(live: Li
         assert {"dry_run", "idempotency_key", "review_fallback"} <= set(props), name
         assert tool.input_schema["additionalProperties"] is False, name
         assert tool.annotations is not None and tool.annotations.read_only_hint is False, name
-        assert props["review_fallback"]["anyOf"][0] == {"const": "proposal", "type": "string"}
+        assert props["review_fallback"]["type"] == ["string", "null"]
+        assert props["review_fallback"]["enum"] == ["proposal", None]
     for name in REVIEWABLE:  # REST body or ProposalFiled
         refs = [s["$ref"].rsplit("/", 1)[1] for s in tools[name].output_schema["anyOf"]]
         assert "ProposalFiled" in refs, name

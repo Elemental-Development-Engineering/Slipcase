@@ -44,7 +44,13 @@ from slipcase.domain import activity as activity_rules
 from slipcase.errors import AppError, FieldError, validation_failed
 from slipcase.mcp.auth import require_scopes
 from slipcase.mcp.context import Call, begin, request_id
-from slipcase.mcp.results import argument_error, error_result, output_schema, success_result
+from slipcase.mcp.results import (
+    argument_error,
+    error_result,
+    normalize_mcp_input_schema,
+    output_schema,
+    success_result,
+)
 from slipcase.providers import get_provider_service
 from slipcase.schemas.activity import ActivitySessionCreate
 from slipcase.schemas.catalog import CatalogEntryRequest, HoldingCreateRequest, HoldingPatch
@@ -205,7 +211,7 @@ class RouteTool:
         }
         if defs:
             schema["$defs"] = defs
-        return schema
+        return normalize_mcp_input_schema(schema)
 
     def output_schema(self) -> dict[str, Any]:
         if len(self.output) == 1:

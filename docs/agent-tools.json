@@ -212,26 +212,23 @@
             "title": "Series Id"
           },
           "sort": {
-            "anyOf": [
-              {
-                "enum": [
-                  "relevance",
-                  "title",
-                  "-title",
-                  "year",
-                  "-year",
-                  "-created_at",
-                  "-updated_at"
-                ],
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
             "default": null,
             "description": "Default: relevance with q, else title. relevance needs q.",
-            "title": "Sort"
+            "enum": [
+              "relevance",
+              "title",
+              "-title",
+              "year",
+              "-year",
+              "-created_at",
+              "-updated_at",
+              null
+            ],
+            "title": "Sort",
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "type": {
             "anyOf": [
@@ -4172,7 +4169,7 @@
         "openWorldHint": false,
         "readOnlyHint": true
       },
-      "description": "Get everything needed to turn names into IDs: work types, every media format code, the location tree (each with its full path), digital providers, the people you may see (with your permission on each and can_act_for), your default person and every enum value. Call it before filtering by location, provider, series or format. Same document as the resource slipcase://reference-data.",
+      "description": "Get everything needed to turn names into IDs and check your permissions: your effective_scopes (server-enforced), work types, every media format code, the location tree (each with its full path), digital providers, the people you may see (with your permission on each and can_act_for), your default person and every enum value. Call it before filtering by location, provider, series or format. Same document as the resource slipcase://reference-data.",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {},
@@ -4668,6 +4665,13 @@
             "title": "Digital Providers",
             "type": "array"
           },
+          "effective_scopes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Effective Scopes",
+            "type": "array"
+          },
           "enums": {
             "$ref": "#/$defs/ReferenceEnums"
           },
@@ -4707,6 +4711,7 @@
         "required": [
           "generated_at",
           "actor",
+          "effective_scopes",
           "work_types",
           "media_formats",
           "locations",
@@ -4731,21 +4736,18 @@
         "additionalProperties": false,
         "properties": {
           "activity_type": {
-            "anyOf": [
-              {
-                "enum": [
-                  "READ",
-                  "WATCH"
-                ],
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
             "default": null,
             "description": "READ or WATCH.",
-            "title": "Activity Type"
+            "enum": [
+              "READ",
+              "WATCH",
+              null
+            ],
+            "title": "Activity Type",
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "completed_from": {
             "anyOf": [
@@ -4833,24 +4835,21 @@
             "title": "Person Id"
           },
           "sort": {
-            "anyOf": [
-              {
-                "enum": [
-                  "-activity_on",
-                  "activity_on",
-                  "-completed_on",
-                  "-started_on",
-                  "-created_at"
-                ],
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
             "default": null,
             "description": "Default -activity_on (newest first).",
-            "title": "Sort"
+            "enum": [
+              "-activity_on",
+              "activity_on",
+              "-completed_on",
+              "-started_on",
+              "-created_at",
+              null
+            ],
+            "title": "Sort",
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "started_from": {
             "anyOf": [
@@ -5328,21 +5327,18 @@
             "description": "2- or 5-digit add-on, echoed back, never matched."
           },
           "media_hint": {
-            "anyOf": [
-              {
-                "enum": [
-                  "BOOK",
-                  "FILM",
-                  "TV_SERIES"
-                ],
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
             "default": null,
-            "description": "BOOK, FILM or TV_SERIES: narrows provider candidates."
+            "description": "BOOK, FILM or TV_SERIES: narrows provider candidates.",
+            "enum": [
+              "BOOK",
+              "FILM",
+              "TV_SERIES",
+              null
+            ],
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "raw_code": {
             "description": "The code as scanned or typed (digits, ISBN with or without hyphens, or a provider id).",
@@ -5351,31 +5347,28 @@
             "type": "string"
           },
           "scheme": {
-            "anyOf": [
-              {
-                "enum": [
-                  "ISBN_10",
-                  "ISBN_13",
-                  "UPC_A",
-                  "UPC_E",
-                  "EAN_13",
-                  "EAN_8",
-                  "GTIN_14",
-                  "OPEN_LIBRARY_WORK",
-                  "OPEN_LIBRARY_EDITION",
-                  "GOOGLE_BOOKS_VOLUME",
-                  "TMDB_MOVIE",
-                  "TMDB_TV",
-                  "CUSTOM"
-                ],
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
             "default": null,
-            "description": "Omit for a barcode or ISBN (the digits decide); give it for a provider id or CUSTOM."
+            "description": "Omit for a barcode or ISBN (the digits decide); give it for a provider id or CUSTOM.",
+            "enum": [
+              "ISBN_10",
+              "ISBN_13",
+              "UPC_A",
+              "UPC_E",
+              "EAN_13",
+              "EAN_8",
+              "GTIN_14",
+              "OPEN_LIBRARY_WORK",
+              "OPEN_LIBRARY_EDITION",
+              "GOOGLE_BOOKS_VOLUME",
+              "TMDB_MOVIE",
+              "TMDB_TV",
+              "CUSTOM",
+              null
+            ],
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "symbology": {
             "anyOf": [
@@ -6071,29 +6064,26 @@
         "additionalProperties": false,
         "properties": {
           "command": {
-            "anyOf": [
-              {
-                "enum": [
-                  "CreateCatalogEntry",
-                  "AddWork",
-                  "UpdateWork",
-                  "AddRelease",
-                  "UpdateRelease",
-                  "AddHolding",
-                  "UpdateHolding",
-                  "AttachIdentifier",
-                  "DeleteIdentifier",
-                  "CommitIntake"
-                ],
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
             "default": null,
             "description": "Only proposals with this command.",
-            "title": "Command"
+            "enum": [
+              "CreateCatalogEntry",
+              "AddWork",
+              "UpdateWork",
+              "AddRelease",
+              "UpdateRelease",
+              "AddHolding",
+              "UpdateHolding",
+              "AttachIdentifier",
+              "DeleteIdentifier",
+              "CommitIntake",
+              null
+            ],
+            "title": "Command",
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "limit": {
             "default": 50,
@@ -6111,38 +6101,32 @@
             "type": "integer"
           },
           "origin": {
-            "anyOf": [
-              {
-                "enum": [
-                  "DIRECT",
-                  "REVIEW_FALLBACK"
-                ],
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
             "default": null,
             "description": "DIRECT (catalog_propose_change) or REVIEW_FALLBACK.",
-            "title": "Origin"
+            "enum": [
+              "DIRECT",
+              "REVIEW_FALLBACK",
+              null
+            ],
+            "title": "Origin",
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "sort": {
-            "anyOf": [
-              {
-                "enum": [
-                  "created_at",
-                  "-created_at"
-                ],
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
             "default": null,
             "description": "Default -created_at (newest first).",
-            "title": "Sort"
+            "enum": [
+              "created_at",
+              "-created_at",
+              null
+            ],
+            "title": "Sort",
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "target_id": {
             "anyOf": [
@@ -7012,31 +6996,28 @@
             "description": "A code the client scanned or read for this change (``EXACT_IDENTIFIER`` evidence).",
             "properties": {
               "scheme": {
-                "anyOf": [
-                  {
-                    "enum": [
-                      "ISBN_10",
-                      "ISBN_13",
-                      "UPC_A",
-                      "UPC_E",
-                      "EAN_13",
-                      "EAN_8",
-                      "GTIN_14",
-                      "OPEN_LIBRARY_WORK",
-                      "OPEN_LIBRARY_EDITION",
-                      "GOOGLE_BOOKS_VOLUME",
-                      "TMDB_MOVIE",
-                      "TMDB_TV",
-                      "CUSTOM"
-                    ],
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
                 "default": null,
-                "title": "Scheme"
+                "enum": [
+                  "ISBN_10",
+                  "ISBN_13",
+                  "UPC_A",
+                  "UPC_E",
+                  "EAN_13",
+                  "EAN_8",
+                  "GTIN_14",
+                  "OPEN_LIBRARY_WORK",
+                  "OPEN_LIBRARY_EDITION",
+                  "GOOGLE_BOOKS_VOLUME",
+                  "TMDB_MOVIE",
+                  "TMDB_TV",
+                  "CUSTOM",
+                  null
+                ],
+                "title": "Scheme",
+                "type": [
+                  "string",
+                  "null"
+                ]
               },
               "symbology": {
                 "anyOf": [
@@ -7089,23 +7070,20 @@
             "description": "YYYY-MM-DD, only when the human gave it."
           },
           "condition": {
-            "anyOf": [
-              {
-                "enum": [
-                  "NEW",
-                  "LIKE_NEW",
-                  "GOOD",
-                  "FAIR",
-                  "POOR",
-                  "DAMAGED"
-                ],
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
+            "default": null,
+            "enum": [
+              "NEW",
+              "LIKE_NEW",
+              "GOOD",
+              "FAIR",
+              "POOR",
+              "DAMAGED",
+              null
             ],
-            "default": null
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "currency_code": {
             "anyOf": [
@@ -7224,17 +7202,16 @@
             "type": "string"
           },
           "review_fallback": {
-            "anyOf": [
-              {
-                "const": "proposal",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
             "default": null,
-            "description": "\"proposal\": if the change needs human review, file it as a proposal and return {proposal_id, status, origin, reasons, ui_url, warnings} instead of the REVIEW_REQUIRED error. Needs proposals:write. Omit it to get the error, whose details.proposal you may pass unchanged to catalog_propose_change."
+            "description": "\"proposal\": if the change needs human review, file it as a proposal and return {proposal_id, status, origin, reasons, ui_url, warnings} instead of the REVIEW_REQUIRED error. Needs proposals:write. Omit it to get the error, whose details.proposal you may pass unchanged to catalog_propose_change.",
+            "enum": [
+              "proposal",
+              null
+            ],
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "status": {
             "$ref": "#/$defs/HoldingStatus",
@@ -8060,23 +8037,20 @@
             "description": "YYYY-MM-DD, only when the human gave it."
           },
           "condition": {
-            "anyOf": [
-              {
-                "enum": [
-                  "NEW",
-                  "LIKE_NEW",
-                  "GOOD",
-                  "FAIR",
-                  "POOR",
-                  "DAMAGED"
-                ],
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
+            "default": null,
+            "enum": [
+              "NEW",
+              "LIKE_NEW",
+              "GOOD",
+              "FAIR",
+              "POOR",
+              "DAMAGED",
+              null
             ],
-            "default": null
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "currency_code": {
             "anyOf": [
@@ -8200,17 +8174,16 @@
             "type": "string"
           },
           "review_fallback": {
-            "anyOf": [
-              {
-                "const": "proposal",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
             "default": null,
-            "description": "\"proposal\": if the change needs human review, file it as a proposal and return {proposal_id, status, origin, reasons, ui_url, warnings} instead of the REVIEW_REQUIRED error. Needs proposals:write. Omit it to get the error, whose details.proposal you may pass unchanged to catalog_propose_change."
+            "description": "\"proposal\": if the change needs human review, file it as a proposal and return {proposal_id, status, origin, reasons, ui_url, warnings} instead of the REVIEW_REQUIRED error. Needs proposals:write. Omit it to get the error, whose details.proposal you may pass unchanged to catalog_propose_change.",
+            "enum": [
+              "proposal",
+              null
+            ],
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "status": {
             "$ref": "#/$defs/HoldingStatus"
@@ -9301,31 +9274,28 @@
             "description": "A code the client scanned or read for this change (``EXACT_IDENTIFIER`` evidence).",
             "properties": {
               "scheme": {
-                "anyOf": [
-                  {
-                    "enum": [
-                      "ISBN_10",
-                      "ISBN_13",
-                      "UPC_A",
-                      "UPC_E",
-                      "EAN_13",
-                      "EAN_8",
-                      "GTIN_14",
-                      "OPEN_LIBRARY_WORK",
-                      "OPEN_LIBRARY_EDITION",
-                      "GOOGLE_BOOKS_VOLUME",
-                      "TMDB_MOVIE",
-                      "TMDB_TV",
-                      "CUSTOM"
-                    ],
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
                 "default": null,
-                "title": "Scheme"
+                "enum": [
+                  "ISBN_10",
+                  "ISBN_13",
+                  "UPC_A",
+                  "UPC_E",
+                  "EAN_13",
+                  "EAN_8",
+                  "GTIN_14",
+                  "OPEN_LIBRARY_WORK",
+                  "OPEN_LIBRARY_EDITION",
+                  "GOOGLE_BOOKS_VOLUME",
+                  "TMDB_MOVIE",
+                  "TMDB_TV",
+                  "CUSTOM",
+                  null
+                ],
+                "title": "Scheme",
+                "type": [
+                  "string",
+                  "null"
+                ]
               },
               "symbology": {
                 "anyOf": [
@@ -9410,24 +9380,21 @@
                 "title": "Acquired On"
               },
               "condition": {
-                "anyOf": [
-                  {
-                    "enum": [
-                      "NEW",
-                      "LIKE_NEW",
-                      "GOOD",
-                      "FAIR",
-                      "POOR",
-                      "DAMAGED"
-                    ],
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
                 "default": null,
-                "title": "Condition"
+                "enum": [
+                  "NEW",
+                  "LIKE_NEW",
+                  "GOOD",
+                  "FAIR",
+                  "POOR",
+                  "DAMAGED",
+                  null
+                ],
+                "title": "Condition",
+                "type": [
+                  "string",
+                  "null"
+                ]
               },
               "currency_code": {
                 "anyOf": [
@@ -9627,25 +9594,22 @@
                 "title": "Source Detail"
               },
               "symbology": {
-                "anyOf": [
-                  {
-                    "enum": [
-                      "EAN_13",
-                      "EAN_8",
-                      "UPC_A",
-                      "UPC_E",
-                      "ITF_14",
-                      "CODE_128",
-                      "OTHER"
-                    ],
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
                 "default": null,
-                "title": "Symbology"
+                "enum": [
+                  "EAN_13",
+                  "EAN_8",
+                  "UPC_A",
+                  "UPC_E",
+                  "ITF_14",
+                  "CODE_128",
+                  "OTHER",
+                  null
+                ],
+                "title": "Symbology",
+                "type": [
+                  "string",
+                  "null"
+                ]
               },
               "value": {
                 "maxLength": 64,
@@ -9732,24 +9696,21 @@
                 "type": "string"
               },
               "cut": {
-                "anyOf": [
-                  {
-                    "enum": [
-                      "THEATRICAL",
-                      "EXTENDED",
-                      "DIRECTORS_CUT",
-                      "UNRATED",
-                      "OTHER",
-                      "UNKNOWN"
-                    ],
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
                 "default": null,
-                "title": "Cut"
+                "enum": [
+                  "THEATRICAL",
+                  "EXTENDED",
+                  "DIRECTORS_CUT",
+                  "UNRATED",
+                  "OTHER",
+                  "UNKNOWN",
+                  null
+                ],
+                "title": "Cut",
+                "type": [
+                  "string",
+                  "null"
+                ]
               },
               "display_name": {
                 "anyOf": [
@@ -10294,17 +10255,16 @@
             ]
           },
           "review_fallback": {
-            "anyOf": [
-              {
-                "const": "proposal",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
             "default": null,
-            "description": "\"proposal\": if the change needs human review, file it as a proposal and return {proposal_id, status, origin, reasons, ui_url, warnings} instead of the REVIEW_REQUIRED error. Needs proposals:write. Omit it to get the error, whose details.proposal you may pass unchanged to catalog_propose_change."
+            "description": "\"proposal\": if the change needs human review, file it as a proposal and return {proposal_id, status, origin, reasons, ui_url, warnings} instead of the REVIEW_REQUIRED error. Needs proposals:write. Omit it to get the error, whose details.proposal you may pass unchanged to catalog_propose_change.",
+            "enum": [
+              "proposal",
+              null
+            ],
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "work": {
             "anyOf": [
@@ -10837,17 +10797,16 @@
             "description": "Optional: the edition used (Release id)."
           },
           "review_fallback": {
-            "anyOf": [
-              {
-                "const": "proposal",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
             "default": null,
-            "description": "\"proposal\": if the change needs human review, file it as a proposal and return {proposal_id, status, origin, reasons, ui_url, warnings} instead of the REVIEW_REQUIRED error. Needs proposals:write. Omit it to get the error, whose details.proposal you may pass unchanged to catalog_propose_change."
+            "description": "\"proposal\": if the change needs human review, file it as a proposal and return {proposal_id, status, origin, reasons, ui_url, warnings} instead of the REVIEW_REQUIRED error. Needs proposals:write. Omit it to get the error, whose details.proposal you may pass unchanged to catalog_propose_change.",
+            "enum": [
+              "proposal",
+              null
+            ],
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "started_on": {
             "anyOf": [
@@ -11429,17 +11388,16 @@
             "description": "Optional: the edition used (Release id)."
           },
           "review_fallback": {
-            "anyOf": [
-              {
-                "const": "proposal",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
             "default": null,
-            "description": "\"proposal\": if the change needs human review, file it as a proposal and return {proposal_id, status, origin, reasons, ui_url, warnings} instead of the REVIEW_REQUIRED error. Needs proposals:write. Omit it to get the error, whose details.proposal you may pass unchanged to catalog_propose_change."
+            "description": "\"proposal\": if the change needs human review, file it as a proposal and return {proposal_id, status, origin, reasons, ui_url, warnings} instead of the REVIEW_REQUIRED error. Needs proposals:write. Omit it to get the error, whose details.proposal you may pass unchanged to catalog_propose_change.",
+            "enum": [
+              "proposal",
+              null
+            ],
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "started_on": {
             "anyOf": [
@@ -11919,31 +11877,28 @@
             "description": "A code the client scanned or read for this change (``EXACT_IDENTIFIER`` evidence).",
             "properties": {
               "scheme": {
-                "anyOf": [
-                  {
-                    "enum": [
-                      "ISBN_10",
-                      "ISBN_13",
-                      "UPC_A",
-                      "UPC_E",
-                      "EAN_13",
-                      "EAN_8",
-                      "GTIN_14",
-                      "OPEN_LIBRARY_WORK",
-                      "OPEN_LIBRARY_EDITION",
-                      "GOOGLE_BOOKS_VOLUME",
-                      "TMDB_MOVIE",
-                      "TMDB_TV",
-                      "CUSTOM"
-                    ],
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
                 "default": null,
-                "title": "Scheme"
+                "enum": [
+                  "ISBN_10",
+                  "ISBN_13",
+                  "UPC_A",
+                  "UPC_E",
+                  "EAN_13",
+                  "EAN_8",
+                  "GTIN_14",
+                  "OPEN_LIBRARY_WORK",
+                  "OPEN_LIBRARY_EDITION",
+                  "GOOGLE_BOOKS_VOLUME",
+                  "TMDB_MOVIE",
+                  "TMDB_TV",
+                  "CUSTOM",
+                  null
+                ],
+                "title": "Scheme",
+                "type": [
+                  "string",
+                  "null"
+                ]
               },
               "symbology": {
                 "anyOf": [
@@ -12055,22 +12010,19 @@
                 "type": "object"
               },
               "target_entity_type": {
-                "anyOf": [
-                  {
-                    "enum": [
-                      "work",
-                      "release",
-                      "holding",
-                      "identifier"
-                    ],
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
                 "default": null,
-                "title": "Target Entity Type"
+                "enum": [
+                  "work",
+                  "release",
+                  "holding",
+                  "identifier",
+                  null
+                ],
+                "title": "Target Entity Type",
+                "type": [
+                  "string",
+                  "null"
+                ]
               },
               "target_id": {
                 "anyOf": [
@@ -12132,22 +12084,19 @@
         "additionalProperties": false,
         "properties": {
           "confidence_category": {
-            "anyOf": [
-              {
-                "enum": [
-                  "EXACT_IDENTIFIER",
-                  "PROBABLE_WORK",
-                  "TITLE_ONLY",
-                  "UNVERIFIED_RELEASE"
-                ],
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
             "default": null,
-            "description": "Copy it from details.proposal; never claim EXACT_IDENTIFIER yourself."
+            "description": "Copy it from details.proposal; never claim EXACT_IDENTIFIER yourself.",
+            "enum": [
+              "EXACT_IDENTIFIER",
+              "PROBABLE_WORK",
+              "TITLE_ONLY",
+              "UNVERIFIED_RELEASE",
+              null
+            ],
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "dry_run": {
             "default": false,
@@ -12194,17 +12143,16 @@
             "description": "Why this change is right (<=4000 characters), for the reviewer."
           },
           "review_fallback": {
-            "anyOf": [
-              {
-                "const": "proposal",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
             "default": null,
-            "description": "\"proposal\": if the change needs human review, file it as a proposal and return {proposal_id, status, origin, reasons, ui_url, warnings} instead of the REVIEW_REQUIRED error. Needs proposals:write. Omit it to get the error, whose details.proposal you may pass unchanged to catalog_propose_change."
+            "description": "\"proposal\": if the change needs human review, file it as a proposal and return {proposal_id, status, origin, reasons, ui_url, warnings} instead of the REVIEW_REQUIRED error. Needs proposals:write. Omit it to get the error, whose details.proposal you may pass unchanged to catalog_propose_change.",
+            "enum": [
+              "proposal",
+              null
+            ],
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "required": [

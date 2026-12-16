@@ -311,6 +311,8 @@ class ReferenceData(BaseModel):
 
     generated_at: str
     actor: ActorRef
+    #: Server-enforced effective scopes for the caller (token scopes intersected with sponsor role).
+    effective_scopes: list[str]
     work_types: list[ReferenceWorkType]
     media_formats: list[ReferenceFormat]
     locations: list[ReferenceLocation]

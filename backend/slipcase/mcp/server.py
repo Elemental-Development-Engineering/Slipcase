@@ -76,7 +76,13 @@ from slipcase.mcp.auth import require_scopes
 from slipcase.mcp.context import Call as _Call
 from slipcase.mcp.context import begin as _begin
 from slipcase.mcp.context import http_scope as _http_scope
-from slipcase.mcp.results import argument_error, error_result, output_schema, success_result
+from slipcase.mcp.results import (
+    argument_error,
+    error_result,
+    normalize_mcp_input_schema,
+    output_schema,
+    success_result,
+)
 from slipcase.mcp.route_tools import RouteTool, listing_tool, route_tools
 from slipcase.schemas.activity import ActivityQuery, ActivitySessionPage
 from slipcase.schemas.catalog import HoldingView, ReleaseDetail, WorkDetail, WorkPage
@@ -235,10 +241,11 @@ Get one Holding (one owned copy or entitlement of a Release) by id: ownership_ki
 details, the Release and Works it is a copy of, revision and ui_url."""
 
 REFERENCE_DATA_DESCRIPTION: Final = """\
-Get everything needed to turn names into IDs: work types, every media format code, the location \
-tree (each with its full path), digital providers, the people you may see (with your permission \
-on each and can_act_for), your default person and every enum value. Call it before filtering by \
-location, provider, series or format. Same document as the resource slipcase://reference-data."""
+Get everything needed to turn names into IDs and check your permissions: your effective_scopes \
+(server-enforced), work types, every media format code, the location tree (each with its full \
+path), digital providers, the people you may see (with your permission on each and can_act_for), \
+your default person and every enum value. Call it before filtering by location, provider, series \
+or format. Same document as the resource slipcase://reference-data."""
 
 QUERY_ACTIVITY_DESCRIPTION: Final = """\
 Read reading and viewing history (activity sessions) of the people your token may view. Returns \
@@ -391,7 +398,7 @@ def _strict(tool: Tool, schema: type[BaseModel]) -> Tool:
     strict = cast("type[ArgModelBase]", type(base.__name__, (base,), namespace))
     tool.fn_metadata.arg_model = strict
     tool.fn_metadata.output_schema = output_schema(schema)
-    tool.parameters = strict.model_json_schema(by_alias=True)
+    tool.parameters = normalize_mcp_input_schema(strict.model_json_schema(by_alias=True))
     return tool
 
 
@@ -713,7 +720,10 @@ def build_server(app: FastAPI) -> SlipcaseMCPServer:
                     uri=REFERENCE_DATA_URI,
                     name="reference-data",
                     title="Slipcase reference data",
-                    description="Formats, locations, providers, people and enums, with their IDs.",
+                    description=(
+                        "Effective scopes, formats, locations, providers, people and enums, "
+                        "with their IDs."
+                    ),
                     mime_type="application/json",
                     scope=Scope.CATALOG_READ,
                     render=_reference_document,

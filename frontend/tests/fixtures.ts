@@ -8,6 +8,7 @@ export const noImages = (items: Schemas["ImageView"][] = [], cover_id: string | 
 export const referenceData = (over: Partial<Schemas["ReferenceData"]> = {}): Schemas["ReferenceData"] => ({
   generated_at: "2026-11-07T14:03:22.120Z",
   actor: { kind: "user", id: "u1", label: "user:ada" },
+  effective_scopes: ["catalog:read", "catalog:write"],
   work_types: [],
   media_formats: [
     { code: "BLU_RAY", display_name: "Blu-ray", kind: "PHYSICAL", built_in: true, sort_order: 40 },
