@@ -25,7 +25,7 @@ test("providers off: Find metadata explains it is optional, search degrades, edi
 
   await page.getByRole("button", { name: "Search by title" }).click();
   await page.getByRole("button", { name: "Search", exact: true }).click();
-  await expect(page.getByText(/No metadata provider is turned on/)).toBeVisible();
+  await expect(page.getByRole("form", { name: "Search metadata providers" }).getByText(/No metadata provider is turned on/)).toBeVisible();
 
   // Editing is never blocked.
   await page.getByRole("button", { name: "Edit work" }).click();

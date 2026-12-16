@@ -292,7 +292,12 @@ def test_ai_outage_on_a_photo_leaves_nothing_staged_and_manual_intake_works(
             assert view["error"]["code"] == "ai_unreachable"
             assert view["candidate"] is None
             staging = settings.data_dir / STAGING_DIR
-            assert not staging.exists() or list(staging.iterdir()) == []
+            if staging.exists():
+                entries = list(staging.iterdir())
+                assert [e for e in entries if not e.name.endswith(".state.json")] == []
+                assert [e.name for e in entries] == [f"{analysis_id}.state.json"]
+                state = json.loads((staging / f"{analysis_id}.state.json").read_text())
+                assert state["state"] == "DISCARDED" and state["attached_image_id"] is None
             assert image_files(settings) == []
             committed = client.post(
                 COMMIT, json=scan_body(), headers={"Idempotency-Key": "typed-by-hand"}

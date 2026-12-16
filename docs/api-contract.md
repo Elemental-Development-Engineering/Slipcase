@@ -4421,8 +4421,7 @@ Exit 77 means the new catalog is in place and finalization failed. After an inte
 `current` pointer selects a complete database and image tree. The completion record can predate
 publication if the process died before recording it.
 
-**The `--json` layout** (a contract: the installer's helper reads this layout with `sed` and
-`awk`; changing it is a breaking change). Every `--json` answer of `restore` (also `--status` and
+**The `--json` layout** is emitted in a stable, human-readable form. Callers must parse JSON rather than depend on indentation or use line-oriented field readers; the Rust host CLI parses admin responses as JSON, and the installer no longer reads admin JSON. Every `--json` answer of `restore` (also `--status` and
 `--verify-only`), `backup` (also `--dry-run`, `--keep KIND [--op TOKEN]`, `--list-kept`,
 `--mark-kept`) and `restore-snapshot`, and every refusal object above, is written by one emitter
 (`backend/slipcase/admin/output.py`) as `json.dumps(value, indent=2, sort_keys=True,
@@ -4447,8 +4446,7 @@ writes there (`error: …`, `warning: …`, log records) is **one line** (line b
 an error become the two characters `\n`), so a caller that reads stderr and stdout together
 (`2>&1`) never sees a line starting with spaces and a quote. A reader that matches
 `^  "KEY": ` takes a top-level key only; it gets a string's content still escaped (`\"`,
-`\\`). `backend/tests/integration/test_admin_json_layout.py` pins this, running the helper's
-own readers from `install.sh` on answers built to fool them.
+`\\`). `backend/tests/integration/test_admin_json_layout.py` validates the JSON contract against hostile strings and structural parsing, preserving top-level/nested-key isolation and one-line diagnostic guarantees.
 
 The text output ends with one line naming the other addresses (Settings → Other addresses) that
 came from the backup, or `none`. On another host those names belong to the old one (its tailnet
