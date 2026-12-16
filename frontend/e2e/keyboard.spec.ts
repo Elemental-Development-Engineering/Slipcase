@@ -232,6 +232,7 @@ test("scan sheets trap keyboard focus and Escape returns to the scanner", async 
   const input = page.getByRole("textbox", { name: "Enter code" });
   const opener = page.getByRole("button", { name: "Enter code", expanded: false });
   await expect(input.or(opener).first()).toBeVisible();
+  await expect(page.getByText("Starting camera…")).toBeHidden();
   if (await opener.isVisible()) {
     await tabTo(page, opener);
     await page.keyboard.press("Enter");
