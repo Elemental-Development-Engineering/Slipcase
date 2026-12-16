@@ -274,3 +274,40 @@ def test_agent_guide_ships_in_the_wheel_and_the_image() -> None:
     assert dockerfile.index("COPY docs/agent-guide.md") < dockerfile.index("--no-editable")
     ignore = (REPO / ".dockerignore").read_text(encoding="utf-8").splitlines()
     assert ignore.index("!docs/agent-guide.md") > ignore.index("docs/")
+
+
+def test_reference_data_exposes_effective_scopes_and_respects_sponsor_role(
+    client: TestClient, set_actor: SetActor
+) -> None:
+    editor_agent = Actor.for_agent(
+        token_id="3142982e-cea1-4e6b-b362-7f717c931de9",
+        name="malcador",
+        token_scopes=[
+            "catalog:read",
+            "catalog:write",
+            "proposals:write",
+            "proposals:approve",
+            "admin",
+        ],
+        sponsor_user_id=EDITOR_DEMO,
+        sponsor_username="editor_demo",
+        sponsor_role=Role.EDITOR,
+        sponsor_can_review=True,
+    )
+    body = _reference(client, set_actor, editor_agent)
+    assert body["effective_scopes"] == ["catalog:read", "catalog:write", "proposals:write"]
+    assert "proposals:approve" not in body["effective_scopes"]
+    assert "admin" not in body["effective_scopes"]
+
+    # Downgrading the sponsor to VIEWER removes catalog:write and proposals:write.
+    viewer_sponsored_agent = Actor.for_agent(
+        token_id="3142982e-cea1-4e6b-b362-7f717c931de9",
+        name="malcador",
+        token_scopes=["catalog:read", "catalog:write", "proposals:write"],
+        sponsor_user_id=EDITOR_DEMO,
+        sponsor_username="editor_demo",
+        sponsor_role=Role.VIEWER,
+    )
+    downgraded = _reference(client, set_actor, viewer_sponsored_agent)
+    assert downgraded["effective_scopes"] == ["catalog:read"]
+    assert set(downgraded["actor"]) == {"kind", "id", "label"}

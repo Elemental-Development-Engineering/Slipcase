@@ -76,7 +76,13 @@ from slipcase.mcp.auth import require_scopes
 from slipcase.mcp.context import Call as _Call
 from slipcase.mcp.context import begin as _begin
 from slipcase.mcp.context import http_scope as _http_scope
-from slipcase.mcp.results import argument_error, error_result, output_schema, success_result
+from slipcase.mcp.results import (
+    argument_error,
+    error_result,
+    normalize_mcp_input_schema,
+    output_schema,
+    success_result,
+)
 from slipcase.mcp.route_tools import RouteTool, listing_tool, route_tools
 from slipcase.schemas.activity import ActivityQuery, ActivitySessionPage
 from slipcase.schemas.catalog import HoldingView, ReleaseDetail, WorkDetail, WorkPage
@@ -391,7 +397,7 @@ def _strict(tool: Tool, schema: type[BaseModel]) -> Tool:
     strict = cast("type[ArgModelBase]", type(base.__name__, (base,), namespace))
     tool.fn_metadata.arg_model = strict
     tool.fn_metadata.output_schema = output_schema(schema)
-    tool.parameters = strict.model_json_schema(by_alias=True)
+    tool.parameters = normalize_mcp_input_schema(strict.model_json_schema(by_alias=True))
     return tool
 
 

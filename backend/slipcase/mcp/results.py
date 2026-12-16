@@ -23,6 +23,7 @@ from slipcase.errors import AppError, ErrorCode, FieldError, error_body, validat
 __all__ = [
     "argument_error",
     "error_result",
+    "normalize_mcp_input_schema",
     "output_schema",
     "success_result",
 ]
@@ -76,3 +77,64 @@ def argument_error(errors: list[dict[str, Any]]) -> AppError:
 def output_schema(model: type[BaseModel]) -> dict[str, Any]:
     """The JSON schema of a REST response model."""
     return copy.deepcopy(model.model_json_schema(mode="serialization"))
+
+
+_LITERAL_SCHEMA_KEYS = frozenset({"const", "default", "enum", "example", "examples"})
+
+
+def normalize_mcp_input_schema(schema: dict[str, Any]) -> dict[str, Any]:
+    """Normalize nullable enum unions in MCP input schemas for client interoperability.
+
+    Converts ``{"anyOf": [{"type": "string", "enum": [...]}, {"type": "null"}]}`` (and
+    ``oneOf``) into ``{"type": ["string", "null"], "enum": [..., None]}`` so strict JSON
+    Schema validators and clients that collapse ``anyOf`` into ``nullable: true`` both
+    accept ``null`` while rejecting invalid enum values.
+    """
+
+    def _walk(node: Any) -> Any:
+        if isinstance(node, list):
+            return [_walk(item) for item in node]
+        if not isinstance(node, dict):
+            return node
+
+        out: dict[str, Any] = {}
+        for key, value in node.items():
+            if key in _LITERAL_SCHEMA_KEYS:
+                out[key] = value
+            else:
+                out[key] = _walk(value)
+
+        for union_key in ("anyOf", "oneOf"):
+            branches = out.get(union_key)
+            if not isinstance(branches, list) or len(branches) < 2:
+                continue
+            null_branches = [b for b in branches if b == {"type": "null"}]
+            other_branches = [b for b in branches if b != {"type": "null"}]
+            if len(null_branches) != 1 or len(other_branches) != 1:
+                continue
+            inner = other_branches[0]
+            if not isinstance(inner, dict) or "enum" not in inner or "type" not in inner:
+                continue
+            inner_type = inner["type"]
+            if isinstance(inner_type, str):
+                merged_type: list[str] = [inner_type, "null"]
+            elif isinstance(inner_type, list):
+                merged_type = [*inner_type, *([] if "null" in inner_type else ["null"])]
+            else:
+                continue
+            merged_enum = list(inner["enum"])
+            if None not in merged_enum:
+                merged_enum.append(None)
+            replaced = {k: v for k, v in out.items() if k != union_key}
+            for k, v in inner.items():
+                if k not in ("type", "enum"):
+                    replaced.setdefault(k, v)
+            replaced["type"] = merged_type
+            replaced["enum"] = merged_enum
+            return replaced
+
+        return out
+
+    result = _walk(schema)
+    assert isinstance(result, dict)
+    return result

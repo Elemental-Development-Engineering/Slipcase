@@ -12493,6 +12493,13 @@
             "title": "Digital Providers",
             "type": "array"
           },
+          "effective_scopes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Effective Scopes",
+            "type": "array"
+          },
           "enums": {
             "$ref": "#/components/schemas/ReferenceEnums"
           },
@@ -12532,6 +12539,7 @@
         "required": [
           "generated_at",
           "actor",
+          "effective_scopes",
           "work_types",
           "media_formats",
           "locations",

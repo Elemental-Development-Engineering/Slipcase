@@ -35,6 +35,7 @@ from slipcase.domain.clock import utc_now_iso
 from slipcase.domain.formats import FormatKind
 from slipcase.schemas.identifiers import InputScheme, StoredScheme
 from slipcase.security.actor import Actor, ActorKind
+from slipcase.services.agent_tokens import ordered_scopes
 
 __all__ = ["ENUMS", "location_tree", "reference_data"]
 
@@ -150,6 +151,7 @@ def reference_data(session: Session, actor: Actor) -> dict[str, Any]:
     return {
         "generated_at": utc_now_iso(),
         "actor": actor.ref(),
+        "effective_scopes": ordered_scopes(actor.scopes),
         "work_types": work_types,
         "media_formats": media_formats,
         "locations": location_tree(session),

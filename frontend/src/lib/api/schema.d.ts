@@ -5511,6 +5511,8 @@ export interface components {
             defaults: components["schemas"]["ReferenceDefaults"];
             /** Digital Providers */
             digital_providers: components["schemas"]["ReferenceProvider"][];
+            /** Effective Scopes */
+            effective_scopes: string[];
             enums: components["schemas"]["ReferenceEnums"];
             /** Generated At */
             generated_at: string;

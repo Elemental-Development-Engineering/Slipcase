@@ -129,9 +129,11 @@ The MCP resources are `slipcase://agent-guide` (this text) and `slipcase://refer
 
 ## 4. Find things before you change them
 
-1. **Resolve names to IDs** with `catalog_get_reference_data` (`GET /api/v1/reference-data`):
-   media format codes, the location tree (with `path`), digital providers, people (with your
-   `permission` and `can_act_for` on each) and every enum. Never guess an ID or a code.
+1. **Resolve names to IDs and check your effective scopes** with `catalog_get_reference_data`
+   (`GET /api/v1/reference-data`): your `effective_scopes` (server-enforced token scopes
+   intersected with your sponsor's role), media format codes, the location tree (with `path`),
+   digital providers, people (with your `permission` and `can_act_for` on each) and every enum.
+   Never guess an ID, a code or a scope.
 2. **Search** with `catalog_search` (`GET /api/v1/search`). Results are Works (`WorkSummary`)
    with `owned_holding_count`, `owned_formats`, `creators` and `matched_on`, in pages
    `{items, total, limit, offset}`: page with `offset` until you have `total` before you say
