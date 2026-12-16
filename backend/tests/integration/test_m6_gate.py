@@ -29,6 +29,7 @@ import httpx
 import pytest
 
 from slipcase.db.session import Database
+from slipcase.mcp.results import absolutize_ui_urls
 from tests import live_http
 from tests.catalog_support import audit_rows
 from tests.factory import FIXTURE_PASSWORD
@@ -187,7 +188,9 @@ async def test_m6_09_reference_agent_story(live: Live) -> None:
                 "catalog_search", {"type": ["FILM"], "owned_formats_only": ["DVD"]}
             )
         )
-        assert films == rest(live, token, "/api/v1/search", type="FILM", owned_formats_only="DVD")
+        assert films == absolutize_ui_urls(
+            rest(live, token, "/api/v1/search", type="FILM", owned_formats_only="DVD"), live.url
+        )
         assert titles_of(films) == {"Gate DVD Only"}  # not the film owned on DVD and Blu-ray
         assert films["total"] == 1
         dvd_only = ok(await client.call_tool("catalog_search", {"owned_formats_only": ["DVD"]}))

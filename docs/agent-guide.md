@@ -636,7 +636,7 @@ Useful commands: `proposal create --file PATH|-`, `proposal list [--status …] 
 
 ## 15. Talking to the human
 
-- Link every Work, Release, Holding or proposal you mention with its `ui_url`.
+- Link every Work, Release, Holding or proposal you mention with its `ui_url` (absolute when `base_url` is configured or when served over a validated HTTP origin; root-relative only when neither is available, such as before setup).
 - Say how sure you are: the `metadata_state`, whether the match was an exact identifier, and any
   warnings.
 - When there are several candidates, list them all and ask. Never pick one silently.

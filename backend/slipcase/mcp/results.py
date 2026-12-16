@@ -21,6 +21,7 @@ from pydantic import BaseModel
 from slipcase.errors import AppError, ErrorCode, FieldError, error_body, validation_failed
 
 __all__ = [
+    "absolutize_ui_urls",
     "argument_error",
     "error_result",
     "normalize_mcp_input_schema",
@@ -162,3 +163,29 @@ def normalize_mcp_input_schema(schema: dict[str, Any]) -> dict[str, Any]:
     result = _walk(schema)
     assert isinstance(result, dict)
     return result
+
+
+def absolutize_ui_urls(payload: Any, base_url: str | None) -> Any:
+    """Resolve root-relative ``ui_url`` values against ``base_url`` in MCP responses."""
+    if base_url is None:
+        return payload
+
+    def _walk(node: Any) -> Any:
+        if isinstance(node, list):
+            return [_walk(item) for item in node]
+        if isinstance(node, dict):
+            out: dict[str, Any] = {}
+            for key, value in node.items():
+                if (
+                    key == "ui_url"
+                    and isinstance(value, str)
+                    and value.startswith("/")
+                    and not value.startswith("//")
+                ):
+                    out[key] = f"{base_url}{value}"
+                else:
+                    out[key] = _walk(value)
+            return out
+        return node
+
+    return _walk(payload)

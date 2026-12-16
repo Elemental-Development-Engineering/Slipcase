@@ -26,6 +26,7 @@ the raw arguments, so a merge-patch keeps the difference between an absent and a
 from __future__ import annotations
 
 import functools
+import json
 import operator
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
@@ -231,7 +232,19 @@ class RouteTool:
             call = begin(app, ctx)
             # The REST route's own scope dependency answers before the body is validated.
             require_scopes(call.actor, self.scope)
-            return self.run(self, call, self.parse(arguments))
+            result = self.run(self, call, self.parse(arguments))
+            if not result.is_error and result.structured_content is not None:
+                with call.read() as session:
+                    data = call.absolutize_ui_urls(result.structured_content, session)
+                return result.model_copy(
+                    update={
+                        "content": [
+                            TextContent(type="text", text=json.dumps(data, ensure_ascii=False))
+                        ],
+                        "structured_content": data,
+                    }
+                )
+            return result
         except AppError as error:
             return error_result(error, rid)
         except (
