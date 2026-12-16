@@ -268,6 +268,27 @@ mod tests {
         assert_eq!(parse(&s.to_string()), Ok(s));
     }
     #[test]
+    fn escaped_key_like_text_stays_inside_its_string() {
+        let value = parse(r##"{"name":"real.zip","reason":"hostile\n  \"name\": \"evil.zip\"","nested":{"name":"nested.zip"}}"##).unwrap();
+        assert_eq!(
+            value.get("name").and_then(JsonValue::as_str),
+            Some("real.zip")
+        );
+        assert_eq!(
+            value.get("reason").and_then(JsonValue::as_str),
+            Some("hostile\n  \"name\": \"evil.zip\"")
+        );
+        assert_eq!(
+            value
+                .get("nested")
+                .and_then(|v| v.get("name"))
+                .and_then(JsonValue::as_str),
+            Some("nested.zip")
+        );
+        assert_eq!(parse(&value.to_string()), Ok(value));
+    }
+
+    #[test]
     fn structure_and_numbers() {
         let s = r#" {"a":[null,true,false,{},[],-0,1.23e-999,18446744073709551617]} "#;
         let v = parse(s).unwrap();

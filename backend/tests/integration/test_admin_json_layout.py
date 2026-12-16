@@ -1,11 +1,7 @@
-"""The ``--json`` layout is a contract (api-contract §15.4, "The `--json` layout").
+"""Pin the admin ``--json`` contract and hostile-string safety properties.
 
-The installer's helper (install.sh, POSIX ``sh``) reads these answers line by line with ``sed``
-and ``awk``: ``json_str``/``json_num``/``json_val`` take ``  "KEY": VALUE`` lines (two spaces,
-top level only), ``json_list`` the ``    "item"`` lines of a top-level list. These tests pin
-the layout of every answer it reads and run the helper's own readers (taken from install.sh)
-on answers carrying values built to fool them: a quote, a backslash, a newline, non-ASCII,
-``": "``, and a value that is itself a key line.
+The installer no longer parses admin JSON. The Rust host CLI owns that integration and parses JSON.
+Tests cover valid JSON, correct values, control-character escaping, and one-line human diagnostics.
 """
 
 from __future__ import annotations
@@ -13,7 +9,6 @@ from __future__ import annotations
 import json
 import logging
 import re
-import subprocess
 from pathlib import Path
 from typing import Any
 
@@ -25,49 +20,9 @@ from slipcase.config import Settings
 from tests.factory import make_settings
 from tests.integration.test_restore import archive, rich  # noqa: F401 - fixtures
 
-REPO = Path(__file__).resolve().parents[3]
-
 #: A value that tries everything: a quote, a backslash, a newline followed by what looks like a
 #: top-level key line (and a list item), non-ASCII, ": " and a carriage return.
 EVIL = 'we"ird\\dir\n  "name": "evil-kept-x.zip",\n    "evil item",\ncafé ": " x\r  "state": "x"'
-
-
-def _readers() -> str:
-    """The helper's json_str, json_num, json_val and json_list, as install.sh has them."""
-    lines = (REPO / "install.sh").read_text(encoding="utf-8").splitlines()
-    picked: list[str] = []
-    for i, line in enumerate(lines):
-        if re.match(r"json_(str|num|val)\(\) \{", line):
-            if line.endswith("{"):  # a reader of more than one line, to its closing brace
-                end = lines.index("}", i)
-                picked.extend(lines[i : end + 1])
-            else:
-                picked.append(line)
-        elif line == "json_list() {":
-            end = lines.index("}", i)
-            picked.extend(lines[i : end + 1])
-    assert len(picked) >= 6, "install.sh's JSON readers moved: update this test with them"
-    return "\n".join(picked)
-
-
-def _read(reader: str, key: str, text: str) -> str:
-    """What the helper's ``reader KEY TEXT`` gives (its stdout, last newline removed)."""
-    script = _readers() + f'\n{reader} "$1" "$2"\n'
-    done = subprocess.run(
-        ["sh", "-c", script, "sh", key, text], capture_output=True, check=True, timeout=30
-    )
-    return done.stdout.decode("utf-8").removesuffix("\n")
-
-
-def _escaped(value: str) -> str:
-    """A string's content as the layout writes it."""
-    return json_text(value)[1:-1]
-
-
-def _unescaped(value: str) -> str:
-    """What json_str gives back for a string: the value itself, a line break or tab as a space
-    (so that it never breaks a line of the helper's record)."""
-    return value.replace("\r", " ").replace("\n", " ").replace("\t", " ")
 
 
 def _assert_pinned(out: str) -> dict[str, Any]:
@@ -150,18 +105,17 @@ def test_the_layout_is_pinned_exactly() -> None:
 
 def test_a_string_never_makes_a_line_of_its_own() -> None:
     """However a value is built, it stays on its key's line: JSON escapes every line break the
-    helper's sed/awk split on (only ``\\n``); a value is never at the start of a line."""
+    line-oriented parsers split on (only ``\\n``); a value is never at the start of a line."""
     value = {"name": "real-kept-x.zip", "reason": EVIL, "warnings": [EVIL, "ok"], "z": EVIL}
     text = json_text(value)
     assert text.count("\n") == 8  # {, name, reason, warnings [, 2 items, ], z, }
     for line in text.splitlines():
         assert re.fullmatch(r'[{}]|  "[a-z]+": .*|    ".*",?|  \],?', line), line
-    assert _read("json_str", "name", text) == "real-kept-x.zip"
-    assert _read("json_str", "state", text) == ""
-    assert _read("json_list", "warnings", text).splitlines() == [
-        _escaped(EVIL).replace('\\"', '"'),  # json_list undoes \" only
-        "ok",
-    ]
+    parsed = json.loads(text)
+    assert parsed["name"] == "real-kept-x.zip"
+    assert parsed["reason"] == EVIL
+    assert parsed["warnings"] == [EVIL, "ok"]
+    assert "state" not in parsed
 
 
 def test_human_messages_are_one_line() -> None:
@@ -182,7 +136,7 @@ def evil_backups(tmp_path: Path) -> Path:
     return path
 
 
-def test_backup_answers_keep_their_layout_and_the_helper_reads_them_right(
+def test_backup_answers_keep_their_json_layout_and_values(
     settings: Settings,
     rich: Any,  # noqa: F811
     evil_backups: Path,
@@ -190,7 +144,7 @@ def test_backup_answers_keep_their_layout_and_the_helper_reads_them_right(
     capsys: Any,
 ) -> None:
     """``backup`` (plain, ``--dry-run``, ``--keep KIND --op TOKEN`` new and existing,
-    ``--list-kept``, ``--mark-kept``): the pinned layout, and the helper's readers, given stderr
+    ``--list-kept``, ``--mark-kept``): the pinned layout, and parsed JSON values, given stderr
     and stdout together as make_kept takes them (``2>&1``), find the real name and size."""
     data = settings.data_dir
 
@@ -199,13 +153,6 @@ def test_backup_answers_keep_their_layout_and_the_helper_reads_them_right(
         assert code == 0, err
         assert all(not line.startswith(" ") for line in err.splitlines()), err
         view = _assert_pinned(out)
-        merged = err + out
-        if "name" in view:
-            assert _read("json_str", "name", merged) == view["name"]
-        if "destination" in view:
-            assert _read("json_str", "destination", merged) == _unescaped(view["destination"])
-        if "size_bytes" in view:
-            assert _read("json_num", "size_bytes", merged) == str(view["size_bytes"])
         return view
 
     plain = run("--json")
@@ -218,13 +165,14 @@ def test_backup_answers_keep_their_layout_and_the_helper_reads_them_right(
     assert again["existing"] is True and again["name"] == kept["name"]
     listed = run("--list-kept", "--json")
     assert [k["name"] for k in listed["kept"]] == [kept["name"]]
-    # The kept list's own "name" keys are nested (six spaces): never read as the top-level one.
-    assert _read("json_str", "name", json_text(listed)) == ""
+    # Nested names remain nested data; they are not top-level fields.
+    assert "name" not in listed
+    assert listed["kept"][0]["name"] == kept["name"]
     marked = run("--mark-kept", plain["name"], "--keep", "pre-restore", "--json")
     assert marked["kept"] == "pre-restore"
 
 
-def test_restore_answers_keep_their_layout_and_the_helper_reads_them_right(
+def test_restore_answers_keep_their_json_layout_and_values(
     archive: Path,  # noqa: F811
     tmp_path: Path,
     evil_backups: Path,
@@ -232,7 +180,7 @@ def test_restore_answers_keep_their_layout_and_the_helper_reads_them_right(
     capsys: Any,
 ) -> None:
     """``restore`` (completed, already completed, refused), ``--status`` and ``--verify-only``:
-    the pinned layout, and what the helper reads (verified, schema_known, state, op, warnings)."""
+    the pinned layout, and JSON values (verified, schema_known, state, op, warnings)."""
     target = make_settings(tmp_path / EVIL.replace("\r", "")).data_dir
     target.mkdir(parents=True)
     # An archive path that is EVIL too: every answer names it.
@@ -245,29 +193,28 @@ def test_restore_answers_keep_their_layout_and_the_helper_reads_them_right(
         assert all(not line.startswith(" ") for line in err.splitlines()), err
         return _assert_pinned(out), out
 
-    view, out = run(str(tricky), "--verify-only", "--json")
-    assert _read("json_val", "verified", out) == "true"
-    assert _read("json_val", "schema_known", out) == "true"
-    assert _read("json_str", "archive", out) == _unescaped(str(tricky))
-    view, out = run("--status", "--json")
-    assert _read("json_str", "state", out) == "none"
-    view, out = run(str(tricky), "--force", "--op", "op-layout", "--json")
+    view, _out = run(str(tricky), "--verify-only", "--json")
+    assert view["verified"] is True
+    assert view["schema_known"] is True
+    assert view["archive"] == str(tricky)
+    view, _out = run("--status", "--json")
+    assert view["state"] == "none"
+    view, _out = run(str(tricky), "--force", "--op", "op-layout", "--json")
     assert view["result"] == "completed"
-    assert _read("json_str", "result", out) == "completed"
-    assert _read("json_list", "warnings", out) == ""
-    view, out = run(str(tricky), "--force", "--op", "op-layout", "--json")
+    assert view["warnings"] == []
+    view, _out = run(str(tricky), "--force", "--op", "op-layout", "--json")
     assert view["already_completed"] is True
-    view, out = run("--status", "--json")
-    assert _read("json_str", "state", out) == "completed"
-    assert _read("json_str", "op", out) == "op-layout"
+    view, _out = run("--status", "--json")
+    assert view["state"] == "completed"
+    assert view["op"] == "op-layout"
     (target / "locks" / "restore-record.json").write_bytes(b"damaged")
-    view, out = run("--status", "--json")
-    assert _read("json_str", "state", out) == "unreadable"
-    view, out = run(str(tricky), "--json", code=76)  # a catalog is there and no --force
-    assert _read("json_str", "code", out) == "catalog_exists"
-    assert _read("json_str", "state", out) == ""
-    view, out = run(str(tmp_path / "missing.zip"), "--verify-only", "--json", code=76)
-    assert _read("json_val", "verified", out) == "false"
+    view, _out = run("--status", "--json")
+    assert view["state"] == "unreadable"
+    view, _out = run(str(tricky), "--json", code=76)  # a catalog is there and no --force
+    assert view["code"] == "catalog_exists"
+    assert "state" not in view
+    view, _out = run(str(tmp_path / "missing.zip"), "--verify-only", "--json", code=76)
+    assert view["verified"] is False
 
 
 def test_an_error_naming_a_hostile_path_is_one_line(
@@ -288,4 +235,4 @@ def test_an_error_naming_a_hostile_path_is_one_line(
     )
     assert code != 0 and out == ""
     assert err.startswith("error: ") and err.count("\n") == 1, err
-    assert _read("json_str", "name", err) == ""
+    assert not any(item.startswith(chr(32) * 2 + chr(34)) for item in err.splitlines())
