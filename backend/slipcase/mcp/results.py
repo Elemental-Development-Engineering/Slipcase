@@ -80,18 +80,19 @@ def output_schema(model: type[BaseModel]) -> dict[str, Any]:
 
 
 _LITERAL_SCHEMA_KEYS = frozenset({"const", "default", "enum", "example", "examples"})
+_SCHEMA_MAP_KEYS = frozenset({"properties", "patternProperties", "$defs"})
 
 
 def normalize_mcp_input_schema(schema: dict[str, Any]) -> dict[str, Any]:
-    """Normalize nullable enum unions in MCP input schemas for client interoperability.
+    """Normalize nullable enum/const unions in MCP input schemas for client interoperability.
 
     Converts ``{"anyOf": [{"type": "string", "enum": [...]}, {"type": "null"}]}`` (and
-    ``oneOf``) into ``{"type": ["string", "null"], "enum": [..., None]}`` so strict JSON
-    Schema validators and clients that collapse ``anyOf`` into ``nullable: true`` both
-    accept ``null`` while rejecting invalid enum values.
+    ``const`` / ``oneOf`` equivalents) into ``{"type": ["string", "null"], "enum": [..., None]}``
+    so strict JSON Schema validators and clients that collapse ``anyOf`` into ``nullable: true``
+    both accept ``null`` while rejecting invalid values.
     """
 
-    def _walk(node: Any) -> Any:
+    def _walk(node: Any, *, in_schema_map: bool = False) -> Any:
         if isinstance(node, list):
             return [_walk(item) for item in node]
         if not isinstance(node, dict):
@@ -99,10 +100,15 @@ def normalize_mcp_input_schema(schema: dict[str, Any]) -> dict[str, Any]:
 
         out: dict[str, Any] = {}
         for key, value in node.items():
-            if key in _LITERAL_SCHEMA_KEYS:
-                out[key] = value
+            if not in_schema_map and key in _LITERAL_SCHEMA_KEYS:
+                out[key] = copy.deepcopy(value)
+            elif not in_schema_map and key in _SCHEMA_MAP_KEYS and isinstance(value, dict):
+                out[key] = _walk(value, in_schema_map=True)
             else:
-                out[key] = _walk(value)
+                out[key] = _walk(value, in_schema_map=False)
+
+        if in_schema_map or "type" in out or "enum" in out or "const" in out:
+            return out
 
         for union_key in ("anyOf", "oneOf"):
             branches = out.get(union_key)
@@ -113,21 +119,29 @@ def normalize_mcp_input_schema(schema: dict[str, Any]) -> dict[str, Any]:
             if len(null_branches) != 1 or len(other_branches) != 1:
                 continue
             inner = other_branches[0]
-            if not isinstance(inner, dict) or "enum" not in inner or "type" not in inner:
+            if not isinstance(inner, dict) or "type" not in inner:
+                continue
+            if "enum" in inner:
+                raw_values = list(inner["enum"])
+            elif "const" in inner:
+                raw_values = [inner["const"]]
+            else:
                 continue
             inner_type = inner["type"]
             if isinstance(inner_type, str):
-                merged_type: list[str] = [inner_type, "null"]
+                merged_type: list[str] = (
+                    [inner_type] if inner_type == "null" else [inner_type, "null"]
+                )
             elif isinstance(inner_type, list):
-                merged_type = [*inner_type, *([] if "null" in inner_type else ["null"])]
+                merged_type = list(dict.fromkeys([*inner_type, "null"]))
             else:
                 continue
-            merged_enum = list(inner["enum"])
+            merged_enum = list(raw_values)
             if None not in merged_enum:
                 merged_enum.append(None)
             replaced = {k: v for k, v in out.items() if k != union_key}
             for k, v in inner.items():
-                if k not in ("type", "enum"):
+                if k not in ("type", "enum", "const"):
                     replaced.setdefault(k, v)
             replaced["type"] = merged_type
             replaced["enum"] = merged_enum

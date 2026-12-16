@@ -7202,17 +7202,16 @@
             "type": "string"
           },
           "review_fallback": {
-            "anyOf": [
-              {
-                "const": "proposal",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
             "default": null,
-            "description": "\"proposal\": if the change needs human review, file it as a proposal and return {proposal_id, status, origin, reasons, ui_url, warnings} instead of the REVIEW_REQUIRED error. Needs proposals:write. Omit it to get the error, whose details.proposal you may pass unchanged to catalog_propose_change."
+            "description": "\"proposal\": if the change needs human review, file it as a proposal and return {proposal_id, status, origin, reasons, ui_url, warnings} instead of the REVIEW_REQUIRED error. Needs proposals:write. Omit it to get the error, whose details.proposal you may pass unchanged to catalog_propose_change.",
+            "enum": [
+              "proposal",
+              null
+            ],
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "status": {
             "$ref": "#/$defs/HoldingStatus",
@@ -8175,17 +8174,16 @@
             "type": "string"
           },
           "review_fallback": {
-            "anyOf": [
-              {
-                "const": "proposal",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
             "default": null,
-            "description": "\"proposal\": if the change needs human review, file it as a proposal and return {proposal_id, status, origin, reasons, ui_url, warnings} instead of the REVIEW_REQUIRED error. Needs proposals:write. Omit it to get the error, whose details.proposal you may pass unchanged to catalog_propose_change."
+            "description": "\"proposal\": if the change needs human review, file it as a proposal and return {proposal_id, status, origin, reasons, ui_url, warnings} instead of the REVIEW_REQUIRED error. Needs proposals:write. Omit it to get the error, whose details.proposal you may pass unchanged to catalog_propose_change.",
+            "enum": [
+              "proposal",
+              null
+            ],
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "status": {
             "$ref": "#/$defs/HoldingStatus"
@@ -10257,17 +10255,16 @@
             ]
           },
           "review_fallback": {
-            "anyOf": [
-              {
-                "const": "proposal",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
             "default": null,
-            "description": "\"proposal\": if the change needs human review, file it as a proposal and return {proposal_id, status, origin, reasons, ui_url, warnings} instead of the REVIEW_REQUIRED error. Needs proposals:write. Omit it to get the error, whose details.proposal you may pass unchanged to catalog_propose_change."
+            "description": "\"proposal\": if the change needs human review, file it as a proposal and return {proposal_id, status, origin, reasons, ui_url, warnings} instead of the REVIEW_REQUIRED error. Needs proposals:write. Omit it to get the error, whose details.proposal you may pass unchanged to catalog_propose_change.",
+            "enum": [
+              "proposal",
+              null
+            ],
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "work": {
             "anyOf": [
@@ -10800,17 +10797,16 @@
             "description": "Optional: the edition used (Release id)."
           },
           "review_fallback": {
-            "anyOf": [
-              {
-                "const": "proposal",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
             "default": null,
-            "description": "\"proposal\": if the change needs human review, file it as a proposal and return {proposal_id, status, origin, reasons, ui_url, warnings} instead of the REVIEW_REQUIRED error. Needs proposals:write. Omit it to get the error, whose details.proposal you may pass unchanged to catalog_propose_change."
+            "description": "\"proposal\": if the change needs human review, file it as a proposal and return {proposal_id, status, origin, reasons, ui_url, warnings} instead of the REVIEW_REQUIRED error. Needs proposals:write. Omit it to get the error, whose details.proposal you may pass unchanged to catalog_propose_change.",
+            "enum": [
+              "proposal",
+              null
+            ],
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "started_on": {
             "anyOf": [
@@ -11392,17 +11388,16 @@
             "description": "Optional: the edition used (Release id)."
           },
           "review_fallback": {
-            "anyOf": [
-              {
-                "const": "proposal",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
             "default": null,
-            "description": "\"proposal\": if the change needs human review, file it as a proposal and return {proposal_id, status, origin, reasons, ui_url, warnings} instead of the REVIEW_REQUIRED error. Needs proposals:write. Omit it to get the error, whose details.proposal you may pass unchanged to catalog_propose_change."
+            "description": "\"proposal\": if the change needs human review, file it as a proposal and return {proposal_id, status, origin, reasons, ui_url, warnings} instead of the REVIEW_REQUIRED error. Needs proposals:write. Omit it to get the error, whose details.proposal you may pass unchanged to catalog_propose_change.",
+            "enum": [
+              "proposal",
+              null
+            ],
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "started_on": {
             "anyOf": [
@@ -12148,17 +12143,16 @@
             "description": "Why this change is right (<=4000 characters), for the reviewer."
           },
           "review_fallback": {
-            "anyOf": [
-              {
-                "const": "proposal",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
             "default": null,
-            "description": "\"proposal\": if the change needs human review, file it as a proposal and return {proposal_id, status, origin, reasons, ui_url, warnings} instead of the REVIEW_REQUIRED error. Needs proposals:write. Omit it to get the error, whose details.proposal you may pass unchanged to catalog_propose_change."
+            "description": "\"proposal\": if the change needs human review, file it as a proposal and return {proposal_id, status, origin, reasons, ui_url, warnings} instead of the REVIEW_REQUIRED error. Needs proposals:write. Omit it to get the error, whose details.proposal you may pass unchanged to catalog_propose_change.",
+            "enum": [
+              "proposal",
+              null
+            ],
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "required": [

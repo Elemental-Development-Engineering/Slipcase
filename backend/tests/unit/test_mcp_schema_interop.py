@@ -1,4 +1,4 @@
-"""MCP input schema interoperability tests for nullable enum fields."""
+"""MCP input schema interoperability tests for nullable enum/const fields."""
 
 from __future__ import annotations
 
@@ -9,7 +9,11 @@ from typing import Any
 import jsonschema
 import pytest
 
+from slipcase.mcp.results import normalize_mcp_input_schema
+
 ROOT = Path(__file__).resolve().parents[3]
+_LITERAL_KEYS = frozenset({"const", "default", "enum", "example", "examples"})
+_SCHEMA_MAPS = frozenset({"properties", "patternProperties", "$defs"})
 
 
 def _load_tools() -> list[dict[str, Any]]:
@@ -17,46 +21,37 @@ def _load_tools() -> list[dict[str, Any]]:
     return list(data["tools"])
 
 
-def _find_nullable_enum_nodes(node: Any, path: str = "") -> list[tuple[str, dict[str, Any]]]:
+def _find_nullable_enum_nodes(
+    node: Any, path: str = "", *, in_schema_map: bool = False
+) -> list[tuple[str, dict[str, Any]]]:
     found: list[tuple[str, dict[str, Any]]] = []
     if isinstance(node, dict):
-        if "anyOf" in node or "oneOf" in node:
+        if not in_schema_map:
             for union_key in ("anyOf", "oneOf"):
                 branches = node.get(union_key)
                 if isinstance(branches, list):
                     has_null = any(b == {"type": "null"} for b in branches)
-                    has_enum = any(isinstance(b, dict) and "enum" in b for b in branches)
-                    assert not (has_null and has_enum), f"unnormalized nullable enum at {path}"
-        if "enum" in node and isinstance(node.get("type"), list) and "null" in node["type"]:
-            found.append((path, node))
+                    has_enum_or_const = any(
+                        isinstance(b, dict) and ("enum" in b or "const" in b) for b in branches
+                    )
+                    assert not (has_null and has_enum_or_const), f"unnormalized union at {path}"
+            if "enum" in node and isinstance(node.get("type"), list) and "null" in node["type"]:
+                found.append((path, node))
         for key, value in node.items():
-            if key in {"enum", "const", "default", "example", "examples"}:
+            if not in_schema_map and key in _LITERAL_KEYS:
                 continue
-            found.extend(_find_nullable_enum_nodes(value, f"{path}.{key}" if path else key))
+            child_is_map = (not in_schema_map) and (key in _SCHEMA_MAPS) and isinstance(value, dict)
+            found.extend(
+                _find_nullable_enum_nodes(
+                    value,
+                    f"{path}.{key}" if path else key,
+                    in_schema_map=child_is_map,
+                )
+            )
     elif isinstance(node, list):
         for idx, item in enumerate(node):
             found.extend(_find_nullable_enum_nodes(item, f"{path}[{idx}]"))
     return found
-
-
-def _simulate_client_nullable_roundtrip(node: Any) -> Any:
-    """Simulate MCP clients that flatten ``type: [T, "null"]`` into ``nullable: true``."""
-    if isinstance(node, list):
-        return [_simulate_client_nullable_roundtrip(item) for item in node]
-    if not isinstance(node, dict):
-        return node
-    out: dict[str, Any] = {}
-    for key, value in node.items():
-        if key in {"enum", "const", "default", "example", "examples"}:
-            out[key] = value
-        else:
-            out[key] = _simulate_client_nullable_roundtrip(value)
-    schema_type = out.get("type")
-    if isinstance(schema_type, list) and "null" in schema_type:
-        non_null = [t for t in schema_type if t != "null"]
-        if len(non_null) == 1:
-            out["type"] = [*non_null, "null"]
-    return out
 
 
 def test_all_mcp_nullable_enums_are_normalized_and_accept_null() -> None:
@@ -65,11 +60,11 @@ def test_all_mcp_nullable_enums_are_normalized_and_accept_null() -> None:
     for tool in tools:
         nullable_enums.extend(_find_nullable_enum_nodes(tool["inputSchema"], tool["name"]))
 
-    assert len(nullable_enums) >= 18
+    # 18 enum fields + 6 review_fallback const fields
+    assert len(nullable_enums) >= 24
     for path, prop in nullable_enums:
         assert None in prop["enum"], f"{path} enum missing null"
-        roundtripped = _simulate_client_nullable_roundtrip(prop)
-        validator = jsonschema.Draft202012Validator(roundtripped)
+        validator = jsonschema.Draft202012Validator(prop)
         validator.validate(None)
         first_valid = next(v for v in prop["enum"] if v is not None)
         validator.validate(first_valid)
@@ -82,10 +77,10 @@ def test_proposal_operation_input_accepts_null_omitted_and_valid_enum_values() -
     schema = tools["catalog_propose_change"]["inputSchema"]
     validator = jsonschema.Draft202012Validator(schema)
 
-    # Explicit null on create (as documented in tool description)
     validator.validate(
         {
             "confidence_category": None,
+            "review_fallback": None,
             "operations": [
                 {
                     "command": "CreateCatalogEntry",
@@ -98,19 +93,8 @@ def test_proposal_operation_input_accepts_null_omitted_and_valid_enum_values() -
         }
     )
 
-    # Omitted optional fields
-    validator.validate(
-        {
-            "operations": [
-                {
-                    "command": "CreateCatalogEntry",
-                    "payload": {},
-                }
-            ]
-        }
-    )
+    validator.validate({"operations": [{"command": "CreateCatalogEntry", "payload": {}}]})
 
-    # Valid enum value on update
     for entity_type in ("work", "release", "holding", "identifier"):
         validator.validate(
             {
@@ -126,7 +110,6 @@ def test_proposal_operation_input_accepts_null_omitted_and_valid_enum_values() -
             }
         )
 
-    # Invalid enum value must still be rejected
     with pytest.raises(jsonschema.ValidationError):
         validator.validate(
             {
@@ -139,3 +122,36 @@ def test_proposal_operation_input_accepts_null_omitted_and_valid_enum_values() -
                 ]
             }
         )
+
+
+def test_normalize_mcp_input_schema_edge_cases() -> None:
+    raw = {
+        "type": "object",
+        "properties": {
+            "default": {
+                "oneOf": [{"type": "string", "enum": ["a", "b"]}, {"type": "null"}],
+                "default": None,
+            },
+            "const_nullable": {
+                "anyOf": [{"type": "string", "const": "proposal"}, {"type": "null"}],
+            },
+            "multi_branch": {
+                "anyOf": [{"type": "string"}, {"type": "integer"}, {"type": "null"}],
+            },
+            "null_only_enum": {
+                "anyOf": [{"type": "null", "enum": [None]}, {"type": "null"}],
+            },
+        },
+    }
+    normalized = normalize_mcp_input_schema(raw)
+    assert normalized["properties"]["default"] == {
+        "type": ["string", "null"],
+        "enum": ["a", "b", None],
+        "default": None,
+    }
+    assert normalized["properties"]["const_nullable"] == {
+        "type": ["string", "null"],
+        "enum": ["proposal", None],
+    }
+    assert "anyOf" in normalized["properties"]["multi_branch"]
+    assert normalized["properties"]["null_only_enum"]["type"] == ["null"]
