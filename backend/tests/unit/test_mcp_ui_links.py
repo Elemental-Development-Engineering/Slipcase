@@ -5,8 +5,6 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-from sqlalchemy.orm import Session
-
 from slipcase.config import Settings
 from slipcase.db.models import User
 from slipcase.db.session import Database
@@ -26,20 +24,21 @@ def _scope(
     return {"type": "http", "scheme": scheme, "headers": headers, "state": state}
 
 
-def _seed_user(session: Session) -> None:
-    session.add(
-        User(
-            id="00000000-0000-4000-8000-000000000001",
-            username="admin",
-            display_name="Admin",
-            password_hash="x",
-            role="admin",
-            can_review=False,
-            is_active=True,
-            created_at="2026-12-16T00:00:00Z",
-            updated_at="2026-12-16T00:00:00Z",
+def _seed_user(db: Database) -> None:
+    with db.write() as session:
+        session.add(
+            User(
+                id="00000000-0000-4000-8000-000000000001",
+                username="admin",
+                display_name="Admin",
+                password_hash="x",
+                role="admin",
+                can_review=False,
+                is_active=True,
+                created_at="2026-12-16T00:00:00Z",
+                updated_at="2026-12-16T00:00:00Z",
+            )
         )
-    )
 
 
 def test_absolutize_ui_urls_handles_nested_and_unsafe_values() -> None:
@@ -59,22 +58,24 @@ def test_absolutize_ui_urls_handles_nested_and_unsafe_values() -> None:
     assert out["items"][2]["ui_url"] == "//evil.example/protocol-relative"
     assert out["items"][3]["ui_url"] == "javascript:alert(1)"
 
+    already = {"ui_url": "https://already.example/works/w1", "nested": [{"id": "1"}]}
+    assert absolutize_ui_urls(already, "https://catalog.lan:8443") is already
+
 
 def test_validated_request_base_url_deployments_and_guards(db: Database, tmp_path: Path) -> None:
     settings = Settings(
         data_dir=tmp_path,
         backup_dir=tmp_path / "backups",
-        allowed_hosts=("slipcase.tailnet.ts.net",),
+        allowed_hosts=("slipcase.tailnet.ts.net", "192.168.1.50"),
     )
     # Unclaimed instance (no users): never derive fallback origin
     with db.read() as session:
         assert validated_request_base_url(_scope("127.0.0.1:18100"), settings, session) is None
 
-    with db.write() as session:
-        _seed_user(session)
+    _seed_user(db)
 
     with db.read() as session:
-        # Localhost, LAN IP, and allowlisted Tailscale HTTPS all work when base_url is unset
+        # Loopback and explicitly configured ALLOWED_HOSTS (LAN IP or Tailscale hostname) work
         assert (
             validated_request_base_url(_scope("127.0.0.1:18100"), settings, session)
             == "http://127.0.0.1:18100"
@@ -92,7 +93,13 @@ def test_validated_request_base_url_deployments_and_guards(db: Database, tmp_pat
             == "https://slipcase.tailnet.ts.net"
         )
 
-        # Disallowed host, missing host, and unsafe scheme are refused -> None (root-relative)
+        # Unconfigured private IPs/ports (allowed by HostPolicy, NOT trusted for links) -> None
+        assert validated_request_base_url(_scope("192.168.1.99:9999"), settings, session) is None
+        assert validated_request_base_url(_scope("10.0.0.5:8080"), settings, session) is None
+        assert validated_request_base_url(_scope("100.64.0.1:8080"), settings, session) is None
+        assert validated_request_base_url(_scope("127.0.0.1:0"), settings, session) is None
+
+        # Disallowed host, missing host, and unsafe scheme are refused -> None
         assert validated_request_base_url(_scope("evil.example"), settings, session) is None
         assert validated_request_base_url(_scope(None), settings, session) is None
         assert (
@@ -102,7 +109,7 @@ def test_validated_request_base_url_deployments_and_guards(db: Database, tmp_pat
             is None
         )
 
-    # Stored base_url or BASE_URL env disables request fallback (canonical URL wins)
+    # Stored base_url disables request fallback (canonical URL wins)
     with db.write() as session:
         store_setting(
             session,

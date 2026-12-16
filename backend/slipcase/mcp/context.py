@@ -22,7 +22,7 @@ from slipcase.mcp.auth import bearer_actor
 from slipcase.mcp.results import absolutize_ui_urls
 from slipcase.security.actor import Actor
 from slipcase.security.host_origin import StoredHosts, build_policy
-from slipcase.security.origins import Origin, parse_host_header
+from slipcase.security.origins import Origin, is_allowlist_loopback, parse_host_header
 from slipcase.services.accounts import users_exist
 from slipcase.services.app_settings import stored_allowed_hosts, stored_base_url
 
@@ -32,13 +32,13 @@ __all__ = ["Call", "begin", "http_scope", "request_id", "validated_request_base_
 def validated_request_base_url(
     scope: Mapping[str, Any], settings: Settings, session: Session
 ) -> str | None:
-    """Derive a safe fallback origin from an allowlisted HTTP request when no base_url is set.
+    """Derive a trustworthy fallback origin from an HTTP request when no ``base_url`` is set.
 
-    Returns ``None`` (preserving canonical or root-relative links) when:
-    - a canonical ``BASE_URL`` / ``app_settings.base_url`` is already configured,
-    - no valid ``Host`` header is present in ``scope``,
-    - the instance is unclaimed or ``Host`` is not allowlisted by ``HostPolicy``, or
-    - the middleware-validated scheme is not ``http`` or ``https``.
+    Unlike ``HostPolicy.host_allowed`` (which accepts any private IP literal for incoming
+    request filtering), link generation requires an explicitly trusted destination:
+    loopback (for local same-host callers) or an operator-configured host in
+    ``ALLOWED_HOSTS`` / ``Settings → Other addresses`` (``policy.hosts``). Unconfigured
+    private IPs and arbitrary ports return ``None`` so links stay safely root-relative.
     """
     stored_base = stored_base_url(session)
     if effective_base_url(settings, stored_base) is not None:
@@ -48,11 +48,13 @@ def validated_request_base_url(
         return None
     raw_host = Headers(scope=dict(scope)).get("host")
     parsed_host = parse_host_header(raw_host)
-    if parsed_host is None:
+    if parsed_host is None or parsed_host.port == 0:
         return None
     stored = StoredHosts(stored_base, stored_allowed_hosts(session), users_exist(session))
     policy = build_policy(settings, stored)
-    if not policy.configured or not policy.host_allowed(parsed_host):
+    if not policy.configured:
+        return None
+    if not (is_allowlist_loopback(parsed_host.host) or parsed_host.host in policy.hosts):
         return None
     raw_scheme = str(scope.get("scheme", "")).lower()
     if raw_scheme not in ("http", "https"):
@@ -85,6 +87,13 @@ class Call:
         readiness.require_schema()
         db: Database = self.app.state.db
         return db.read()
+
+    def fallback_base_url(self) -> str | None:
+        """Resolve fallback origin once (before a write) without DB reads when env is set."""
+        if self.settings.base_url is not None or not self.scope.get("headers"):
+            return None
+        with self.read() as session:
+            return validated_request_base_url(self.scope, self.settings, session)
 
     def absolutize_ui_urls(self, payload: Any, session: Session) -> Any:
         fallback = validated_request_base_url(self.scope, self.settings, session)

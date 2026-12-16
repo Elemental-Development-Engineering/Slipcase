@@ -636,7 +636,7 @@ Useful commands: `proposal create --file PATH|-`, `proposal list [--status …] 
 
 ## 15. Talking to the human
 
-- Link every Work, Release, Holding or proposal you mention with its `ui_url` (absolute when `base_url` is configured or when served over a validated HTTP origin; root-relative only when neither is available, such as before setup).
+- Link every Work, Release, Holding or proposal you mention with its `ui_url` (absolute when `base_url` is configured or when served over a trusted HTTP origin; root-relative when neither is available, such as an unconfigured private IP or unclaimed setup). Note: `localhost`/`127.0.0.1` links only work on the same host and will not work for remote humans over Discord unless `BASE_URL` (or **Settings → Address**) is configured.
 - Say how sure you are: the `metadata_state`, whether the match was an exact identifier, and any
   warnings.
 - When there are several candidates, list them all and ask. Never pick one silently.

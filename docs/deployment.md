@@ -583,7 +583,7 @@ A browser that opens a blocked address sees a short page saying so (status 400);
 wizard works through any proxy hostname or LAN IP, and `slipcase-admin doctor` warns while that
 lasts; it ends with the claim even when setup stored no base URL (for example a setup on
 `http://localhost`). A wrong or lost value is recoverable with `slipcase-admin set-base-url URL` or the
-`BASE_URL` env var. Setting `BASE_URL` (or **Settings → Address**) is also recommended when an agent connects locally on `127.0.0.1` for a household using LAN or Tailscale HTTPS, so agent `ui_url` links use the household's external origin rather than `127.0.0.1`.
+`BASE_URL` env var. Setting `BASE_URL` (or **Settings → Address**) is also recommended when an agent connects locally on `127.0.0.1` for a household using LAN or Tailscale HTTPS, so agent `ui_url` links use the household's external origin rather than `127.0.0.1` (localhost links will not work for remote humans receiving links via Discord or other agent interfaces).
 
 ## 4. HTTPS on phones
 

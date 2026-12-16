@@ -981,3 +981,122 @@ async def test_mcp_ui_url_deployments_and_spoofed_headers(live: Live) -> None:
             await client.call_tool("catalog_get_work", {"work_id": SHARED_BOOK})
         ).structured_content
         assert work["ui_url"] == f"https://slipcase.tailnet.example/works/{SHARED_BOOK}"
+
+
+def test_mcp_trusted_proxy_and_unconfigured_private_ip_links(
+    app: FastAPI, catalog_db: Database, tmp_path: Path
+) -> None:
+    import ipaddress
+
+    from slipcase.config import Settings
+    from slipcase.main import create_app
+
+    settings = Settings(
+        data_dir=app.state.settings.data_dir,
+        backup_dir=tmp_path / "backups",
+        trusted_proxies=(ipaddress.ip_network("127.0.0.1/32"),),
+        trust_forwarded_host=True,
+        allowed_hosts=("slipcase.tailnet.example",),
+    )
+    proxied_app = create_app(settings)
+    try:
+        with serve(proxied_app, catalog_db) as proxied_live:
+            token, _ = proxied_live.token(["catalog:read", "proposals:write"])
+            with live_http.client(base_url=proxied_live.url) as raw:
+                r_work = raw.post(
+                    "/mcp",
+                    json={
+                        "jsonrpc": "2.0",
+                        "id": 1,
+                        "method": "tools/call",
+                        "params": {
+                            "name": "catalog_get_work",
+                            "arguments": {"work_id": SHARED_BOOK},
+                        },
+                    },
+                    headers={
+                        **ACCEPT,
+                        **bearer(token),
+                        "X-Forwarded-Proto": "https",
+                        "X-Forwarded-Host": "slipcase.tailnet.example",
+                    },
+                )
+                assert r_work.status_code == 200
+                work_body = (
+                    json.loads(r_work.text.split("data: ", 1)[1].splitlines()[0])
+                    if "data: " in r_work.text
+                    else r_work.json()
+                )
+                assert (
+                    work_body["result"]["structuredContent"]["ui_url"]
+                    == f"https://slipcase.tailnet.example/works/{SHARED_BOOK}"
+                )
+
+                r_prop = raw.post(
+                    "/mcp",
+                    json={
+                        "jsonrpc": "2.0",
+                        "id": 2,
+                        "method": "tools/call",
+                        "params": {
+                            "name": "catalog_propose_change",
+                            "arguments": {
+                                "dry_run": True,
+                                "operations": [
+                                    {
+                                        "command": "UpdateWork",
+                                        "target_entity_type": "work",
+                                        "target_id": SHARED_BOOK,
+                                        "expected_revision": 1,
+                                        "payload": {"sort_title": "Lantern Cartographer, The"},
+                                    }
+                                ],
+                            },
+                        },
+                    },
+                    headers={
+                        **ACCEPT,
+                        **bearer(token),
+                        "X-Forwarded-Proto": "https",
+                        "X-Forwarded-Host": "slipcase.tailnet.example",
+                    },
+                )
+                assert r_prop.status_code == 200
+                prop_body = (
+                    json.loads(r_prop.text.split("data: ", 1)[1].splitlines()[0])
+                    if "data: " in r_prop.text
+                    else r_prop.json()
+                )
+                prop_id = prop_body["result"]["structuredContent"]["id"]
+                assert (
+                    prop_body["result"]["structuredContent"]["ui_url"]
+                    == f"https://slipcase.tailnet.example/review/{prop_id}"
+                )
+
+                # Unconfigured private IP Host (allowed by HostPolicy, not trusted for links)
+                r_priv = raw.post(
+                    "/mcp",
+                    json={
+                        "jsonrpc": "2.0",
+                        "id": 3,
+                        "method": "tools/call",
+                        "params": {
+                            "name": "catalog_get_work",
+                            "arguments": {"work_id": SHARED_BOOK},
+                        },
+                    },
+                    headers={
+                        **ACCEPT,
+                        **bearer(token),
+                        "Host": "192.168.1.99:9999",
+                    },
+                )
+                assert r_priv.status_code == 200
+                priv_body = (
+                    json.loads(r_priv.text.split("data: ", 1)[1].splitlines()[0])
+                    if "data: " in r_priv.text
+                    else r_priv.json()
+                )
+                assert priv_body["result"]["structuredContent"]["ui_url"] == f"/works/{SHARED_BOOK}"
+    finally:
+        proxied_app.state.db.dispose()
