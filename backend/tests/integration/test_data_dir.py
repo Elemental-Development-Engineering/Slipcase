@@ -44,7 +44,9 @@ def _blocked_settings(tmp_path: Path) -> Settings:
 # --------------------------------------------------------------------------- preflight
 
 
-def test_preflight_rejects_link_before_writing_through_it(tmp_path: Path) -> None:
+def test_preflight_rejects_link_before_writing_through_it(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, restore_logging: None
+) -> None:
     settings = make_settings(tmp_path)
     target = tmp_path / "target"
     target.mkdir()
@@ -52,6 +54,10 @@ def test_preflight_rejects_link_before_writing_through_it(tmp_path: Path) -> Non
     with pytest.raises(DataDirError, match="real directory") as exc:
         preflight_data_dir(settings)
     assert "chown" not in str(exc.value)
+    _env(monkeypatch, settings)
+    assert entry.main() == entry.EXIT_DATA_DIR
+    with pytest.raises(DataDirError, match="real directory"), TestClient(create_app(settings)):
+        pytest.fail("embedded startup accepted a symlink")
     assert not list(target.iterdir())
 
 

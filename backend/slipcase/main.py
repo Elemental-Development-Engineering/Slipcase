@@ -97,6 +97,7 @@ from slipcase.storage import (
     filesystem_type,
     filesystem_warning,
     preflight_data_dir,
+    require_data_root,
 )
 
 __all__ = ["check_data_dir", "create_app", "startup"]
@@ -142,6 +143,7 @@ def startup(app: FastAPI) -> None:
     db: Database = app.state.db
     readiness: Readiness = app.state.readiness
     if app.state.catalog_lock is not None:
+        require_data_root(settings.data_dir)
         try:
             ensure_catalog_layout(settings.data_dir)
             app.state.catalog_lock.acquire()
