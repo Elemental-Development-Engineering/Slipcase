@@ -25,11 +25,11 @@ from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
+from joinery.db.engine import create_db_engine
 from sqlalchemy import Engine
 
 from slipcase.config import Settings
 from slipcase.db import migrations
-from slipcase.db.engine import create_db_engine
 from slipcase.db.migrations import current_revision, head_revision
 from slipcase.db.session import Database
 from slipcase.db.snapshot import verify_database_file

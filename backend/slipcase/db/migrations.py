@@ -17,10 +17,10 @@ from pathlib import Path
 from alembic import command
 from alembic.config import Config
 from alembic.script import ScriptDirectory
+from joinery.db.engine import WRITE_OPTIONS, make_private_dirs
 from sqlalchemy import Engine, inspect, text
 from sqlalchemy.exc import OperationalError
 
-from slipcase.db.engine import WRITE_OPTIONS, make_private_dirs
 from slipcase.db.snapshot import SnapshotResult, snapshot_database
 from slipcase.domain.clock import utc_now
 

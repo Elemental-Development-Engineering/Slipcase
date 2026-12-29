@@ -25,8 +25,9 @@ import sqlite3
 from pathlib import Path
 from typing import Final, Literal
 
+from joinery.db.engine import make_private_dirs
+
 from slipcase.config import Settings
-from slipcase.db.engine import make_private_dirs
 from slipcase.db.readiness import check_storage_writable
 from slipcase.errors import AppError, ErrorCode
 

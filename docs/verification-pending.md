@@ -58,7 +58,7 @@ mkdir -p "$DATA_DIR" "$BACKUP_DIR"
 uv run slipcase-admin migrate
 uv run python - <<'PY'
 from slipcase.config import load_settings
-from slipcase.db.engine import create_db_engine
+from joinery.db.engine import create_db_engine
 from slipcase.db.session import Database
 from tests.factory import load_catalog_fixture
 

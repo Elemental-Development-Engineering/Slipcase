@@ -8,9 +8,10 @@ import re
 import shutil
 from pathlib import Path
 
+from joinery.db.engine import make_private_dirs
+from joinery.fs import atomic_symlink_replace, fsync_dir, read_small_file
+
 from slipcase.catalog_lock import CatalogLock
-from slipcase.db.engine import make_private_dirs
-from slipcase.fs import atomic_symlink_replace, fsync_dir, read_small_file
 
 
 def active_generation(data_dir: Path) -> Path | None:

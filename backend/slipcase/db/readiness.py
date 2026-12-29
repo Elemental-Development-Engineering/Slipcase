@@ -9,13 +9,13 @@ from __future__ import annotations
 
 import logging
 import os
-import secrets
 import threading
 from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path
 from typing import Any
 
+from joinery.db.readiness import check_storage_writable
 from sqlalchemy import Engine, ExceptionContext, event, text
 from sqlalchemy.exc import DBAPIError, IntegrityError
 
@@ -34,17 +34,6 @@ __all__ = [
 ]
 
 log = logging.getLogger(__name__)
-
-
-def check_storage_writable(path: Path) -> bool:
-    probe = path / f".readyz-{secrets.token_hex(4)}"
-    try:
-        fd = os.open(probe, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
-        os.close(fd)
-        probe.unlink()
-    except OSError:
-        return False
-    return True
 
 
 class DbStatus(StrEnum):

@@ -13,11 +13,11 @@ from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
+from joinery.db.engine import create_db_engine
 from sqlalchemy import inspect, text
 from sqlalchemy.exc import IntegrityError, OperationalError
 
 from slipcase.config import Settings
-from slipcase.db.engine import create_db_engine
 from slipcase.db.migrations import head_revision, schema_status, upgrade_to_head
 from slipcase.db.models import Base
 from slipcase.db.session import Database, savepoint

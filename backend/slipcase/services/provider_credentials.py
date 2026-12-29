@@ -20,11 +20,11 @@ import re
 from pathlib import Path
 from typing import Final, Literal
 
+from joinery.db.engine import make_private_dirs
+from joinery.fs import atomic_write_bytes, fsync_dir
 from pydantic import SecretStr
 
 from slipcase.config import Settings
-from slipcase.db.engine import make_private_dirs
-from slipcase.fs import atomic_write_bytes, fsync_dir
 
 __all__ = [
     "SECRETS_DIRNAME",

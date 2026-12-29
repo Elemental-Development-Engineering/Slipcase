@@ -72,7 +72,8 @@ def test_version_and_readyz_do_not_build_alembic_contexts(
 
 
 def test_configure_logging_holds_alembic_at_warning_outside_migrations(tmp_path: Path) -> None:
-    from slipcase.db.engine import create_db_engine
+    from joinery.db.engine import create_db_engine
+
     from slipcase.db.migrations import upgrade_to_head
     from slipcase.log import configure_logging
 

@@ -13,10 +13,10 @@ from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
+from joinery.db.engine import create_db_engine
 from sqlalchemy import text
 
 from slipcase.config import Settings
-from slipcase.db.engine import create_db_engine
 from slipcase.db.session import Database
 from slipcase.domain.identifiers import gtin_check_digit
 from slipcase.errors import AppError

@@ -23,8 +23,8 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from slipcase.db.engine import make_private_dirs
-from slipcase.fs import publish_file, sibling_temp
+from joinery.db.engine import make_private_dirs
+from joinery.fs import publish_file, sibling_temp
 
 __all__ = [
     "COUNTED_TABLES",

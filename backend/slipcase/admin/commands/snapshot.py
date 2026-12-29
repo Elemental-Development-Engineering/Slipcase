@@ -25,11 +25,12 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from joinery.db.engine import create_db_engine
+
 from slipcase.admin.cli import CliContext, CliError
 from slipcase.admin.output import emit_json
 from slipcase.catalog_layout import bootstrap_catalog
 from slipcase.catalog_lock import CatalogLockError, hold_catalog
-from slipcase.db.engine import create_db_engine
 from slipcase.db.migrations import head_revision
 from slipcase.db.session import Database
 from slipcase.db.snapshot import (

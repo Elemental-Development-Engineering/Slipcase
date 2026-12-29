@@ -32,6 +32,7 @@ from functools import cached_property
 from types import FrameType
 from typing import Any, Final, TextIO
 
+from joinery.db.engine import create_db_engine
 from sqlalchemy.exc import SQLAlchemyError
 
 from slipcase import __version__
@@ -39,7 +40,6 @@ from slipcase.admin import entry
 from slipcase.admin.output import OneLineFormatter, emit_json, one_line, refusal_view
 from slipcase.catalog_lock import EXIT_CATALOG_IN_USE, CatalogInUse, CatalogLockError
 from slipcase.config import ConfigError, Settings, load_settings
-from slipcase.db.engine import create_db_engine
 from slipcase.db.readiness import Readiness
 from slipcase.db.session import Database
 from slipcase.security.actor import Actor

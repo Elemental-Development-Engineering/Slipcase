@@ -31,10 +31,10 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
+from joinery.db.engine import create_db_engine
 from sqlalchemy import text
 
 from slipcase.config import Settings
-from slipcase.db.engine import create_db_engine
 from slipcase.db.migrations import upgrade_to_head
 from slipcase.db.session import Database
 from slipcase.domain.clock import new_id, utc_now_iso

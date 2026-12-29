@@ -9,9 +9,9 @@ from pathlib import Path
 from typing import Any, ClassVar
 
 import pytest
+from joinery.db.engine import create_db_engine
 from sqlalchemy import text
 
-from slipcase.db.engine import create_db_engine
 from slipcase.db.models import Work
 from slipcase.db.session import Database
 from slipcase.domain.review import ReviewDecision, ReviewInput

@@ -9,10 +9,11 @@ import sqlite3
 from pathlib import Path
 from typing import Any
 
+from joinery.db.engine import create_db_engine, make_private_dirs
+
 from slipcase.admin.cli import CliContext, CliError
 from slipcase.admin.output import emit_json, one_line
 from slipcase.catalog_lock import EXIT_CATALOG_IN_USE, CatalogInUse, CatalogLockError
-from slipcase.db.engine import create_db_engine, make_private_dirs
 from slipcase.db.migrations import schema_status
 from slipcase.db.session import Database
 from slipcase.domain.clock import utc_now

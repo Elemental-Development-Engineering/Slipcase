@@ -13,10 +13,10 @@ from __future__ import annotations
 
 import sys
 
+from joinery.db.engine import create_db_engine
 from sqlalchemy import text
 
 from slipcase.config import load_settings
-from slipcase.db.engine import create_db_engine
 from slipcase.db.session import Database
 from tests.factory import load_catalog_fixture
 

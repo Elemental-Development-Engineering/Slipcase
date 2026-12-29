@@ -20,8 +20,9 @@ from contextlib import ExitStack, contextmanager
 from pathlib import Path
 from typing import Final
 
+from joinery.db.engine import make_private_dirs
+
 from slipcase.catalog_lock import lock_unsupported
-from slipcase.db.engine import make_private_dirs
 from slipcase.errors import AppError, ErrorCode
 
 __all__ = [
