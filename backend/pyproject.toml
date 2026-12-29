@@ -6,7 +6,6 @@ description = "Slipcase — self-hosted catalog for books, films and TV. Every c
 license = "MIT"
 requires-python = ">=3.12"
 dependencies = [
-  "elemental-joinery==0.1.0rc2",
   "fastapi>=0.162,<0.163",
   "pydantic>=2.14,<3",
   "pydantic-settings>=2.8,<3",
@@ -74,8 +73,11 @@ asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
 addopts = "-ra"
 
-[tool.uv.sources]
-elemental-joinery = { path = "vendor/elemental_joinery-0.1.0rc2-py3-none-any.whl" }
+[tool.hatch.build.targets.wheel.hooks.custom]
+path = "hatch_build.py"
+
+[tool.uv]
+cache-keys = [{ file = "pyproject.toml" }, { file = "hatch_build.py" }, { file = "vendor/*.whl" }]
 
 # This pinned candidate ships inline type annotations without a py.typed marker.
 [[tool.mypy.overrides]]

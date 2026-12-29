@@ -356,34 +356,6 @@ wheels = [
 ]
 
 [[package]]
-name = "elemental-joinery"
-version = "0.1.0rc2"
-source = { path = "vendor/elemental_joinery-0.1.0rc2-py3-none-any.whl" }
-dependencies = [
-    { name = "alembic" },
-    { name = "argon2-cffi" },
-    { name = "pydantic" },
-    { name = "sqlalchemy" },
-]
-wheels = [
-    { filename = "elemental_joinery-0.1.0rc2-py3-none-any.whl", hash = "sha256:885fc25d699a04b15e04c121c3bcaeea0d650b5b232e9acc3ec4a1f0b3350aed" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "alembic", specifier = ">=1.20,<2" },
-    { name = "argon2-cffi", specifier = ">=25.1,<26" },
-    { name = "fastapi", marker = "extra == 'web'", specifier = ">=0.162,<0.163" },
-    { name = "mcp", marker = "extra == 'web'", specifier = "==2.3.0" },
-    { name = "pi-heif", marker = "extra == 'heic'", specifier = ">=1.4.0" },
-    { name = "pillow", marker = "extra == 'images'", specifier = ">=12,<14" },
-    { name = "pydantic", specifier = ">=2.14,<3" },
-    { name = "sqlalchemy", specifier = ">=2.1,<2.2" },
-    { name = "uvicorn", extras = ["standard"], marker = "extra == 'web'", specifier = ">=0.54,<0.55" },
-]
-provides-extras = ["heic", "images", "web"]
-
-[[package]]
 name = "fastapi"
 version = "0.162.2"
 source = { registry = "https://pypi.org/simple" }
@@ -1543,7 +1515,6 @@ source = { editable = "." }
 dependencies = [
     { name = "alembic" },
     { name = "argon2-cffi" },
-    { name = "elemental-joinery" },
     { name = "fastapi" },
     { name = "httpx" },
     { name = "mcp" },
@@ -1570,7 +1541,6 @@ dev = [
 requires-dist = [
     { name = "alembic", specifier = ">=1.20,<2" },
     { name = "argon2-cffi", specifier = ">=25.1,<26" },
-    { name = "elemental-joinery", path = "vendor/elemental_joinery-0.1.0rc2-py3-none-any.whl" },
     { name = "fastapi", specifier = ">=0.162,<0.163" },
     { name = "httpx", specifier = ">=0.28,<0.29" },
     { name = "mcp", specifier = "==2.3.0" },

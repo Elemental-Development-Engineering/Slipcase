@@ -376,6 +376,9 @@ def cmd_notices(rows: list[dict[str, str]], out: Path) -> int:
         "`frontend/pnpm-lock.yaml` (production dependencies only); regenerate it when a lockfile",
         "changes (`make notices`). Do not edit by hand.",
         "",
+        "The Slipcase wheel also bundles elemental-joinery 0.1.0rc2 under the",
+        "[MIT license](licenses/Joinery-MIT.txt). See joinery.sha256 for the package digest.",
+        "",
         "| Ecosystem | Package | Version | License | Homepage |",
         "|---|---|---|---|---|",
     ]
