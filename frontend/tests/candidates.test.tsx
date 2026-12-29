@@ -160,7 +160,7 @@ describe("candidates on a Work", () => {
     mockApi({ ...base(work), "GET /api/v1/metadata/candidates": { body: candidatePage([]) } });
     renderApp("/works/w1?tab=metadata");
     const note = await screen.findByTestId("provenance");
-    expect(note).toHaveTextContent("Description: from Open Library, not yet confirmed (blurb)");
+    expect(note).toHaveTextContent("Description Source · Open Library, not yet confirmed (blurb)");
   });
 
   it("a blocked release.identifiers row is not locked and has no dead overwrite box", async () => {
