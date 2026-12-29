@@ -20,6 +20,7 @@ ENV PNPM_HOME=/pnpm CI=true
 WORKDIR /web
 RUN corepack enable
 # Lockfile first so the dependency layer caches. `packageManager` in package.json pins pnpm.
+COPY frontend/vendor/ ./vendor/
 COPY frontend/package.json frontend/pnpm-lock.yaml ./
 RUN --mount=type=cache,target=/pnpm/store \
     pnpm config set store-dir /pnpm/store && pnpm install --frozen-lockfile
@@ -32,6 +33,7 @@ COPY --from=uv /uv /usr/local/bin/uv
 ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy UV_PROJECT_ENVIRONMENT=/opt/venv \
     UV_PYTHON_DOWNLOADS=never
 WORKDIR /src
+COPY backend/vendor/ ./vendor/
 COPY backend/pyproject.toml backend/uv.lock ./
 RUN --mount=type=cache,target=/root/.cache/uv \
     uv sync --frozen --no-dev --no-install-project

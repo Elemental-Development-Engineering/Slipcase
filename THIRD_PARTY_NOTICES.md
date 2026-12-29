@@ -10,6 +10,7 @@ changes (`make notices`). Do not edit by hand.
 |---|---|---|---|---|
 | native | libde265 (bundled in pi_heif 1.4.0) | 1.1.0 | LGPL-3.0-or-later | https://github.com/strukturag/libde265/tree/v1.1.0 |
 | native | libheif (bundled in pi_heif 1.4.0) | 1.23.0 | LGPL-3.0-or-later | https://github.com/strukturag/libheif/tree/v1.23.0 |
+| node | @elemental-joinery/ui | 0.1.0-rc.1 | MIT |  |
 | node | @radix-ui/react-compose-refs | 1.1.5 | MIT | https://radix-ui.com/primitives |
 | node | @radix-ui/react-label | 2.1.17 | MIT | https://radix-ui.com/primitives |
 | node | @radix-ui/react-primitive | 2.2.0 | MIT | https://radix-ui.com/primitives |
@@ -44,6 +45,7 @@ changes (`make notices`). Do not edit by hand.
 | python | cffi | 2.1.1 | MIT-0 | https://cffi.readthedocs.io/en/latest/whatsnew.html |
 | python | click | 8.5.1 | BSD-3-Clause | https://github.com/pallets/click/ |
 | python | cryptography | 50.0.2 | Apache-2.0 OR BSD-3-Clause | https://github.com/pyca/cryptography |
+| python | elemental-joinery | 0.1.0rc2 | MIT |  |
 | python | fastapi | 0.162.2 | MIT | https://github.com/fastapi/fastapi |
 | python | h11 | 0.16.0 | MIT License | https://github.com/python-hyper/h11 |
 | python | httpcore | 1.0.9 | BSD-3-Clause | https://www.encode.io/httpcore/ |
