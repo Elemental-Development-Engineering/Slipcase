@@ -15,6 +15,7 @@ from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Header, Request
 from fastapi.responses import JSONResponse, Response
+from joinery.auth.passwords import normalize_username
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -36,7 +37,6 @@ from slipcase.security.auth import (
 )
 from slipcase.security.host_origin import SECURE_SESSION_COOKIE, SESSION_COOKIE
 from slipcase.security.origins import parse_origin
-from slipcase.security.passwords import normalize_username
 from slipcase.services.accounts import get_account
 from slipcase.services.agent_tokens import ordered_scopes
 from slipcase.services.login import authenticate, complete_login

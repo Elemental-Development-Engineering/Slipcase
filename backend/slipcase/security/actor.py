@@ -26,6 +26,8 @@ from types import MappingProxyType
 from typing import Any, Literal, Protocol
 
 from fastapi import FastAPI, Request
+from joinery.auth.actor import resolve_agent_actor
+from joinery.contracts.actor import ActorKind
 
 from slipcase.errors import AppError, ErrorCode
 from slipcase.log import actor_label_var
@@ -51,12 +53,6 @@ __all__ = [
     "role_capabilities",
     "set_actor_resolver",
 ]
-
-
-class ActorKind(StrEnum):
-    USER = "user"
-    AGENT = "agent"
-    SYSTEM = "system"
 
 
 class Role(StrEnum):
@@ -103,11 +99,26 @@ def role_capabilities(role: Role | str, can_review: bool = False) -> frozenset[s
 
 
 def agent_effective_scopes(
-    token_scopes: Iterable[str], sponsor_role: Role | str, sponsor_can_review: bool = False
+    token_scopes: Iterable[str],
+    sponsor_role: Role | str,
+    sponsor_can_review: bool = False,
+    *,
+    token_id: str,
+    sponsor_id: str,
 ) -> frozenset[str]:
-    """Token scopes ∩ sponsor capabilities, minus scopes never grantable to tokens."""
-    granted = frozenset(token_scopes) - NOT_GRANTABLE_SCOPES
-    return granted & role_capabilities(sponsor_role, sponsor_can_review)
+    """Resolve only active tokens, both for display and for request/job execution."""
+    role = Role(sponsor_role)
+    # A Slipcase token doubles as the agent identity. Review is never delegable.
+    return resolve_agent_actor(
+        agent_id=token_id,
+        credential_id=token_id,
+        sponsor_id=sponsor_id,
+        agent_disabled=False,
+        sponsor_disabled=False,
+        sponsor_role=role.value,
+        role_scopes={role.value: role_capabilities(role, sponsor_can_review)},
+        agent_scopes=frozenset(token_scopes) - NOT_GRANTABLE_SCOPES,
+    ).scopes
 
 
 def agent_effective_access(
@@ -197,7 +208,9 @@ class Actor:
             kind=ActorKind.AGENT,
             id=token_id,
             label=f"agent:{name}",
-            scopes=agent_effective_scopes(token_scopes, r, sponsor_can_review),
+            scopes=agent_effective_scopes(
+                token_scopes, r, sponsor_can_review, token_id=token_id, sponsor_id=sponsor_user_id
+            ),
             user_id=sponsor_user_id,
             username=sponsor_username,
             role=r,

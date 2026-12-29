@@ -20,6 +20,7 @@ ENV PNPM_HOME=/pnpm CI=true
 WORKDIR /web
 RUN corepack enable
 # Lockfile first so the dependency layer caches. `packageManager` in package.json pins pnpm.
+COPY frontend/vendor/ ./vendor/
 COPY frontend/package.json frontend/pnpm-lock.yaml ./
 RUN --mount=type=cache,target=/pnpm/store \
     pnpm config set store-dir /pnpm/store && pnpm install --frozen-lockfile

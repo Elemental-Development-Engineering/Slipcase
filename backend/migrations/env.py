@@ -33,8 +33,9 @@ def run_migrations_online() -> None:
     if connection is not None:
         _run(connection)
         return
+    from joinery.db.engine import WRITE_OPTIONS, create_db_engine
+
     from slipcase.config import load_settings
-    from slipcase.db.engine import WRITE_OPTIONS, create_db_engine
 
     settings = load_settings()
     engine = create_db_engine(settings.database_path)

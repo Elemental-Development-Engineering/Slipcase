@@ -20,12 +20,12 @@ from typing import Any
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
+from joinery.db.engine import create_db_engine
 from sqlalchemy import text
 
 from slipcase.admin.cli import main as admin_main
 from slipcase.catalog_lock import CatalogInUse
 from slipcase.config import Settings
-from slipcase.db.engine import create_db_engine
 from slipcase.db.migrations import head_revision
 from slipcase.db.session import Database
 from slipcase.domain.clock import utc_now

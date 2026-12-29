@@ -9,7 +9,7 @@ from enum import StrEnum
 from pathlib import Path
 from typing import Any, Final
 
-from slipcase.fs import atomic_write_bytes, read_small_file
+from joinery.fs import atomic_write_bytes, read_small_file
 
 EXIT_RESTORE_REFUSED: Final = 76
 OP_PATTERN: Final = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:-]{0,127}")

@@ -8,11 +8,11 @@ import threading
 from pathlib import Path
 
 import pytest
+from joinery.db.engine import create_db_engine
 from sqlalchemy import text
 
 from slipcase.admin import cli
 from slipcase.config import Settings
-from slipcase.db.engine import create_db_engine
 from slipcase.db.session import Database
 from slipcase.services import search_index
 from tests.factory import count, insert_work

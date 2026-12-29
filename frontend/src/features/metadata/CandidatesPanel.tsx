@@ -1,3 +1,4 @@
+import { JobStatus } from "@elemental-joinery/ui";
 import { queryKeys } from "@/lib/api/query-keys";
 import { tapLink } from "@/lib/utils";
 import { useId, useReducer, useState } from "react";
@@ -81,9 +82,12 @@ export function CandidatesPanel({ workId, releaseId, title, type, creator, year,
 
       {enrich.state.phase === "queuing" && <Alert>Starting the lookup…</Alert>}
       {enrich.state.phase === "running" && (
-        <Alert data-testid="enrich-running">
-          Looking up metadata…{" "}
-          {enrich.state.job && enrich.state.job.attempts > 1 && enrich.state.job.last_error ? "A provider is slow; retrying." : "This usually takes a few seconds."}
+        <Alert role="group" data-testid="enrich-running">
+          <JobStatus state={
+            enrich.state.job && enrich.state.job.attempts > 1 && enrich.state.job.last_error
+              ? "A provider is slow. Retrying the metadata lookup…"
+              : "Looking up metadata… This usually takes a few seconds."
+          } />
         </Alert>
       )}
       {enrich.state.phase === "done" && (

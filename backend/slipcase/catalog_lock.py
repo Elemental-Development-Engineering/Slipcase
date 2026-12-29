@@ -42,7 +42,7 @@ from pathlib import Path
 from types import FrameType, TracebackType
 from typing import Final
 
-from slipcase.db.engine import make_private_dirs
+from joinery.db.engine import make_private_dirs
 
 __all__ = [
     "CONTENDED_PAUSE_SECONDS",

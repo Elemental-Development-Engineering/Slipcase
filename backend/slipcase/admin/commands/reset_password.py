@@ -22,10 +22,11 @@ import sys
 from pathlib import Path
 from typing import Any
 
+from joinery.auth.passwords import hash_password, normalize_username, password_errors
+
 from slipcase.admin.cli import CliContext, CliError
 from slipcase.admin.commands.base_url import format_app_error
 from slipcase.errors import AppError, FieldError, validation_failed
-from slipcase.security.passwords import hash_password, normalize_username, password_errors
 from slipcase.services.accounts import find_account
 from slipcase.services.people import ResetPassword
 from slipcase.services.pipeline import MutationOptions

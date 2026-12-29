@@ -166,6 +166,9 @@ importers:
 
   .:
     dependencies:
+      '@elemental-joinery/ui':
+        specifier: file:vendor/elemental-joinery-ui-0.1.0-rc.1.tgz
+        version: file:vendor/elemental-joinery-ui-0.1.0-rc.1.tgz(react@19.3.1)
       '@radix-ui/react-label':
         specifier: ^2.1.17
         version: 2.1.17(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -363,6 +366,12 @@ packages:
 
   '@cacheable/utils@2.5.0':
     resolution: {integrity: sha512-buipgOVDkkPXNR5+xBpDw7Zk2n1EvU7qBJCNUcL7rhQ//kfpOXPAvQ511Os0vpLYJ1pZnvudNytkQt2hst3wqA==}
+
+  '@elemental-joinery/ui@file:vendor/elemental-joinery-ui-0.1.0-rc.1.tgz':
+    resolution: {integrity: sha512-oCqiPNI/piXOBKTYuVdudjV1BwP/oT5dkt8F5BCDbweIuOAp72ErVaR5IZTqKJsoGqHnR41eiTnBJuR90PTH2g==, tarball: file:vendor/elemental-joinery-ui-0.1.0-rc.1.tgz}
+    version: 0.1.0-rc.1
+    peerDependencies:
+      react: '>=18 <20'
 
   '@eslint-community/eslint-utils@4.10.1':
     resolution: {integrity: sha512-cuadcxVFE8sDK6iWJbs8Sn0av2Nrh2QSGQhVlBW9AaAHqHwjWsZHT8LJ4hFGPh7ASBV2deFdM7H/DPjulmh8rg==}
@@ -2103,6 +2112,10 @@ snapshots:
     dependencies:
       hashery: 1.5.1
       keyv: 5.6.0
+
+  '@elemental-joinery/ui@file:vendor/elemental-joinery-ui-0.1.0-rc.1.tgz(react@19.3.1)':
+    dependencies:
+      react: 19.3.1
 
   '@eslint-community/eslint-utils@4.10.1(eslint@10.14.0(jiti@2.7.0)(supports-color@10.2.2))':
     dependencies:

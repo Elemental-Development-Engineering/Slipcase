@@ -35,7 +35,7 @@ sys.path.insert(0, str(BACKEND))
 from sqlalchemy import text  # noqa: E402
 
 from slipcase.config import load_settings  # noqa: E402
-from slipcase.db.engine import create_db_engine  # noqa: E402
+from joinery.db.engine import create_db_engine  # noqa: E402
 from slipcase.db.migrations import upgrade_to_head  # noqa: E402
 from slipcase.db.session import Database  # noqa: E402
 from slipcase.domain.identifiers import gtin_check_digit  # noqa: E402

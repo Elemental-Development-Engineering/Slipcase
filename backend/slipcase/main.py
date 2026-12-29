@@ -40,6 +40,7 @@ import anyio.to_thread
 from fastapi import Depends, FastAPI
 from fastapi.openapi.utils import get_openapi
 from fastapi.responses import JSONResponse
+from joinery.db.engine import create_db_engine
 from sqlalchemy.orm import Session
 
 from slipcase import __version__
@@ -59,7 +60,6 @@ from slipcase.api.v1.images import UPLOAD_BODY_LIMIT, UPLOAD_PATH
 from slipcase.catalog_layout import ensure_catalog_layout, sweep_staging
 from slipcase.catalog_lock import CatalogLock
 from slipcase.config import Settings, load_settings
-from slipcase.db.engine import create_db_engine
 from slipcase.db.migrations import upgrade_to_head
 from slipcase.db.readiness import Readiness
 from slipcase.db.session import Database
@@ -97,6 +97,7 @@ from slipcase.storage import (
     filesystem_type,
     filesystem_warning,
     preflight_data_dir,
+    require_data_root,
 )
 
 __all__ = ["check_data_dir", "create_app", "startup"]
@@ -142,6 +143,7 @@ def startup(app: FastAPI) -> None:
     db: Database = app.state.db
     readiness: Readiness = app.state.readiness
     if app.state.catalog_lock is not None:
+        require_data_root(settings.data_dir)
         try:
             ensure_catalog_layout(settings.data_dir)
             app.state.catalog_lock.acquire()

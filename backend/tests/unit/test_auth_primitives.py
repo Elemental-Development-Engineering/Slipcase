@@ -7,9 +7,9 @@ import re
 
 import pytest
 from argon2 import PasswordHasher
+from joinery.auth import passwords
 
 from slipcase.log import scrub
-from slipcase.security import passwords
 from slipcase.security.setup_code import CROCKFORD_ALPHABET, SetupCode, normalize_code
 from slipcase.security.throttle import SlidingWindowLimiter, rate_limited
 from slipcase.security.tokens import TOKEN_LENGTH, generate_token, parse_token, secret_matches

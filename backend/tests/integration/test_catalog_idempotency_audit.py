@@ -12,11 +12,11 @@ from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
+from joinery.db.engine import create_db_engine
 from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 
 from slipcase.config import Settings
-from slipcase.db.engine import create_db_engine
 from slipcase.db.session import Database
 from slipcase.schemas.catalog import HoldingCreateRequest
 from slipcase.security.actor import Actor

@@ -16,7 +16,8 @@ import hmac
 import logging
 import secrets
 import threading
-from enum import StrEnum
+
+from joinery.auth.setup_code import CROCKFORD_ALPHABET, SetupCodeState, format_code, normalize_code
 
 from slipcase.domain.state_machine import StateMachine
 from slipcase.log import log_always
@@ -33,22 +34,7 @@ __all__ = [
 
 log = logging.getLogger("slipcase.setup")
 
-CROCKFORD_ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
 _SYMBOLS = 12
-_CONFUSABLE = str.maketrans({"O": "0", "I": "1", "L": "1"})
-_ALLOWED = frozenset(CROCKFORD_ALPHABET)
-
-
-def format_code(symbols: str) -> str:
-    return f"{symbols[0:4]}-{symbols[4:8]}-{symbols[8:12]}"
-
-
-def normalize_code(value: str) -> str | None:
-    """Canonical ``XXXX-XXXX-XXXX`` form, or ``None`` when the input cannot be a code."""
-    raw = "".join(value.split()).replace("-", "").upper().translate(_CONFUSABLE)
-    if len(raw) != _SYMBOLS or not set(raw) <= _ALLOWED:
-        return None
-    return format_code(raw)
 
 
 def announce(code: str) -> None:
@@ -73,12 +59,6 @@ def announce(code: str) -> None:
 
 def _digest(code: str) -> bytes:
     return hashlib.sha256(code.encode("ascii")).digest()
-
-
-class SetupCodeState(StrEnum):
-    UNISSUED = "UNISSUED"
-    ISSUED = "ISSUED"
-    CONSUMED = "CONSUMED"
 
 
 SETUP_CODE_STATE_MACHINE = StateMachine(

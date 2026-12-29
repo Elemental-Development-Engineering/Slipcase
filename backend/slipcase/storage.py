@@ -25,8 +25,9 @@ import sqlite3
 from pathlib import Path
 from typing import Final, Literal
 
+from joinery.db.engine import make_private_dirs
+
 from slipcase.config import Settings
-from slipcase.db.engine import make_private_dirs
 from slipcase.db.readiness import check_storage_writable
 from slipcase.errors import AppError, ErrorCode
 
@@ -43,6 +44,7 @@ __all__ = [
     "is_database_busy",
     "is_disk_full",
     "preflight_data_dir",
+    "require_data_root",
     "storage_error",
 ]
 
@@ -141,6 +143,12 @@ class DataDirError(Exception):
         self.data_dir = data_dir
         self.path = path
         self.reason = reason
+        if path.is_symlink():
+            super().__init__(
+                f"Cannot start: {path} is a symbolic link. "
+                "Use a real directory for DATA_DIR and its database directory."
+            )
+            return
         super().__init__(
             f"Cannot start: {path} is not writable ({reason}) by the server process "
             f"(uid {os.geteuid()}, gid {os.getegid()}). DATA_DIR is {data_dir}. "
@@ -152,6 +160,12 @@ def _reason(exc: OSError) -> str:
     return exc.strerror or exc.__class__.__name__
 
 
+def require_data_root(data_dir: Path) -> None:
+    """Check before creating locks or promoting a generation under this root."""
+    if data_dir.is_symlink():
+        raise DataDirError(data_dir, data_dir, "symbolic link")
+
+
 def preflight_data_dir(settings: Settings) -> None:
     """Create ``$DATA_DIR/current/db`` (mode 0700) and prove both directories are writable.
 
@@ -159,6 +173,7 @@ def preflight_data_dir(settings: Settings) -> None:
     also be readable and writable, or SQLite would fail on the first write.
     """
     data_dir = settings.data_dir
+    require_data_root(data_dir)
     db_dir = data_dir / "current" / "db"
     try:
         if data_dir.is_dir() and not os.access(data_dir, os.W_OK):

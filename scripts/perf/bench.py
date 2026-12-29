@@ -484,7 +484,7 @@ def bench_jobs(data_dir: Path, n: int) -> dict[str, Any]:
     from sqlalchemy import select, text
 
     from slipcase.config import load_settings
-    from slipcase.db.engine import create_db_engine
+    from joinery.db.engine import create_db_engine
     from slipcase.db.models import User
     from slipcase.db.session import Database
     from slipcase.jobs import queue

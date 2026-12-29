@@ -18,9 +18,10 @@ import re
 from pathlib import Path
 from typing import Final
 
+from joinery.db.engine import make_private_dirs
+from joinery.fs import atomic_write_bytes
+
 from slipcase.config import Settings
-from slipcase.db.engine import make_private_dirs
-from slipcase.fs import atomic_write_bytes
 from slipcase.storage import disk_full, is_disk_full
 
 __all__ = ["KEY_PATTERN", "ImageStore", "UnsafeStorageKey"]

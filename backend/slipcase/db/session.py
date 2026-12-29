@@ -14,10 +14,9 @@ from __future__ import annotations
 from collections.abc import Iterator
 from contextlib import contextmanager
 
+from joinery.db.engine import WRITE_OPTIONS
 from sqlalchemy import Engine
 from sqlalchemy.orm import Session, SessionTransaction
-
-from slipcase.db.engine import WRITE_OPTIONS
 
 __all__ = ["Database", "savepoint"]
 

@@ -29,11 +29,11 @@ import httpx
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
+from joinery.db import engine as db_engine
 from sqlalchemy import exc as sa_exc
 from sqlalchemy import text
 
 from slipcase.config import Settings
-from slipcase.db import engine as db_engine
 from slipcase.db.session import Database
 from slipcase.domain.clock import format_timestamp, new_id, utc_now, utc_now_iso
 from slipcase.domain.review import NeverRequireReview

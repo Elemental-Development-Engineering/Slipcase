@@ -28,11 +28,15 @@ def main() -> int:
         return 2
     configure_logging(settings.log_level)
     from slipcase.main import check_data_dir
-    from slipcase.storage import DataDirError
+    from slipcase.storage import DataDirError, require_data_root
 
     lock = CatalogLock(settings.data_dir)
     try:
+        require_data_root(settings.data_dir)
         lock.acquire()
+    except DataDirError as exc:
+        print(str(exc), file=sys.stderr, flush=True)
+        return EXIT_DATA_DIR
     except CatalogInUse as exc:
         print(f"Slipcase did not start: {exc}", file=sys.stderr, flush=True)
         catalog_lock.pause_before_exit()

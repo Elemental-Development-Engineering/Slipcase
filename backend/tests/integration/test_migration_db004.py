@@ -17,9 +17,9 @@ from typing import Any
 
 import pytest
 from alembic import command
+from joinery.db.engine import WRITE_OPTIONS, create_db_engine
 from sqlalchemy import Engine, text
 
-from slipcase.db.engine import WRITE_OPTIONS, create_db_engine
 from slipcase.db.migrations import alembic_config, current_revision, upgrade_to_head
 from slipcase.db.session import Database
 from slipcase.services import search_index
