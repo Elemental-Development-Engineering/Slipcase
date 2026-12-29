@@ -12,6 +12,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any, ClassVar
 
+from joinery.auth.passwords import display_name_errors, hash_password, password_errors
 from sqlalchemy import delete, func, select, update
 from sqlalchemy.orm import Session
 
@@ -26,7 +27,6 @@ from slipcase.schemas.people import (
     UserPatch,
 )
 from slipcase.security.actor import Actor, Scope
-from slipcase.security.passwords import display_name_errors, hash_password, password_errors
 from slipcase.services.accounts import validate_new_account
 from slipcase.services.audit import AuditEntry
 from slipcase.services.catalog.commands import not_found

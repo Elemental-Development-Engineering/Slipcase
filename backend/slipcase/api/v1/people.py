@@ -13,6 +13,7 @@ from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import JSONResponse, Response
+from joinery.auth.passwords import hash_password, verify_password
 
 from slipcase.api.deps import get_db
 from slipcase.api.mutation import MutationRequest, mutation_params, outcome_response
@@ -32,7 +33,6 @@ from slipcase.schemas.people import (
 )
 from slipcase.security.actor import Actor, ActorKind, Scope, current_actor, require_scope
 from slipcase.security.auth import client_ip, get_auth_state, session_info
-from slipcase.security.passwords import hash_password, verify_password
 from slipcase.services import people
 from slipcase.services.accounts import get_account
 from slipcase.services.catalog.commands import not_found

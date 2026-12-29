@@ -26,6 +26,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import JSONResponse, Response
+from joinery.auth.passwords import hash_password
 from sqlalchemy.orm import Session
 
 from slipcase.api.deps import get_db, get_pipeline, get_readiness, get_settings, read_session
@@ -43,7 +44,6 @@ from slipcase.schemas.common import ErrorEnvelope
 from slipcase.security.actor import Actor, Role
 from slipcase.security.auth import client_ip, ensure_setup_code, get_auth_state, secure_cookie
 from slipcase.security.origins import parse_origin
-from slipcase.security.passwords import hash_password
 from slipcase.security.throttle import rate_limited
 from slipcase.services.accounts import users_exist, validate_new_account
 from slipcase.services.app_settings import valid_timezone

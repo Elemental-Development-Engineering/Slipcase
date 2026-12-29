@@ -28,7 +28,6 @@ Rules (security.md §4.2-§4.4, api-contract §1.1, §2):
 
 from __future__ import annotations
 
-import hmac
 import ipaddress
 import json
 import logging
@@ -41,6 +40,7 @@ from datetime import timedelta
 from typing import Any, NoReturn
 
 from fastapi import FastAPI, Request
+from joinery.auth.sessions import csrf_matches
 from sqlalchemy import select, update
 
 from slipcase.db.models import AgentToken, AgentTokenPersonAccess, User
@@ -271,7 +271,7 @@ class SessionAndBearerResolver:
             supplied = request.headers.get(CSRF_HEADER)
             if not supplied:
                 raise _csrf_failed("missing_token", "The X-CSRF-Token header is missing.")
-            if not hmac.compare_digest(supplied.encode("utf-8"), record.csrf_token.encode("utf-8")):
+            if not csrf_matches(record.csrf_token, supplied):
                 raise _csrf_failed("mismatch", "The X-CSRF-Token header does not match.")
         if record.needs_touch(now):
             with db.write() as s:

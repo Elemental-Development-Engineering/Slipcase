@@ -11,11 +11,11 @@
 
 from __future__ import annotations
 
-import hashlib
-import secrets
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
+from joinery.auth.sessions import generate_session_tokens
+from joinery.auth.sessions import hash_session_token as hash_session_id
 from sqlalchemy import delete, select, update
 from sqlalchemy.orm import Session
 
@@ -41,10 +41,6 @@ SESSION_IDLE = timedelta(days=30)
 SESSION_ABSOLUTE = timedelta(days=90)
 SLIDING_REFRESH = timedelta(minutes=1)
 USER_AGENT_MAX = 200
-
-
-def hash_session_id(raw: str) -> str:
-    return hashlib.sha256(raw.encode("utf-8")).hexdigest()
 
 
 @dataclass(frozen=True, slots=True)
@@ -92,17 +88,15 @@ def create_session(
     client_ip: str | None = None,
     user_agent: str | None = None,
 ) -> IssuedSession:
-    raw = secrets.token_urlsafe(32)
-    csrf = secrets.token_urlsafe(32)
+    tokens = generate_session_tokens()
     created = format_timestamp(now)
     idle = format_timestamp(now + SESSION_IDLE)
     absolute = format_timestamp(now + SESSION_ABSOLUTE)
-    digest = hash_session_id(raw)
     session.add(
         UserSession(
-            session_hash=digest,
+            session_hash=tokens.token_sha256,
             user_id=user_id,
-            csrf_token=csrf,
+            csrf_token=tokens.csrf_token,
             created_at=created,
             last_seen_at=created,
             idle_expires_at=idle,
@@ -112,7 +106,7 @@ def create_session(
         )
     )
     session.flush()
-    return IssuedSession(raw, digest, csrf, idle, absolute)
+    return IssuedSession(tokens.raw_token, tokens.token_sha256, tokens.csrf_token, idle, absolute)
 
 
 def load_session(session: Session, session_hash: str) -> SessionRecord | None:

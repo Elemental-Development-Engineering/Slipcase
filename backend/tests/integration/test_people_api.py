@@ -202,9 +202,10 @@ def test_password_change(house: Household, db: Database) -> None:
 def test_password_change_reserves_before_verifying(
     app: FastAPI, house: Household, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    from joinery.auth.passwords import Verification
+
     from slipcase.api.v1 import people
     from slipcase.security.auth import get_auth_state
-    from slipcase.security.passwords import Verification
 
     calls = []
 

@@ -10,18 +10,18 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any
 
+from joinery.auth.passwords import (
+    display_name_errors,
+    normalize_username,
+    password_errors,
+    username_errors,
+)
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from slipcase.db.models import Person, User, UserPersonAccess
 from slipcase.errors import FieldError, validation_failed
 from slipcase.security.actor import Permission
-from slipcase.security.passwords import (
-    display_name_errors,
-    normalize_username,
-    password_errors,
-    username_errors,
-)
 
 __all__ = [
     "Account",

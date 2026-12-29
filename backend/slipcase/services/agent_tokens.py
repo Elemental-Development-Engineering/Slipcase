@@ -139,7 +139,15 @@ def _view(
     scopes = ordered_scopes(json.loads(token.scopes))
     status = evaluate_token_status(token, sponsor, now)
     effective = (
-        ordered_scopes(agent_effective_scopes(scopes, sponsor.role, bool(sponsor.can_review)))
+        ordered_scopes(
+            agent_effective_scopes(
+                scopes,
+                sponsor.role,
+                bool(sponsor.can_review),
+                token_id=token.id,
+                sponsor_id=sponsor.id,
+            )
+        )
         if status is TokenStatus.ACTIVE
         else []
     )

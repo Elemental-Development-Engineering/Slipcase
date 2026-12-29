@@ -17,12 +17,13 @@ import getpass
 import sys
 from typing import Any
 
+from joinery.auth.passwords import hash_password
+
 from slipcase.admin.cli import CliContext, CliError
 from slipcase.admin.commands.base_url import format_app_error
 from slipcase.domain.clock import new_id
 from slipcase.errors import AppError
 from slipcase.security.origins import OriginError, normalize_base_url
-from slipcase.security.passwords import hash_password
 from slipcase.services.accounts import validate_new_account
 from slipcase.services.pipeline import MutationOptions
 from slipcase.services.setup import CreateAdmin

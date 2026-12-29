@@ -10,7 +10,6 @@
 
 from __future__ import annotations
 
-import hashlib
 import json
 import re
 from collections.abc import Mapping
@@ -18,6 +17,8 @@ from dataclasses import dataclass
 from datetime import timedelta
 from typing import Any
 
+from joinery.commands.idempotency import hash_idempotency_key as hash_key
+from joinery.commands.idempotency import request_fingerprint
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
@@ -29,7 +30,6 @@ from slipcase.security.actor import Actor
 __all__ = [
     "RETENTION",
     "StoredResponse",
-    "canonical_json",
     "fingerprint",
     "hash_key",
     "lookup",
@@ -56,14 +56,6 @@ def validate_key(key: str) -> str:
     return key
 
 
-def hash_key(key: str) -> str:
-    return hashlib.sha256(key.encode("ascii")).hexdigest()
-
-
-def canonical_json(value: Any) -> str:
-    return json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
-
-
 def fingerprint(
     *,
     method: str,
@@ -79,7 +71,7 @@ def fingerprint(
         "body": body,
         "query": {k: v for k, v in query.items() if k != "dry_run"},
     }
-    return hashlib.sha256(canonical_json(payload).encode("utf-8")).hexdigest()
+    return request_fingerprint(operation=route, payload=payload)
 
 
 @dataclass(frozen=True, slots=True)

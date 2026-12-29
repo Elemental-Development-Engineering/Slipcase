@@ -18,6 +18,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from joinery.auth.passwords import dummy_verify, hash_password, verify_password
 from sqlalchemy import event, update
 
 from slipcase.config import Settings
@@ -27,7 +28,6 @@ from slipcase.domain.clock import format_timestamp, new_id, utc_now
 from slipcase.security.actor import Actor, Role
 from slipcase.security.host_origin import invalidate_hosts_cache
 from slipcase.security.origins import Origin
-from slipcase.security.passwords import dummy_verify, hash_password, verify_password
 from slipcase.services.accounts import Account, find_account, get_account
 from slipcase.services.audit import write_audit_events
 from slipcase.services.base_url_derivation import derived_audit_entry, store_derived_base_url

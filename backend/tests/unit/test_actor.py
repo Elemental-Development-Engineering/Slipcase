@@ -33,11 +33,21 @@ def test_role_capabilities_match_d21() -> None:
 
 def test_agent_scopes_are_token_intersect_sponsor_minus_ungrantable() -> None:
     scopes = agent_effective_scopes(
-        ["catalog:read", "catalog:write", "admin", "proposals:approve"], "viewer"
+        ["catalog:read", "catalog:write", "admin", "proposals:approve"],
+        "viewer",
+        token_id="token",
+        sponsor_id="sponsor",
     )
     assert scopes == {"catalog:read"}
-    assert agent_effective_scopes(["admin", "proposals:approve"], "admin") == frozenset()
-    assert agent_effective_scopes(["catalog:write"], "editor") == {"catalog:write"}
+    assert (
+        agent_effective_scopes(
+            ["admin", "proposals:approve"], "admin", token_id="token", sponsor_id="sponsor"
+        )
+        == frozenset()
+    )
+    assert agent_effective_scopes(
+        ["catalog:write"], "editor", token_id="token", sponsor_id="sponsor"
+    ) == {"catalog:write"}
 
 
 def test_agent_profile_access_is_intersection() -> None:
