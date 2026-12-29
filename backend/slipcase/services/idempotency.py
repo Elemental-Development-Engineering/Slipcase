@@ -2,7 +2,7 @@
 
 * Scope: ``(actor_kind, actor_id, operation, key_sha256)``; ``operation`` is
   ``"<METHOD> <route template>"``. Only the SHA-256 of the key is stored.
-* Fingerprint: SHA-256 of canonical JSON (sorted keys, no insignificant whitespace) of
+* Fingerprint: Joinery v1 request envelope with the route as operation and a payload of
   ``{method, route, path_params, body, query}``; ``query`` holds only mutation-relevant
   parameters, never ``dry_run``.
 * Only committed 2xx outcomes are stored; records live 7 days and are purged daily.

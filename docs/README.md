@@ -42,6 +42,7 @@ An index of everything under `docs/`, grouped by what you are trying to do. The 
 | [domain-model.md](domain-model.md) | Learn the data model: Works, Releases, Holdings, identifiers, history, and the database tables |
 | [api-contract.md](api-contract.md) | Look up the REST API semantics, error codes, MCP rules and the backup and export contract (§15) |
 | [adr/](adr/) | Read why each major decision was made (one ADR per decision) |
+| [joinery.md](joinery.md) | Verify the embedded Joinery packages and understand which responsibilities stay in Slipcase |
 | [implementation-plan.md](implementation-plan.md) | See the milestones M0 to M8 and their tickets |
 | [reviews/](reviews/) | Read the independent review record of each milestone |
 

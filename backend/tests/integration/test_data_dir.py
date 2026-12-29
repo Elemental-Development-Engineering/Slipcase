@@ -44,6 +44,17 @@ def _blocked_settings(tmp_path: Path) -> Settings:
 # --------------------------------------------------------------------------- preflight
 
 
+def test_preflight_rejects_link_before_writing_through_it(tmp_path: Path) -> None:
+    settings = make_settings(tmp_path)
+    target = tmp_path / "target"
+    target.mkdir()
+    settings.data_dir.symlink_to(target, target_is_directory=True)
+    with pytest.raises(DataDirError, match="real directory") as exc:
+        preflight_data_dir(settings)
+    assert "chown" not in str(exc.value)
+    assert not list(target.iterdir())
+
+
 def test_preflight_creates_private_dirs(tmp_path: Path) -> None:
     settings = make_settings(tmp_path)
     preflight_data_dir(settings)

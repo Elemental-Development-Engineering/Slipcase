@@ -142,6 +142,12 @@ class DataDirError(Exception):
         self.data_dir = data_dir
         self.path = path
         self.reason = reason
+        if path.is_symlink():
+            super().__init__(
+                f"Cannot start: {path} is a symbolic link. "
+                "Use a real directory for DATA_DIR and its database directory."
+            )
+            return
         super().__init__(
             f"Cannot start: {path} is not writable ({reason}) by the server process "
             f"(uid {os.geteuid()}, gid {os.getegid()}). DATA_DIR is {data_dir}. "
@@ -160,6 +166,8 @@ def preflight_data_dir(settings: Settings) -> None:
     also be readable and writable, or SQLite would fail on the first write.
     """
     data_dir = settings.data_dir
+    if data_dir.is_symlink():
+        raise DataDirError(data_dir, data_dir, "symbolic link")
     db_dir = data_dir / "current" / "db"
     try:
         if data_dir.is_dir() and not os.access(data_dir, os.W_OK):

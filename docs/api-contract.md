@@ -184,9 +184,13 @@ values (prefix `-` for descending). `total` is exact. The change feed (M6) inste
 - **Scope**: (actor_kind, actor_id, operation, key), where operation is `"<METHOD> <route template>"`.
   An MCP write tool uses the operation of the REST route it mirrors, together with the tool's
   `idempotency_key` argument.
-- **Fingerprint**: SHA-256 of canonical JSON (sorted keys, no insignificant whitespace) of
+- **Fingerprint**: SHA-256 of Joinery's canonical JSON envelope with `operation` set to the route
+  template, `operation_version` set to 1, `expected_revision` set to null and `payload` set to
   `{method, route, path_params, body, query}`. `query` holds only the mutation-relevant parameters
   (`review_fallback`, …), never `dry_run`. (`accept_invalid` is a body field from M2, §8.16, so it is covered by `body`.)
+- Pre-release records created before the Joinery change use a different fingerprint.
+  Until those records expire (up to seven days), retrying the same key can return
+  `409 IDEMPOTENCY_MISMATCH`. Check the existing result before issuing any new write.
 - **Flow**: in one `BEGIN IMMEDIATE` transaction, look up the record, then perform the mutation,
   then insert the record. A retry with the same key and fingerprint replays the stored
   status and body with `Idempotent-Replayed: true`. This includes a replayed `202` proposal
